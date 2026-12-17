@@ -17,6 +17,15 @@ function getRatingClass(rating: MissionRating | undefined): string {
   return `dr-rating-pill rating-${rating}`;
 }
 
+function formatParTime(seconds: number): string {
+  const mins = Math.round(seconds / 60);
+  return `Par ${mins} min`;
+}
+
+function clampPct(value: number): number {
+  return Math.max(0, Math.min(100, value));
+}
+
 export const MainMenu: React.FC<MainMenuProps> = ({
   saveGame,
   vehicles,
@@ -48,18 +57,23 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   const selectedFuelPct = selectedVehicle
     ? Math.round(saveGame.vehicleFuelPct[selectedVehicle.id] ?? 100)
     : 100;
+  const driveHand =
+    saveGame.vehicleCustomizations[saveGame.selectedVehicleId]?.driveHand ??
+    selectedVehicle?.defaultDriveHand ??
+    'RHD';
 
   return (
     <div className="dr-menu-overlay" role="dialog" aria-modal="true" aria-label="Main Menu">
       <div className="dr-menu-shell">
         <header className="dr-menu-header">
-          <div>
-            <div className="dr-menu-kicker">Himalayan Vertical Slice · Zoji La Corridor</div>
-            <h1 className="dr-menu-title">DEADLY ROADS: WORLD TRUCK &amp; BUS SIMULATOR</h1>
-            <p className="dr-menu-subtitle">
-              5.1 km single-lane cliff corridor · Passing bays, rockfalls &amp; dynamic monsoon hazards
-            </p>
-          </div>
+          <div className="dr-menu-kicker">Himalayan Vertical Slice · Zoji La Corridor</div>
+          <h1 className="dr-menu-title">
+            Deadly <span className="dr-menu-title-accent">Roads</span>
+          </h1>
+          <p className="dr-menu-subtitle">
+            World Truck &amp; Bus Simulator — 5.1 km of single-lane cliff corridor.
+            Passing bays, rockfalls and monsoon hazards. No guardrails.
+          </p>
 
           <div className="dr-menu-status-strip">
             <div className="dr-stat-chip">
@@ -79,10 +93,14 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                 </span>
               </div>
             )}
+            <div className="dr-stat-chip">
+              <span className="dr-stat-chip-label">Saved Position</span>
+              <span className="dr-stat-chip-value dr-mono">{saveGame.playerPose.segmentId}</span>
+            </div>
           </div>
         </header>
 
-        <section className="dr-menu-actions-col" aria-label="Expedition Modes">
+        <nav className="dr-menu-actions-col" aria-label="Expedition Modes">
           <div className="dr-menu-section-label">
             {isPausedInGame ? 'Paused · Resume or Switch Mission' : 'Launch Expedition'}
           </div>
@@ -93,18 +111,17 @@ export const MainMenu: React.FC<MainMenuProps> = ({
             data-testid="btn-continue"
             onClick={onContinue}
           >
-            <div>
-              <div className="dr-mission-card-title">
+            <span className="dr-mission-index" aria-hidden="true">01</span>
+            <span className="dr-mission-card-body">
+              <span className="dr-mission-card-title">
                 {isPausedInGame ? 'Resume Drive' : 'Continue Journey'}
-              </div>
-              <div className="dr-mission-card-sub">
+              </span>
+              <span className="dr-mission-card-sub">
                 Resume saved pose on <span className="dr-mono">{saveGame.playerPose.segmentId}</span>{' '}
                 · {selectedVehicle?.name ?? saveGame.selectedVehicleId}
-              </div>
-            </div>
-            <span className="dr-badge dr-badge-amber">
-              {isPausedInGame ? 'RESUME' : 'SAVED'}
+              </span>
             </span>
+            <span className="dr-badge dr-badge-amber">{isPausedInGame ? 'RESUME' : 'SAVED'}</span>
           </button>
 
           <button
@@ -113,18 +130,31 @@ export const MainMenu: React.FC<MainMenuProps> = ({
             data-testid="btn-mission-cargo"
             onClick={() => onStartMission(cargoId)}
           >
-            <div>
-              <div className="dr-mission-card-title">
+            <span className="dr-mission-index" aria-hidden="true">02</span>
+            <span className="dr-mission-card-body">
+              <span className="dr-mission-card-title">
                 Cargo Mission ({cargoMission?.title ?? 'Baltal Supply Run'})
-              </div>
-              <div className="dr-mission-card-sub">
-                {cargoMission?.subtitle ?? 'Heavy Cargo Convoy to Gompa Summit'} ·{' '}
-                <span className="dr-mono">+{cargoMission?.rewardCredits ?? 1800} CR</span>
-              </div>
-            </div>
+              </span>
+              <span className="dr-mission-card-sub">
+                {cargoMission?.subtitle ?? 'Heavy Cargo Convoy to Gompa Summit'}
+              </span>
+              {cargoMission && (
+                <span className="dr-mission-card-meta">
+                  <span>Reward <strong>+{cargoMission.rewardCredits.toLocaleString()} CR</strong></span>
+                  <span>{formatParTime(cargoMission.parTimeS)}</span>
+                  {cargoMission.cargoName && (
+                    <span>{cargoMission.cargoWeightKg.toLocaleString()} kg cargo</span>
+                  )}
+                  {cargoMission.requiredCategory && (
+                    <span>Requires {cargoMission.requiredCategory}</span>
+                  )}
+                </span>
+              )}
+            </span>
             <span
               className={getRatingClass(cargoRating)}
               title={cargoRating ? `Best Rating: ${cargoRating}` : 'Not completed yet'}
+              aria-label={cargoRating ? `Best rating ${cargoRating}` : 'Not completed yet'}
               data-testid="rating-cargo"
             >
               {cargoRating ?? '—'}
@@ -137,18 +167,29 @@ export const MainMenu: React.FC<MainMenuProps> = ({
             data-testid="btn-mission-passenger"
             onClick={() => onStartMission(passengerId)}
           >
-            <div>
-              <div className="dr-mission-card-title">
+            <span className="dr-mission-index" aria-hidden="true">03</span>
+            <span className="dr-mission-card-body">
+              <span className="dr-mission-card-title">
                 Passenger Bus Mission ({passengerMission?.title ?? 'Zoji Ridge Express'})
-              </div>
-              <div className="dr-mission-card-sub">
-                {passengerMission?.subtitle ?? 'Scheduled High-Pass Passenger Coach'} ·{' '}
-                <span className="dr-mono">+{passengerMission?.rewardCredits ?? 2100} CR</span>
-              </div>
-            </div>
+              </span>
+              <span className="dr-mission-card-sub">
+                {passengerMission?.subtitle ?? 'Scheduled High-Pass Passenger Coach'}
+              </span>
+              {passengerMission && (
+                <span className="dr-mission-card-meta">
+                  <span>Reward <strong>+{passengerMission.rewardCredits.toLocaleString()} CR</strong></span>
+                  <span>{formatParTime(passengerMission.parTimeS)}</span>
+                  <span>{passengerMission.passengerCount} passengers</span>
+                  {passengerMission.requiredCategory && (
+                    <span>Requires {passengerMission.requiredCategory}</span>
+                  )}
+                </span>
+              )}
+            </span>
             <span
               className={getRatingClass(passengerRating)}
               title={passengerRating ? `Best Rating: ${passengerRating}` : 'Not completed yet'}
+              aria-label={passengerRating ? `Best rating ${passengerRating}` : 'Not completed yet'}
               data-testid="rating-passenger"
             >
               {passengerRating ?? '—'}
@@ -161,18 +202,17 @@ export const MainMenu: React.FC<MainMenuProps> = ({
             data-testid="btn-free-roam"
             onClick={() => onStartMission(freeRoamId)}
           >
-            <div>
-              <div className="dr-mission-card-title">Free Roam</div>
-              <div className="dr-mission-card-sub">
-                {freeRoamMission?.subtitle ?? 'Open Expedition & Hazard Practice'} · Dynamic weather
-                &amp; bypasses
-              </div>
-            </div>
-            <span className="dr-badge">
-              {freeRoamCompleted ? 'CLEARED' : 'OPEN'}
+            <span className="dr-mission-index" aria-hidden="true">04</span>
+            <span className="dr-mission-card-body">
+              <span className="dr-mission-card-title">Free Roam</span>
+              <span className="dr-mission-card-sub">
+                {freeRoamMission?.subtitle ?? 'Open Expedition & Hazard Practice'} · Dynamic
+                weather &amp; bypasses
+              </span>
             </span>
+            <span className="dr-badge">{freeRoamCompleted ? 'CLEARED' : 'OPEN'}</span>
           </button>
-        </section>
+        </nav>
 
         <aside className="dr-menu-side-col" aria-label="Fleet and Controls">
           <div className="dr-menu-utility-row">
@@ -197,68 +237,96 @@ export const MainMenu: React.FC<MainMenuProps> = ({
           <div className="dr-menu-info-card">
             <div className="dr-row-between">
               <span className="dr-menu-section-label">Active Fleet Condition</span>
-              <span className="dr-badge dr-badge-amber">
-                {saveGame.vehicleCustomizations[saveGame.selectedVehicleId]?.driveHand ?? 'RHD'}
-              </span>
+              <span className="dr-badge dr-badge-amber">{driveHand}</span>
             </div>
             {selectedVehicle ? (
               <>
-                <div style={{ fontWeight: 700, fontSize: '0.95em' }}>{selectedVehicle.name}</div>
-                <div style={{ fontSize: '0.79em', color: 'var(--dr-text-muted)', lineHeight: 1.4 }}>
-                  {selectedVehicle.description}
+                <div className="dr-menu-vehicle-name">
+                  {selectedVehicle.brand} {selectedVehicle.name}
                 </div>
-                <div className="dr-kv-grid dr-mono" style={{ fontSize: '0.8em' }}>
-                  <div className="dr-kv-cell">
-                    Power: <strong>{selectedVehicle.powerHp} HP</strong>
+                <div className="dr-menu-vehicle-desc">{selectedVehicle.description}</div>
+                <div className="dr-condition-row">
+                  <span className="dr-condition-label">Integrity</span>
+                  <span
+                    className="dr-progress-bar"
+                    role="progressbar"
+                    aria-label="Vehicle integrity"
+                    aria-valuenow={selectedHealthPct}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                  >
+                    <span
+                      className={`dr-progress-fill${selectedHealthPct < 45 ? ' is-danger' : ''}`}
+                      style={{ width: `${clampPct(selectedHealthPct)}%`, display: 'block' }}
+                    />
+                  </span>
+                  <span className="dr-condition-value">{selectedHealthPct}%</span>
+                </div>
+                <div className="dr-condition-row">
+                  <span className="dr-condition-label">Fuel</span>
+                  <span
+                    className="dr-progress-bar"
+                    role="progressbar"
+                    aria-label="Fuel level"
+                    aria-valuenow={selectedFuelPct}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                  >
+                    <span
+                      className={`dr-progress-fill${selectedFuelPct < 15 ? ' is-danger' : ''}`}
+                      style={{ width: `${clampPct(selectedFuelPct)}%`, display: 'block' }}
+                    />
+                  </span>
+                  <span className="dr-condition-value">{selectedFuelPct}%</span>
+                </div>
+                <div className="dr-menu-spec-row">
+                  <div className="dr-menu-spec">
+                    <span className="dr-menu-spec-label">Power</span>
+                    <span className="dr-menu-spec-value">{selectedVehicle.powerHp} HP</span>
                   </div>
-                  <div className="dr-kv-cell">
-                    Torque: <strong>{selectedVehicle.torqueNm} Nm</strong>
+                  <div className="dr-menu-spec">
+                    <span className="dr-menu-spec-label">Torque</span>
+                    <span className="dr-menu-spec-value">{selectedVehicle.torqueNm} Nm</span>
                   </div>
-                  <div className="dr-kv-cell">
-                    Integrity: <strong>{selectedHealthPct}%</strong>
+                  <div className="dr-menu-spec">
+                    <span className="dr-menu-spec-label">Drivetrain</span>
+                    <span className="dr-menu-spec-value">{selectedVehicle.drivetrain}</span>
                   </div>
-                  <div className="dr-kv-cell">
-                    Fuel: <strong>{selectedFuelPct}%</strong>
+                  <div className="dr-menu-spec">
+                    <span className="dr-menu-spec-label">Length</span>
+                    <span className="dr-menu-spec-value">{selectedVehicle.lengthM.toFixed(1)} m</span>
                   </div>
                 </div>
               </>
             ) : (
-              <div style={{ fontSize: '0.82em', color: 'var(--dr-text-muted)' }}>
-                No vehicle selected.
-              </div>
+              <div className="dr-menu-vehicle-desc">No vehicle selected.</div>
             )}
           </div>
 
           <div className="dr-menu-info-card">
             <div className="dr-menu-section-label">Keybindings</div>
             <div className="dr-menu-controls-hint">
-              <div>
-                <span className="dr-kbd">W/S</span> Throttle / Brake
-              </div>
-              <div>
-                <span className="dr-kbd">A/D</span> Steer
-              </div>
-              <div>
-                <span className="dr-kbd">Space</span> Park Brake
-              </div>
-              <div>
-                <span className="dr-kbd">L / X</span> 4L / Diff Lock
-              </div>
-              <div>
-                <span className="dr-kbd">B / , .</span> Retarder / Gear
-              </div>
-              <div>
-                <span className="dr-kbd">C / H</span> Camera / Hide HUD
-              </div>
-              <div>
-                <span className="dr-kbd">R / F9</span> Recovery / AI Debug
-              </div>
-              <div>
-                <span className="dr-kbd">F / G</span> Lights / Bus Doors
-              </div>
+              <div><span className="dr-kbd">W/S</span> Throttle / Brake</div>
+              <div><span className="dr-kbd">A/D</span> Steer</div>
+              <div><span className="dr-kbd">Space</span> Park Brake</div>
+              <div><span className="dr-kbd">L/X/U</span> 4L / Diff / AWD</div>
+              <div><span className="dr-kbd">B</span> Retarder</div>
+              <div><span className="dr-kbd">, .</span> Gear Down / Up</div>
+              <div><span className="dr-kbd">C</span> Camera</div>
+              <div><span className="dr-kbd">H</span> Horn</div>
+              <div><span className="dr-kbd">F/G</span> Lights / Doors</div>
+              <div><span className="dr-kbd">V/Z</span> Wipers / Hazards</div>
+              <div><span className="dr-kbd">R</span> Recovery</div>
+              <div><span className="dr-kbd">Shift+H</span> Hide HUD</div>
             </div>
           </div>
         </aside>
+
+        <footer className="dr-menu-footer">
+          <span><span className="dr-kbd">Esc</span> {isPausedInGame ? 'Resume drive' : 'Continue journey'}</span>
+          <span><span className="dr-kbd">F9</span> AI &amp; engine inspector (in drive)</span>
+          <span>Progress saves locally on this device</span>
+        </footer>
       </div>
     </div>
   );

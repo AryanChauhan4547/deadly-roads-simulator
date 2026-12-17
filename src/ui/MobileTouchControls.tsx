@@ -114,6 +114,8 @@ export const MobileTouchControls: React.FC<MobileTouchControlsProps> = ({
           type="button"
           className={`dr-pill ${handbrakeActive ? 'danger-on' : ''}`}
           data-testid="touch-handbrake-btn"
+          aria-pressed={handbrakeActive}
+          aria-label="Park brake"
           onClick={onToggleHandbrake}
         >
           PARK {handbrakeActive ? 'ON' : 'OFF'}
@@ -122,6 +124,8 @@ export const MobileTouchControls: React.FC<MobileTouchControlsProps> = ({
           type="button"
           className={`dr-pill ${headlightsActive ? 'on' : ''}`}
           data-testid="touch-lights-btn"
+          aria-pressed={headlightsActive}
+          aria-label="Headlights"
           onClick={onToggleHeadlights}
         >
           LIGHTS
@@ -138,6 +142,7 @@ export const MobileTouchControls: React.FC<MobileTouchControlsProps> = ({
           type="button"
           className={`dr-pill ${activeState.horn ? 'on' : ''}`}
           data-testid="touch-horn-btn"
+          aria-label="Horn (hold)"
           {...makeHoldHandlers('horn')}
         >
           HORN
@@ -153,7 +158,7 @@ export const MobileTouchControls: React.FC<MobileTouchControlsProps> = ({
             aria-label="Steer Left"
             {...makeHoldHandlers('steerLeft')}
           >
-            ◀
+            <span aria-hidden="true">◀</span>
           </button>
           <button
             type="button"
@@ -162,7 +167,7 @@ export const MobileTouchControls: React.FC<MobileTouchControlsProps> = ({
             aria-label="Steer Right"
             {...makeHoldHandlers('steerRight')}
           >
-            ▶
+            <span aria-hidden="true">▶</span>
           </button>
         </div>
 

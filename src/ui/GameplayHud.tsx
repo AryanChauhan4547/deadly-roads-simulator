@@ -139,9 +139,9 @@ export const GameplayHud: React.FC<GameplayHudProps> = ({
           className="dr-hud-restore-btn"
           data-testid="btn-restore-hud"
           onClick={onToggleHudHidden}
-          title="Show HUD (H)"
+          title="Show HUD (Shift+H)"
         >
-          Show HUD (H)
+          Show HUD (Shift+H)
         </button>
       </div>
     );
@@ -236,7 +236,14 @@ export const GameplayHud: React.FC<GameplayHudProps> = ({
                 {cliffFall ? 'OVER EDGE' : `${cliffDist.toFixed(2)} m`}
               </span>
             </div>
-            <div className="dr-cliff-track">
+            <div
+              className="dr-cliff-track"
+              role="progressbar"
+              aria-label="Cliff edge distance"
+              aria-valuenow={Math.round(cliffBarPct)}
+              aria-valuemin={0}
+              aria-valuemax={100}
+            >
               <div className="dr-cliff-fill" style={{ width: `${cliffBarPct}%` }} />
             </div>
           </div>
@@ -245,10 +252,7 @@ export const GameplayHud: React.FC<GameplayHudProps> = ({
 
           <div className="dr-hud-metric">
             <span className="dr-hud-metric-label">Engine</span>
-            <span
-              className="dr-badge dr-badge-amber dr-mono"
-              data-testid="hud-fps-badge"
-            >
+            <span className="dr-hud-fps" data-testid="hud-fps-badge">
               {Math.round(performance.fps)} FPS · {backendLabel}
             </span>
           </div>
@@ -269,14 +273,15 @@ export const GameplayHud: React.FC<GameplayHudProps> = ({
             className="dr-hud-icon-btn"
             data-testid="hud-hide-btn"
             onClick={onToggleHudHidden}
-            title="Hide HUD (H)"
+            title="Hide HUD (Shift+H)"
           >
-            Hide (H)
+            Hide (Shift+H)
           </button>
           <button
             type="button"
             className={`dr-hud-icon-btn ${devInspectorOpen ? 'active' : ''}`}
             data-testid="hud-inspector-btn"
+            aria-pressed={devInspectorOpen}
             onClick={onToggleDevInspector}
             title="AI & Engine Inspector (F9)"
           >
@@ -313,6 +318,7 @@ export const GameplayHud: React.FC<GameplayHudProps> = ({
             type="button"
             className={`dr-hud-icon-btn ${audioMuted ? 'active' : ''}`}
             data-testid="hud-mute-btn"
+            aria-pressed={audioMuted}
             onClick={onToggleAudioMute}
             title="Toggle Audio Mute"
           >
@@ -343,32 +349,27 @@ export const GameplayHud: React.FC<GameplayHudProps> = ({
           {/* Cargo or Passenger Mission Status */}
           {missionState.type === 'cargo' && (
             <div className="dr-hud-card" data-testid="hud-cargo-card">
-              <div className="dr-row-between" style={{ marginBottom: 6 }}>
+              <div className="dr-row-between">
                 <span className="dr-hud-metric-label">Cargo Integrity</span>
-                <span className="dr-mono" style={{ fontWeight: 700, fontSize: '0.88em' }}>
+                <span className="dr-hud-card-value">
                   {Math.round(missionState.cargoIntegrityPct)}%
                 </span>
               </div>
-              <div className="dr-progress-bar">
+              <div
+                className="dr-progress-bar"
+                role="progressbar"
+                aria-label="Cargo integrity"
+                aria-valuenow={Math.round(missionState.cargoIntegrityPct)}
+                aria-valuemin={0}
+                aria-valuemax={100}
+              >
                 <div
-                  className="dr-progress-fill"
-                  style={{
-                    width: `${Math.max(0, Math.min(100, missionState.cargoIntegrityPct))}%`,
-                    background:
-                      missionState.cargoIntegrityPct < 45
-                        ? 'var(--dr-danger)'
-                        : 'var(--dr-amber)',
-                  }}
+                  className={`dr-progress-fill${missionState.cargoIntegrityPct < 45 ? ' is-danger' : ''}`}
+                  style={{ width: `${Math.max(0, Math.min(100, missionState.cargoIntegrityPct))}%` }}
                 />
               </div>
               {activeMission?.cargoName && (
-                <div
-                  style={{
-                    marginTop: 6,
-                    fontSize: '0.75em',
-                    color: 'var(--dr-text-muted)',
-                  }}
-                >
+                <div className="dr-hud-card-sub">
                   {activeMission.cargoName} · {activeMission.cargoWeightKg.toLocaleString()} kg
                 </div>
               )}
@@ -377,7 +378,7 @@ export const GameplayHud: React.FC<GameplayHudProps> = ({
 
           {missionState.type === 'passenger' && (
             <div className="dr-hud-card" data-testid="hud-passenger-card">
-              <div className="dr-row-between" style={{ marginBottom: 6 }}>
+              <div className="dr-row-between">
                 <span className="dr-hud-metric-label">
                   Passengers ({missionState.aboardPassengers}) · G for doors
                 </span>
@@ -388,24 +389,29 @@ export const GameplayHud: React.FC<GameplayHudProps> = ({
                   {missionState.panicLevel}
                 </span>
               </div>
-              <div className="dr-row-between" style={{ marginBottom: 4, fontSize: '0.76em' }}>
-                <span style={{ color: 'var(--dr-text-muted)' }}>Cabin Comfort</span>
-                <span className="dr-mono" style={{ fontWeight: 700 }}>
+              <div className="dr-row-between">
+                <span className="dr-hud-metric-label">Cabin Comfort</span>
+                <span className="dr-hud-card-value">
                   {Math.round(missionState.passengerComfortPct)}%
                 </span>
               </div>
-              <div className="dr-progress-bar">
+              <div
+                className="dr-progress-bar"
+                role="progressbar"
+                aria-label="Passenger comfort"
+                aria-valuenow={Math.round(missionState.passengerComfortPct)}
+                aria-valuemin={0}
+                aria-valuemax={100}
+              >
                 <div
-                  className="dr-progress-fill"
-                  style={{
-                    width: `${Math.max(0, Math.min(100, missionState.passengerComfortPct))}%`,
-                    background:
-                      missionState.panicLevel === 'terrified'
-                        ? 'var(--dr-danger)'
-                        : missionState.panicLevel === 'nervous'
-                          ? 'var(--dr-amber)'
-                          : 'var(--dr-success)',
-                  }}
+                  className={`dr-progress-fill${
+                    missionState.panicLevel === 'terrified'
+                      ? ' is-danger'
+                      : missionState.panicLevel === 'calm'
+                        ? ' is-success'
+                        : ''
+                  }`}
+                  style={{ width: `${Math.max(0, Math.min(100, missionState.passengerComfortPct))}%` }}
                 />
               </div>
             </div>
@@ -420,10 +426,8 @@ export const GameplayHud: React.FC<GameplayHudProps> = ({
             >
               <div className="dr-row-between">
                 <div>
-                  <div className="dr-hud-metric-label" style={{ color: 'var(--dr-amber)' }}>
-                    Mission Completed
-                  </div>
-                  <div style={{ fontWeight: 800, fontSize: '1.02em' }}>{missionTitle}</div>
+                  <div className="dr-hud-metric-label">Mission Completed</div>
+                  <div className="dr-mission-banner-title">{missionTitle}</div>
                 </div>
                 <span
                   className={`dr-rating-pill rating-${missionState.rating}`}
@@ -432,7 +436,7 @@ export const GameplayHud: React.FC<GameplayHudProps> = ({
                   {missionState.rating}
                 </span>
               </div>
-              <div className="dr-kv-grid dr-mono" style={{ fontSize: '0.78em' }}>
+              <div className="dr-kv-grid dr-mono">
                 <div className="dr-kv-cell">
                   Reward: <strong>+{missionState.earnedCredits} CR</strong>
                 </div>
@@ -446,12 +450,11 @@ export const GameplayHud: React.FC<GameplayHudProps> = ({
                   Recoveries: <strong>{missionState.recoveriesUsed}</strong>
                 </div>
               </div>
-              <div className="dr-row-between" style={{ gap: 8 }}>
+              <div className="dr-mission-banner-actions">
                 {onRestartMission && (
                   <button
                     type="button"
                     className="dr-btn dr-btn-sm"
-                    style={{ flex: 1 }}
                     onClick={onRestartMission}
                   >
                     Replay
@@ -461,7 +464,6 @@ export const GameplayHud: React.FC<GameplayHudProps> = ({
                   <button
                     type="button"
                     className="dr-btn dr-btn-primary dr-btn-sm"
-                    style={{ flex: 1 }}
                     onClick={onDismissMissionToMenu}
                   >
                     Main Menu
@@ -473,23 +475,19 @@ export const GameplayHud: React.FC<GameplayHudProps> = ({
 
           {missionState.status === 'failed' && (
             <div
-              className="dr-mission-banner"
-              style={{ borderColor: 'rgba(239, 68, 68, 0.7)' }}
+              className="dr-mission-banner is-failed"
               role="alert"
               data-testid="mission-failed-banner"
             >
-              <div className="dr-hud-metric-label" style={{ color: '#fca5a5' }}>
-                Mission Failed
-              </div>
-              <div style={{ fontWeight: 700, fontSize: '0.92em' }}>
+              <div className="dr-hud-metric-label">Mission Failed</div>
+              <div className="dr-mission-banner-title">
                 {missionState.failureReason ?? 'Route objective failed.'}
               </div>
-              <div className="dr-row-between" style={{ gap: 8 }}>
+              <div className="dr-mission-banner-actions">
                 {onRestartMission && (
                   <button
                     type="button"
                     className="dr-btn dr-btn-danger dr-btn-sm"
-                    style={{ flex: 1 }}
                     onClick={onRestartMission}
                   >
                     Retry
@@ -499,7 +497,6 @@ export const GameplayHud: React.FC<GameplayHudProps> = ({
                   <button
                     type="button"
                     className="dr-btn dr-btn-sm"
-                    style={{ flex: 1 }}
                     onClick={onDismissMissionToMenu}
                   >
                     Main Menu
@@ -511,7 +508,7 @@ export const GameplayHud: React.FC<GameplayHudProps> = ({
 
           {/* Dispatcher & Co-Driver Radio Feed */}
           {visibleAlerts.length > 0 && (
-            <div className="dr-alert-list" aria-label="Dispatcher and Co-Driver Alerts">
+            <div className="dr-alert-list" aria-label="Dispatcher and Co-Driver Alerts" aria-live="polite">
               {visibleAlerts.map((alert) => (
                 <div
                   key={alert.id}
@@ -530,6 +527,10 @@ export const GameplayHud: React.FC<GameplayHudProps> = ({
       {/* Bottom Row: Instrument Cluster */}
       <div className="dr-hud-bottom-row">
         <div className="dr-cluster" aria-label="Vehicle Instrument Cluster">
+          <div className="dr-cluster-vehicle">
+            <span>{vehicleSpec ? `${vehicleSpec.brand} ${vehicleSpec.name}` : vehicle.vehicleId}</span>
+            <span>{vehicle.driveHand} · {vehicle.category}</span>
+          </div>
           <div className="dr-cluster-primary">
             <div className="dr-speed-block">
               <span className="dr-speed-num dr-mono" data-testid="hud-speed-value">
@@ -539,16 +540,22 @@ export const GameplayHud: React.FC<GameplayHudProps> = ({
             </div>
 
             <div className="dr-rpm-wrap">
-              <div className="dr-row-between" style={{ fontSize: '0.68em' }}>
-                <span style={{ color: 'var(--dr-text-dim)', textTransform: 'uppercase' }}>
-                  RPM
-                </span>
-                <span className="dr-mono" style={{ color: 'var(--dr-text-muted)' }}>
-                  {Math.round(vehicle.rpm)}
-                </span>
+              <div className="dr-rpm-head">
+                <span>RPM</span>
+                <span className="dr-mono">{Math.round(vehicle.rpm)}</span>
               </div>
-              <div className="dr-rpm-track">
-                <div className="dr-rpm-fill" style={{ width: `${rpmPct}%` }} />
+              <div
+                className="dr-rpm-track"
+                role="progressbar"
+                aria-label="Engine RPM"
+                aria-valuenow={Math.round(vehicle.rpm)}
+                aria-valuemin={0}
+                aria-valuemax={redlineRpm}
+              >
+                <div
+                  className={`dr-rpm-fill${rpmPct > 88 ? ' is-redline' : ''}`}
+                  style={{ width: `${rpmPct}%` }}
+                />
               </div>
             </div>
 
@@ -561,8 +568,7 @@ export const GameplayHud: React.FC<GameplayHudProps> = ({
             <div className="dr-mini-gauge">
               <span className="dr-mini-gauge-label">Fuel</span>
               <span
-                className="dr-mini-gauge-val dr-mono"
-                style={{ color: vehicle.fuelPct < 15 ? '#fca5a5' : 'var(--dr-text)' }}
+                className={`dr-mini-gauge-val dr-mono${vehicle.fuelPct < 15 ? ' is-danger' : ''}`}
               >
                 {Math.round(vehicle.fuelPct)}%
               </span>
@@ -570,15 +576,9 @@ export const GameplayHud: React.FC<GameplayHudProps> = ({
             <div className="dr-mini-gauge">
               <span className="dr-mini-gauge-label">Brake Heat</span>
               <span
-                className="dr-mini-gauge-val dr-mono"
-                style={{
-                  color:
-                    vehicle.brakeHeatPct > 80
-                      ? '#fca5a5'
-                      : vehicle.brakeHeatPct > 55
-                        ? 'var(--dr-amber-bright)'
-                        : 'var(--dr-text)',
-                }}
+                className={`dr-mini-gauge-val dr-mono${
+                  vehicle.brakeHeatPct > 80 ? ' is-danger' : vehicle.brakeHeatPct > 55 ? ' is-warn' : ''
+                }`}
               >
                 {Math.round(vehicle.brakeHeatPct)}%
               </span>
@@ -586,8 +586,7 @@ export const GameplayHud: React.FC<GameplayHudProps> = ({
             <div className="dr-mini-gauge">
               <span className="dr-mini-gauge-label">Air PSI</span>
               <span
-                className="dr-mini-gauge-val dr-mono"
-                style={{ color: vehicle.airPressurePsi < 65 ? '#fca5a5' : 'var(--dr-text)' }}
+                className={`dr-mini-gauge-val dr-mono${vehicle.airPressurePsi < 65 ? ' is-danger' : ''}`}
               >
                 {Math.round(vehicle.airPressurePsi)}
               </span>
@@ -595,11 +594,7 @@ export const GameplayHud: React.FC<GameplayHudProps> = ({
             <div className="dr-mini-gauge">
               <span className="dr-mini-gauge-label">Chassis</span>
               <span
-                className="dr-mini-gauge-val dr-mono"
-                style={{
-                  color:
-                    vehicle.damage.overallPct < 45 ? '#fca5a5' : 'var(--dr-text)',
-                }}
+                className={`dr-mini-gauge-val dr-mono${vehicle.damage.overallPct < 45 ? ' is-danger' : ''}`}
               >
                 {Math.round(vehicle.damage.overallPct)}%
               </span>
@@ -611,6 +606,9 @@ export const GameplayHud: React.FC<GameplayHudProps> = ({
               type="button"
               className={`dr-pill ${vehicle.lowRange ? 'on' : ''}`}
               data-testid="pill-low-range"
+              aria-pressed={vehicle.lowRange}
+              aria-label="Low range 4L (L)"
+              title="Low range 4L (L)"
               onClick={onToggleLowRange}
             >
               4L
@@ -619,6 +617,9 @@ export const GameplayHud: React.FC<GameplayHudProps> = ({
               type="button"
               className={`dr-pill ${vehicle.diffLock ? 'on' : ''}`}
               data-testid="pill-diff-lock"
+              aria-pressed={vehicle.diffLock}
+              aria-label="Differential lock (X)"
+              title="Differential lock (X)"
               onClick={onToggleDiffLock}
             >
               DIFF
@@ -627,6 +628,9 @@ export const GameplayHud: React.FC<GameplayHudProps> = ({
               type="button"
               className={`dr-pill ${vehicle.awdEngaged ? 'on' : ''}`}
               data-testid="pill-awd"
+              aria-pressed={vehicle.awdEngaged}
+              aria-label="All-wheel drive (U)"
+              title="All-wheel drive (U)"
               onClick={onToggleAwd}
             >
               AWD
@@ -635,6 +639,9 @@ export const GameplayHud: React.FC<GameplayHudProps> = ({
               type="button"
               className={`dr-pill ${vehicle.retarderActive ? 'on' : ''}`}
               data-testid="pill-retarder"
+              aria-pressed={vehicle.retarderActive}
+              aria-label="Retarder (B)"
+              title="Retarder (B)"
               onClick={onToggleRetarder}
             >
               RETARDER
@@ -643,6 +650,9 @@ export const GameplayHud: React.FC<GameplayHudProps> = ({
               type="button"
               className={`dr-pill ${vehicle.handbrake ? 'danger-on' : ''}`}
               data-testid="pill-handbrake"
+              aria-pressed={vehicle.handbrake}
+              aria-label="Park brake (Space)"
+              title="Park brake (Space)"
               onClick={onToggleHandbrake}
             >
               PARK
@@ -651,6 +661,9 @@ export const GameplayHud: React.FC<GameplayHudProps> = ({
               type="button"
               className={`dr-pill ${vehicle.headlights ? 'on' : ''}`}
               data-testid="pill-lights"
+              aria-pressed={vehicle.headlights}
+              aria-label="Headlights (F)"
+              title="Headlights (F)"
               onClick={onToggleHeadlights}
             >
               LIGHTS
@@ -659,6 +672,9 @@ export const GameplayHud: React.FC<GameplayHudProps> = ({
               type="button"
               className={`dr-pill ${vehicle.wipersActive ? 'on' : ''}`}
               data-testid="pill-wipers"
+              aria-pressed={vehicle.wipersActive}
+              aria-label="Wipers (V)"
+              title="Wipers (V)"
               onClick={onToggleWipers}
             >
               WIPERS
@@ -667,6 +683,9 @@ export const GameplayHud: React.FC<GameplayHudProps> = ({
               type="button"
               className={`dr-pill ${vehicle.doorsOpen ? 'on' : ''}`}
               data-testid="pill-doors"
+              aria-pressed={vehicle.doorsOpen}
+              aria-label="Doors (G)"
+              title="Doors (G)"
               onClick={onToggleDoors}
             >
               DOORS
@@ -675,6 +694,8 @@ export const GameplayHud: React.FC<GameplayHudProps> = ({
               type="button"
               className="dr-pill on"
               data-testid="pill-drive-hand"
+              aria-label={`Drive hand ${vehicle.driveHand}, toggle (T)`}
+              title="Toggle drive hand (T)"
               onClick={onToggleDriveHand}
             >
               {vehicle.driveHand}
