@@ -14,6 +14,7 @@ export type ImmobilizedReason =
   | 'out_of_fuel';
 
 export interface RecoveryStatus {
+  responder?: string;
   immobilized: boolean;
   reason: ImmobilizedReason | null;
   overturnedTimerS: number;

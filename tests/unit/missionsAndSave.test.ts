@@ -138,6 +138,10 @@ describe('MissionManager & SaveManager', () => {
     expect(afterBoard.stopsCompleted).toBe(1);
     expect(afterBoard.currentStopIdx).toBe(1);
     expect(afterBoard.aboardPassengers).toBe(26);
+    const evacuation = new MissionManager(roadGraph);
+    evacuation.restoreMission(afterBoard);
+    evacuation.evacuate();
+    expect(evacuation.getState()).toMatchObject({evacuated:26, aboardPassengers:0, riders:[], status:'failed'});
 
     // Harsh braking and cliff-edge driving lowers comfort & escalates panic
     let scared = afterBoard;
@@ -171,6 +175,8 @@ describe('MissionManager & SaveManager', () => {
     const finished = service(stop2.position);
     expect(finished.status).toBe('completed');
     expect(finished.stopsCompleted).toBe(3);
+    expect(mgr.takeReward()).toBe(finished.earnedCredits);
+    expect(mgr.takeReward()).toBe(0);
     expect(finished.aboardPassengers).toBe(0);
     expect(['A', 'B', 'C']).toContain(finished.rating);
 

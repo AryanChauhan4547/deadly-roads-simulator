@@ -57,3 +57,7 @@ Stop within 24 m at under 0.5 km/h and open the doors with G. Each ticket takes 
 ## Rockfall work orders
 
 Both zones retain a blocking state through dispatch, approach from the upstream junction, individual kinematic lifts, a 45 s corridor scan and withdrawal. The F9 panel shows progress. Stage and rock positions persist. The crane has no traffic negotiation or chassis collider. This prototype models loose rock clearance only. Reconstruction and field certification remain open.
+
+## Player rescue dispatch
+
+Immobilization dispatches a utility vehicle or relief coach from a segment endpoint. It waits for rockfall clearance. A coach reaching the scene evacuates riders and ends the interrupted run. The player chooses paid winch or tow, which still repositions the vehicle. Responders are spline agents without collision or traffic negotiation.

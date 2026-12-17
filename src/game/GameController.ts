@@ -1,3 +1,4 @@
+import { RescueDispatch } from '../ai/RescueDispatch.ts';
 import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { HavokPlugin } from '@babylonjs/core/Physics/v2/Plugins/havokPlugin';
@@ -122,6 +123,7 @@ export class GameController {
   private presetManager!: GraphicsPresetManager;
   private perfGovernor!: PerformanceGovernor;
   private livingWorld!: LivingWorldEngine;
+  private response!: RescueDispatch;
   private missionManager!: MissionManager;
 
   private camera!: FreeCamera;
@@ -252,6 +254,7 @@ export class GameController {
         initialOriginOffset: this.originManager.getOriginOffset(),
       });
 
+      this.response = new RescueDispatch(this.roadGraph, this.originManager, scene, this.saveGame.rescueCall);
       this.missionManager = new MissionManager(this.roadGraph, this.eventBus);
       if (
         this.saveGame.activeMissionSnapshot &&
@@ -529,7 +532,13 @@ export class GameController {
     this.audio.update(telemetry, updatedWeather.weather, dt);
 
     // 7. Recovery & Mission progression
-    this.recoverySystem.update(dt, telemetry, newWorldPos, roadSample, this.vehiclePhysics);
+    const incident = this.recoverySystem.update(dt, telemetry, newWorldPos, roadSample, this.vehiclePhysics);
+    if (incident.immobilized && !this.response.call) {
+      const mechanical = incident.reason === 'out_of_fuel' || incident.reason === 'engine_destroyed';
+      this.response.request(roadSample, mechanical, mechanical ? 0 : this.missionManager.getState().aboardPassengers);
+    }
+    if (this.response.call && this.response.step(dt, this.weatherSystem.getRockfallStates(), updatedWeather.weather === 'storm')
+        && this.response.call.passengers) this.missionManager.evacuate();
     const missionState = this.missionManager.update(
       dt,
       newWorldPos,
@@ -555,7 +564,7 @@ export class GameController {
         this.vehiclePhysics.setCabinLoad(baggage, riders.length, {x,z});
       }
     }
-    if (missionState.status === 'completed' && missionState.earnedCredits > 0) {
+    if (missionState.status === 'completed' && !missionState.rewardPaid && missionState.earnedCredits > 0) {
       const mId = this.missionManager.getActiveSpec().id;
       if (!this.saveGame.completedMissionIds.includes(mId)) {
         this.saveGame.completedMissionIds.push(mId);
@@ -566,8 +575,6 @@ export class GameController {
         this.saveGame.bestMissionRatings[mId] = missionState.rating;
       }
       this.saveGame.credits += this.missionManager.takeReward();
-      // Avoid re-granting credits on subsequent ticks by zeroing mission reward once banked
-      missionState.earnedCredits = 0;
       void this.persistSaveNow();
     }
 
@@ -769,7 +776,10 @@ export class GameController {
       nextStopDistanceM,
       altitudeM: snap.playerPose.worldPos.y,
       gradientPct,
-      recoveryStatus: this.recoverySystem.getStatus(),
+      recoveryStatus: {
+        ...this.recoverySystem.getStatus(),
+        responder: this.response?.call && this.response.call.role + ' · ' + this.response.call.phase,
+      },
       audioMuted: this.audio.isMuted(),
       audioVolume: this.audioVolume,
     });
@@ -834,6 +844,7 @@ export class GameController {
     }
 
     const nextSpec = getVehicleSpecById(this.saveGame.selectedVehicleId);
+    this.response.dispose();
     this.missionManager.startMission(mission.id, nextSpec);
     this.spawnPlayerVehicle(nextSpec.id, false);
     this.recoverySystem.resetStatus();
@@ -1005,6 +1016,7 @@ export class GameController {
       ECONOMY_CONFIG.winchRecoveryFee,
     );
     this.saveGame.credits = Math.max(0, this.saveGame.credits - res.deductedCredits);
+    this.response.dispose();
     this.missionManager.recordRecovery();
     this.camSmoothedReady = false;
     this.updateCamera(0.016, true);
@@ -1023,6 +1035,7 @@ export class GameController {
       ECONOMY_CONFIG.towRecoveryFee,
     );
     this.saveGame.credits = Math.max(0, this.saveGame.credits - res.deductedCredits);
+    this.response.dispose();
     this.missionManager.recordRecovery();
     this.camSmoothedReady = false;
     this.updateCamera(0.016, true);
@@ -1122,6 +1135,7 @@ export class GameController {
     this.saveGame.vehicleFuelPct[this.saveGame.selectedVehicleId] = snap.vehicle.fuelPct;
     this.saveGame.worldTimeHours = snap.weather.timeOfDayHours;
     this.saveGame.weather = snap.weather.id;
+    this.saveGame.rescueCall = this.response.call && {...this.response.call};
     this.saveGame.activeRockfalls = snap.rockfalls;
     this.saveGame.activeMissionSnapshot = snap.missionState;
     this.saveGame = await this.saveManager.save(this.saveGame);
@@ -1150,6 +1164,7 @@ export class GameController {
     this.vehicleAnim?.dispose();
     this.vehiclePhysics?.dispose();
     this.vehicleBundle?.dispose();
+    this.response?.dispose();
     this.livingWorld?.dispose();
     this.weatherSystem?.dispose();
     this.skySystem?.dispose();

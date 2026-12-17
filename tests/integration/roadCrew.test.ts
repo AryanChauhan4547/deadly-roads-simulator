@@ -43,3 +43,29 @@ it.each(WEATHER_CATALOG.rockfallZones)('persists dispatch and closes $id until d
   expect([...phases]).toEqual(['falling','blocking','dispatch','approach','clearance','inspection','return','reopened']);
   system.dispose();
 });
+
+import { RescueDispatch } from '../../src/ai/RescueDispatch.ts';
+
+it('dispatches the rescue coach, waits at a closure and reaches the stranded bus once', () => {
+  const graph = createHimalayanRoadGraphSampler();
+  const origin = new FloatingOriginManager();
+  const zone = WEATHER_CATALOG.rockfallZones[0];
+  const site = graph.sampleSegment(zone.segmentId,0.49);
+  const dispatch = new RescueDispatch(graph,origin);
+  dispatch.request(site,false,14);
+  expect(dispatch.call?.role).toBe('Rescue coach');
+  const closed = new WeatherAndDisasterSystem(null,graph,origin);
+  closed.triggerRockfall(zone.id);
+  expect(dispatch.step(1,closed.getRockfallStates(),false)).toBe(false);
+  expect(dispatch.call?.phase).toBe('waiting for clearance');
+  expect(dispatch.call?.s).toBe(0);
+  const restored = new RescueDispatch(graph,origin,undefined,dispatch.call);
+  let arrivals = 0;
+  for (let i=0; i<2000; i++) if (restored.step(0.25,[],false)) arrivals++;
+  expect(arrivals).toBe(1);
+  expect(restored.call?.phase).toBe('on scene');
+  expect(restored.call?.s).toBeLessThan(site.sNorm);
+  restored.dispose();
+  expect(restored.call).toBeUndefined();
+  closed.dispose();
+});

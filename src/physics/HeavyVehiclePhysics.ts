@@ -296,6 +296,7 @@ export class HeavyVehiclePhysics {
 
   public setImmobilized(immobilized: boolean): void {
     this.immobilized = immobilized;
+    this.telemetry.immobilized = immobilized;
   }
 
   public setBrakeHeatAndAir(brakeHeatPct: number, airPressurePsi: number): void {
@@ -416,7 +417,7 @@ export class HeavyVehiclePhysics {
 
     this.gear = 1;
     this.rpm = this.spec.idleRpm;
-    this.immobilized = false;
+    this.setImmobilized(false);
     this.placeAtWorldPose(worldPos, { x: rot.x, y: rot.y, z: rot.z, w: rot.w }, originOffset);
   }
 
@@ -687,7 +688,7 @@ export class HeavyVehiclePhysics {
     const totalDriveRatio = activeGearRatio * this.spec.finalDriveRatio * lowRangeMult;
 
     const avgWheelRadius = this.spec.axles[0].wheelRadiusM;
-    const driveInput = this.doorsOpen ? 0 : this.gear === -1 ? brake : throttle;
+    const driveInput = this.doorsOpen || this.immobilized ? 0 : this.gear === -1 ? brake : throttle;
     const hasFuel = this.fuelPct > 0.01;
     const wheelOmega = vForward / avgWheelRadius;
     const coupledRpm =

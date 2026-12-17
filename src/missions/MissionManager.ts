@@ -151,9 +151,20 @@ export class MissionManager {
     this.emitUpdate();
   }
 
+  public evacuate(): void {
+    if (!this.state.aboardPassengers) return;
+    this.state.evacuated = this.state.aboardPassengers;
+    this.state.riders = [];
+    this.state.aboardPassengers = 0;
+    this.state.status = 'failed';
+    this.state.failureReason = this.state.evacuated + ' passengers transferred to the rescue coach.';
+    this.emitUpdate();
+  }
+
   public takeReward(): number {
+    if (this.state.rewardPaid) return 0;
     const credits = this.state.earnedCredits;
-    this.state.earnedCredits = 0;
+    this.state.rewardPaid = true;
     return credits;
   }
 

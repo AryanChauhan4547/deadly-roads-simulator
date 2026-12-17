@@ -22,7 +22,19 @@ export interface PlayerPoseSave {
   immobilized: boolean;
 }
 
+export interface RescueCall {
+  segment: string;
+  start: number;
+  s: number;
+  goal: number;
+  serviceS: number;
+  passengers: number;
+  role: string;
+  phase: 'responding' | 'waiting for clearance' | 'on scene';
+}
+
 export interface SaveGameV1 {
+  rescueCall?: RescueCall;
   schemaVersion: 1;
   savedAtIso: string;
   credits: number;

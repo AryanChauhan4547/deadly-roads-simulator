@@ -82,6 +82,7 @@ export const RecoveryModal: React.FC<RecoveryModalProps> = ({
             {reasonInfo.detail}
           </p>
 
+          {recoveryStatus.responder && <strong>{recoveryStatus.responder}</strong>}
           <div className="dr-card">
             <div className="dr-row-between">
               <div>

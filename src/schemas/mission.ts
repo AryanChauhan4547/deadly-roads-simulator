@@ -44,6 +44,8 @@ export interface MissionRuntimeState {
   collisions: number;
   recoveriesUsed: number;
   earnedCredits: number;
+  rewardPaid?: boolean;
+  evacuated?: number;
   rating: MissionRating;
   failureReason: string | null;
 }
