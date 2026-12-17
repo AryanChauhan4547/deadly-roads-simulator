@@ -83,3 +83,9 @@ Babylon may clear its active mesh list when a mesh is disposed between rendering
 ### Village pedestrian and menu build
 
 node scripts/frame-sample.mjs on Apple M3 ANGLE Metal, WebGL2 High, 1280×720, hardware scaling 1 and 112 chunks. Stationary cargo averaged 59.985 FPS with 1079 draw calls. Passenger averaged 60.000 FPS with 1229 draw calls. Both had 16.7/17.6/17.7 ms p50/p95/p99 over 120 intervals. Frames exceeded 16.67 ms. This does not certify a 60 FPS lock.
+
+### CPU renderer isolation · #1
+
+SwiftShader and llvmpipe render at one third of each preset's linear resolution and cap shadow maps at 256 px. Chromium confirmed a 426×240 canvas backing store in a 1280×720 CSS viewport at launch. These runs check functionality only. Use playwright.visible.config.ts and inspect the device renderer before reporting GPU timing. No test timeout, physics step or assertion changed.
+
+Local SwiftShader suite passed 3 cases in 2.3 min with the existing desktop-only recovery guard skipping its mobile duplicate. Separate stationary Apple M3 Metal WebGL2 High, 1280×720, scale 1, 120 frames per vehicle via scripts/frame-sample.mjs averaged 60 FPS each. Cargo p95 17.2 ms, 1079 draws. Passenger p95 17.3 ms, 1229 draws. Neither establishes a 16.67 ms ceiling.

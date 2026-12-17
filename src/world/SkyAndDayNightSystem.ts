@@ -1,3 +1,4 @@
+import { softwareRaster } from '../engine/SoftwareRaster.ts';
 import { DirectionalLight } from '@babylonjs/core/Lights/directionalLight';
 import { HemisphericLight } from '@babylonjs/core/Lights/hemisphericLight';
 import { CascadedShadowGenerator } from '@babylonjs/core/Lights/Shadows/cascadedShadowGenerator';
@@ -459,8 +460,9 @@ export class SkyAndDayNightSystem {
 
     this.scene.shadowsEnabled = true;
 
+    const mapSize = softwareRaster(this.scene.getEngine()) ? Math.min(256, profile.shadowMapSize) : profile.shadowMapSize;
     if (profile.shadowCascadeCount >= 2) {
-      const csm = new CascadedShadowGenerator(profile.shadowMapSize, this.sunLight);
+      const csm = new CascadedShadowGenerator(mapSize, this.sunLight);
       csm.numCascades = Math.min(4, Math.max(2, profile.shadowCascadeCount));
       csm.shadowMaxZ = profile.shadowMaxDistanceM;
       csm.lambda = 0.65;
@@ -470,7 +472,7 @@ export class SkyAndDayNightSystem {
       csm.autoCalcDepthBounds = false;
       this.shadowGenerator = csm;
     } else {
-      const sg = new ShadowGenerator(profile.shadowMapSize, this.sunLight);
+      const sg = new ShadowGenerator(mapSize, this.sunLight);
       sg.usePercentageCloserFiltering = true;
       sg.bias = 0.002;
       sg.normalBias = 0.025;

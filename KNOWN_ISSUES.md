@@ -62,3 +62,5 @@ The west junction now has an explicit 30 m wall-side bay. A three-agent traffic 
 ### Damage scope
 
 Truck front and coach front/rear bumper separation uses a local contact window and a provisional 14,000 N s impulse threshold. The 38 kg box debris body inherits vehicle linear velocity. It does not remove mass from the chassis or simulate structural fracture. The Havok test injects an impact into the part system. A natural crash detachment across all models still needs visual certification.
+
+Run 50026205956 exhausted desktop test budgets during frame sampling and the settings close action before persistence verification. Reduced CPU raster load addresses a suspected contributor. Confirm with repeated Actions runs. Renderer identification may be hidden by browser privacy settings.
