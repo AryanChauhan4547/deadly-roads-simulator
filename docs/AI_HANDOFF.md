@@ -8,20 +8,25 @@ Canonical long-form docs live at repo root (`../ARCHITECTURE.md`,
 links there instead of duplicating them.
 
 ## Current branch state
-- Graphics/UI: `muse/graphics-ui-overhaul` — Milestone 1 (rendering/IBL/ACES,
-  UI design system + cinematic menu/HUD, PBR materials) implemented and
-  validated and pushed to `origin/muse/graphics-ui-overhaul` (verified at `5eb5175`, 2026-12-17); see `graphics-overhaul/MILESTONE_REPORT.md` and screenshots in
-  `graphics-overhaul/screenshots/`.
+- Graphics/UI: `muse/graphics-ui-overhaul` — Milestone 1 (rendering/UI) and
+  Milestone 2 (graphical fidelity: detailed procedural truck/bus, hero-route
+  environment, 9-set PBR + terrain splat shader, SSAO/SSR, cinematic cameras,
+  world shadow registry, draw calls 1,614→1,224) implemented, validated,
+  screenshot-QA iterated; see `graphics-overhaul/MILESTONE2_REPORT.md` and
+  `m2-*.png` screenshots. GLB assets NOT yet delivered (procedural only;
+  export path documented in MILESTONE2_REPORT).
 - Vehicle physics: separate worktree/branch `muse/vehicle-physics` (Codex).
   Do not overwrite `src/physics/*` from the graphics branch.
 - Never merge to main without Aryan's approval. Push only the assigned
   feature branch after validation; compare remote SHA to HEAD.
 
 ## Next task (priority order)
-1. Physical-GPU visual QA (Mac/Windows): verify ACES/IBL exposure, shadow
-   filtering, dynamic resolution; capture 1080p screenshots + real FPS.
-2. Hero-route art pass: terrain splat blending (reduce mottling), road
-   edge/mud/wet detail, vegetation placement, authored original GLB truck/bus.
+1. Physical-GPU visual QA on Aryan's Mac (instructions in
+   MILESTONE2_REPORT): High/Ultra FPS chase+cab, SSAO/mirror cost, menu
+   backdrop darkness check, 1080p screenshots.
+2. Authored original GLB truck/bus via @babylonjs/serializers export of the
+   procedural bundles, then runtime GLB loading; vegetation fidelity pass
+   (tufts/pines still low-poly up close), mud deformation/tyre tracks.
 3. UI: loading screen, world map/navigation, pause polish, controller focus
    navigation, UI audio. Every button must work; document unavailable systems.
 4. Run full Playwright e2e where Chromium download succeeds; record results
@@ -35,7 +40,7 @@ npm run typecheck && npm run test:unit
 ```
 
 ## Progress accounting
-Overall: 45/102 checklist requirements Implemented/Tested/Verified,
-43 In Progress, 14 Not Started (`ROADMAP.md`). Current milestone scope
-(audit/baseline, rendering foundation, design system/menu/HUD, materials)
+Overall: 62/102 checklist requirements Implemented/Tested/Verified
+(36 Implemented, 23 Tested, 3 Verified), 28 In Progress, 12 Not Started
+(`ROADMAP.md`). Current milestone scope (M2 graphical fidelity)
 is implemented and validated except e2e + physical-GPU checks.

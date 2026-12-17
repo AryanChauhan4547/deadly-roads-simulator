@@ -14,3 +14,16 @@ rasterization; never present it as GPU FPS.
 Physics step readings in these runs are inflated by CPU-raster contention
 and are not used as physics benchmarks. Physical-GPU FPS: not yet measured
 for this milestone.
+
+## 2026-12-17 Milestone 2 headless SwiftShader (CPU raster, NOT GPU)
+| Capture | Viewport | FPS | Frame ms | Draw calls | Active vertices |
+| --- | --- | --- | --- | --- | --- |
+| M1 final chase | 1280×720 | 7.1 | 140.6 | 1,614 | 99,946 |
+| M2 chase | 1280×720 | 4.5 | ~220 | 1,224 | 246,239 |
+| M2 bus chase | 1280×720 | 5.1 | 195.7 | 1,141 | 220,983 |
+| M2 mobile | 390×844 | 5.0 | 200.0 | 468* | 238,232 |
+
+*Mobile snapshot taken before mission scene fully populated; not comparable.
+Draw calls −24% vs M1 despite SSAO prepass + world shadow casters;
+vertices +146% (detailed geometry). SwiftShader FPS is not GPU FPS.
+Physical-GPU test instructions: docs/graphics-overhaul/MILESTONE2_REPORT.md.
