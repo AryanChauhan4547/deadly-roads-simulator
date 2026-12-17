@@ -1,6 +1,8 @@
 # FEATURE_STATUS.md — Granular Implementation & Verification Matrix
 
-**Snapshot Date:** `2026-12-17` — Verified against repository files on disk (`npm run typecheck`, `npm run test:unit` 21/21 passing, `npm run build` Vite+PWA, and `npm run test:e2e` 3/3 active Playwright specs passing across `1280×720` desktop and `390×844` mobile).  
+See the repair notes below and KNOWN_ISSUES.md for current acceptance gaps. The inherited matrix describes the earlier implementation.
+
+**Historical baseline snapshot:** `2026-12-17` — Verified against repository files on disk (`npm run typecheck`, `npm run test:unit` 21/21 passing, `npm run build` Vite+PWA, and `npm run test:e2e` 3/3 active Playwright specs passing across `1280×720` desktop and `390×844` mobile).
 **Status Legend:**
 - **Completed:** Module and data contracts implemented on disk and passing `tsc --noEmit`.
 - **Partially Implemented:** Core logic/schemas exist, but UI wiring, runtime loop integration, or automated tests are still pending.

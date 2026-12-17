@@ -20,12 +20,9 @@ This handoff guide enables OpenAI Codex or any incoming studio engineer to immed
   - `src/audio/index.ts` — `ProceduralAudioEngine`.
   - `src/storage/index.ts` — `IndexedDbStore`, `SaveManager`.
 
-### Immediate Next Wiring Tasks (If Completing Milestone 1)
-1. Create `src/main.tsx` + React UI/HUD + game coordinator connecting `BabylonEngineManager`, Havok plugin initialization (`HavokPhysics()`), `FloatingOriginManager`, `ChunkStreamer`, `HeavyVehiclePhysics`, `LivingWorldEngine`, `ProceduralAudioEngine`, and `SaveManager`.
-2. Expose `window.__DEADLY_ROADS_DEBUG__` implementing `DeadlyRoadsDebugAPI` (`src/schemas/telemetry.ts`) for deterministic Playwright inspection.
-3. Add `tests/unit/`, `tests/integration/`, and `tests/e2e/` matching `vitest.config.ts` and `playwright.config.ts`.
+### Repair branch handoff
 
----
+Use the existing private deadly-roads-simulator remote. The React entry, HUD, GameController, debug snapshot and test suites exist. Start from README.md and KNOWN_ISSUES.md. Keep the original main branch intact until independent review and user approval. Follow issues #1 and #2 for release gates. Recheck CI on the exact reviewed SHA.
 
 ## 2. Non-Negotiable Invariants Checklist
 

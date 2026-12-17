@@ -91,3 +91,15 @@ $$\text{Score} = \text{Quality\%} - 18 \cdot \text{Recoveries} - 4 \cdot \text{C
   - `brakes_ceramic` (`950` cr): `+35%` brake thermal cooling.
   - `suspension_hd` (`1,100` cr): `+18%` spring stiffness, `+3%` traction.
   - `turbo_tune` (`1,350` cr): `+15%` diesel power/torque.
+
+## Mountain expansion acceptance criteria
+
+All earlier requirements remain in scope. The first corridor is fictional. Future routes need verified elevation profiles and labelled reference data before claims of geographic accuracy. Retain the minimum 5 km playable route, 2.8–4.5 m dirt shelves and wider natural passing bays. Model extreme Himalayan passes, gradients, rough gravel, ruts, mud, exposed rock, potholes, blind switchbacks, fords, waterfalls, rivers and deep valleys. No permanent rails, concrete barriers, fences or invisible walls. Player and AI vehicles must be able to fall and tumble. Elevation affects torque, ambient temperature, weather and visibility.
+
+Each passenger needs a destination, ticket, occupied seat, luggage, mass and moment. Model animated boarding, travel and alighting through working doors, interior cameras, conversations, delays, weather stress, braking, unsafe maneuvers, non-graphic injury, evacuation and onward transport. Preserve manifests and consequences through saves.
+
+Persist landslides, rockfalls, avalanches, fallen trees, flash floods, erosion, collapsed roads, broken bridges, snow accumulation and crashes. Detect, close, dispatch and travel to the site, physically clear material, rebuild terrain and colliders, inspect and reopen. Restart traffic only after the route is safe. On extreme routes restore unpaved surfaces and leave edges open. Use simulation time and actual travel distance. Allow queues, backing into bays and connected bypasses only. Never move traffic through a closure.
+
+Staff construction depots with workers and an autonomous maintenance department. Model backhoes, excavators, bulldozers, wheel loaders, mobile cranes, dump trucks, graders and snowplows with physical implements, material capacity and work rates. Dispatch police, ambulances, rescue teams, mechanics, supply vehicles and recovery trucks for player and AI crashes, breakdowns and disasters. Include rescue missions, winch cables, crane lifts, towing, replacement transport, persistent damage and insurance. Never automatically reset wrecks.
+
+Connect inhabited villages, markets, bus stops, workshops, fuel stations, hospitals, forests, depots, wildlife, shepherds and pedestrians to demand, weather, traffic and logistics. Continue the world independently of player proximity. Use simulation LOD, instancing, animation budgets and asynchronous streaming. The desktop target remains 60 FPS. Verify with hardware traces, full keyboard journeys, save/reload during each incident phase and independent review.

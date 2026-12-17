@@ -4,19 +4,12 @@ This log documents verified architectural gaps, browser/headless constraints, an
 
 ---
 
-## 1. Current Repository Snapshot Gaps (Pre-Integration)
+## 1. Repair branch review gates
 
-1. **Missing Application Entrypoint & UI Layer (`src/main.tsx`)**
-   - `index.html` loads `/src/main.tsx`, which is not yet present in this directory snapshot.
-   - Because `src/main.tsx` and the React UI layer (Title/Vehicle Select, Driving HUD, Touch Controls, Garage/Upgrades, Recovery Modal, Settings, Dev Inspector) are not yet written, `npm run build` (`tsc --noEmit && vite build`) will fail at Vite bundling or produce no interactive UI until the integration/UI worker lands `src/main.tsx`.
-2. **Missing Automated Test Directories (`tests/`)**
-   - `package.json`, `vitest.config.ts`, and `playwright.config.ts` reference `tests/unit`, `tests/integration`, and `tests/e2e`, which do not yet exist on disk. `npm run test:unit` and `npm run test:e2e` cannot pass until those suites are authored.
-3. **Missing `src/world/index.ts` Barrel**
-   - Unlike `ai/`, `audio/`, `engine/`, `physics/`, `schemas/`, `storage/`, and `vehicles/`, `src/world/` currently has no `index.ts` barrel export; callers must import individual files (`src/world/ChunkStreamer.ts`, etc.) unless an `index.ts` is added.
-4. **Runtime Weather/Rockfall/Mission Glue**
-   - `src/schemas/mission.ts`, `src/schemas/weather.ts`, and `src/ai/RockfallReactionPlanner.ts` implement the contracts and AI reactions, while the top-level mission progression evaluator (checkpoint/stop boarding triggers, cargo jolt damage accumulator, passenger panic computation) and physical rockfall boulder spawner still need to be wired inside the main game loop.
-
----
+- Full 5 km keyboard journeys, every wheel animation, high pass geography, vegetation density, cockpit quality, WebGPU and physical 60 FPS remain unverified. Roadside scenery and passenger bodies are visibly simple. Models use estimated forces and approximate tire slip.
+- Storm rockfalls use two configured zones. The mobile crane moves individual Havok bodies with kinematic targets. There is no rigging simulation, road reconstruction, traffic-aware work convoy or complete machinery roster. AI traffic follows splines and cannot yet tumble like the player.
+- Riders occupy seats at timed intervals. No walking, detailed luggage meshes, individual injury model, conversation or medical transport network. Relief vehicles have no traffic collision logic. Paid winch and tow reposition the vehicle. Physical cable recovery and insurance remain open.
+- Software-rendered browser tests have exceeded 150 seconds during recovery and persistence. The same visible Chromium tests passed. No release approval.
 
 ## 2. Browser & Headless SwiftShader vs. Physical GPU Differences
 
@@ -39,7 +32,7 @@ This log documents verified architectural gaps, browser/headless constraints, an
    - `OriginalTruckBuilder`, `OriginalBusBuilder`, `AIMeshFactory`, and `TerrainChunkBuilder` construct all vehicles, drivers, pedestrians, wildlife, pines, shrubs, and boulders from Babylon primitive builders (`CreateBox`, `CreateCylinder`, `CreateSphere`, `CreateIcoSphere`, `CreatePolyhedron`) and `512×512` `DynamicTexture` noise.
    - These are intentionally lightweight, zero-license placeholders designed to be swapped cleanly for authored/photogrammetry `.glb` meshes and high-res PBR texture sets in Phase 6 (UE5 / AAA production).
 2. **Dynamic Terrain Collider Cost on Low-End Mobile**
-   - `TerrainChunkBuilder` creates a `96×96` `PhysicsShapeMesh` per `lodLevel = 0` chunk within `650 m` (`ChunkStreamer`). On entry-level mobile CPUs, rapid teleportation or high-speed driving across chunk boundaries can spike Havok mesh-collider bake time unless `maxBuildsPerFrame` (default `4`) is tuned downward on `Low` preset.
+   - Each active chunk has a 48 × 48 base grid refined around the shelf. The physics radius defaults to 480 m plus chunk coverage. A single mesh bake can still stall the main thread.
 
 ---
 

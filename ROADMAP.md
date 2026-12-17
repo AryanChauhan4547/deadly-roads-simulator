@@ -12,7 +12,7 @@
   - `RoadGraphSampler`, `MountainHeightField`, `TerrainChunkBuilder`, `ChunkStreamer`, `FloatingOriginManager`.
   - `ProceduralPBRMaterials` and `SkyAndDayNightSystem`.
 
-## Phase 2 — Milestone 1: Himalayan Vertical Slice *(In Progress — Core Modules Built, UI/Entry & Test Suite Pending)*
+## Phase 2 — Milestone 1: Himalayan Vertical Slice *(In Progress — Playable build under review)*
 - **Goal:** Complete an end-to-end playable, offline-capable PWA vertical slice on the 5.1 km Baltal–Zoji Ridge corridor with original vehicles, living-world AI, procedural audio, save persistence, and automated verification.
 - **Completed Subsystems on Disk:**
   - `HeavyVehiclePhysics`, `ComponentDamageSystem`, `RecoverySystem`.
@@ -60,3 +60,14 @@
 - **Planned Scope:**
   - Certification, platform achievements, cloud saves, steering-wheel & force-feedback SDK support.
   - Post-launch regional expedition DLC packs and community route-creator tools built atop `RoadGraphSpec`.
+
+## Mountain expansion sequence
+
+The [master design](GAME_DESIGN_DOCUMENT.md#mountain-expansion-acceptance-criteria) defines the scope of every step. These gates supplement the original phases.
+
+1. Certify normal-input driving, suspension, wheel rotation, braking, reversing, cliff falls, camera clearance and all 5 km of road contact for both vehicles. Preserve the 120 Hz solver and WebGL2 fallback.
+2. Validate mountainous terrain, water, surface detail, climate, high passes, lighting, vehicles and audio on physical desktops.
+3. Verify every ticket, seat, bag, passenger reaction, stop, evacuation and transfer. Add individual animated movement and dialogue.
+4. Exercise all ten closure causes with AI queues and physical detours. Validate each of the eight machinery classes and workers through clearance, reconstruction, inspection, withdrawal and restored traffic.
+5. Integrate emergency fleets, physical recovery, damage, insurance and supply demand with inhabited settlements. Test long-running independent simulation across save boundaries.
+6. Profile asynchronous streaming, instancing, animation and simulation LOD. Record hardware, frame-time distribution, memory, and mobile settings. Obtain independent verification and user review before merging or publishing a release.

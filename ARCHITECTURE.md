@@ -128,3 +128,9 @@ The codebase enforces strict separation between **portable domain logic/data** a
 | Heightfield & World Partition | `MountainHeightField` + `ChunkStreamer` + `FloatingOriginManager` | `ALandscape` + World Partition + UE5 LWC (Large World Coordinates) | Same `RoadGraphSpec` control points drive road spline carving. |
 | Vehicle Dynamics | `HeavyVehiclePhysics` + `ComponentDamageSystem` | Chaos Vehicles (`UChaosWheeledVehicleMovementComponent`) + custom damage component | Driven by identical `VehicleSpec` axle, gear, torque, and inertia parameters. |
 | Rendering & Audio | Babylon.js `WebGPUEngine` / `ProceduralPBRMaterials` / `ProceduralAudioEngine` | Nanite + Lumen + MetaSounds | Replaced natively in UE5; `GraphicsPreset` tiers map directly to UE5 Scalability Groups. |
+
+## Repair branch runtime
+
+GameController advances gameplay and Havok at 120 Hz. TerrainChunkBuilder refines the same geometry used by rendering and collision. ChunkStreamer schedules one deferred build at a time during travel. Startup and each individual build still run on the main thread.
+
+MissionManager owns ticket exchange and reward settlement. GameController converts changed manifests to visible passengers, baggage and mass moments. WeatherAndDisasterSystem owns each persisted work order. RoadCrew reads measured boulder positions and returns targets for Havok. TrafficAISystem checks closure positions before advancing. RecoverySystem detects stranded vehicles. RescueDispatch uses road distance and closures to deliver a relief vehicle. SaveGameV1 retains the active mission, incident state, response and vehicle condition.
