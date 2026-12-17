@@ -49,7 +49,8 @@ Captured via `npm run test:e2e` (`2026-12-17T03:13Z–03:16Z`, Chromium SwiftSha
 | `2026-12-17` | Headless Chromium SwiftShader (`390×844` Pixel 7 profile, CPU raster) | `Low` / `webgl2` | `6.9` | `145.55` | `3.0` | `918` | `53,609` | `112` | `2.625 / 1.5` | `54.2` | Mobile viewport w/ touch controls |
 | `2026-12-17` | Headless Chromium SwiftShader (`390×844` Pixel 7 profile, CPU raster) | `High` / `webgl2` | `6.9` | `144.16` | `3.3` | `1,571` | `53,609` | `112` | `2.625 / 1.0` | `54.2` | Mobile viewport w/ cascaded shadows |
 | `2026-12-17` | Headless Chromium SwiftShader (`390×844` Pixel 7 profile, CPU raster) | `Ultra` / `webgl2` | `7.3` | `137.78` | `1.9` | `1,897` | `53,609` | `112` | `2.625 / 1.0` | `54.2` | Mobile viewport `Ultra` |
-| *Pending* | Physical Apple Silicon / Desktop GPU (`WebGPU`) | `High` / `webgpu` | *Not yet measured* | *—* | *—* | *—* | *—* | *—* | *—* | *—* | Requires interactive physical-GPU browser session |
+| `2026-12-17` | Physical macOS Internal Browser (Apple GPU, `High` / `webgl2`) | `High` / `webgl2` | `60.0` | `16.67` | *—* | *—* | *—* | *—* | *—* | *—* | Observed live `60 FPS · WEBGL2` HUD readout driving Garuda K-650 at 15 km/h (`step_14_shot_1_webgl2_after_w.png`) |
+| *Pending* | Physical Apple Silicon / Desktop GPU (`?renderer=webgpu`) | `High` / `webgpu` | *Not yet measured* | *—* | *—* | *—* | *—* | *—* | *—* | *—* | Requires WGSL shader port / bundled glslang+twgsl |
 | *Pending* | Physical Mobile Device (iOS Safari / Android Chrome) | `Medium` / `webgl2` | *Not yet measured* | *—* | *—* | *—* | *—* | *—* | *—* | *—* | Requires physical smartphone/tablet test |
 
 ### Key Takeaways from Measured Headless Telemetry

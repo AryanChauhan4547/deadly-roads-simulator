@@ -37,15 +37,18 @@ export class BabylonEngineManager {
     options: BabylonEngineInitOptions = {},
   ): Promise<BabylonEngineManager> {
     const antialias = options.antialias ?? true;
-    const urlForcesWebGL2 =
-      typeof window !== 'undefined' &&
-      new URLSearchParams(window.location.search).get('renderer') === 'webgl2';
-    const forceWebGL2 = Boolean(options.forceWebGL2 || urlForcesWebGL2);
+    const rendererParam =
+      typeof window !== 'undefined'
+        ? new URLSearchParams(window.location.search).get('renderer')
+        : null;
+    // WebGPUEngine requires external glslang/twgsl compilers for GLSL ShaderMaterials
+    // unless WGSL shaders are provided; default to reliable WebGL2 unless ?renderer=webgpu.
+    const tryWebGPU = !options.forceWebGL2 && rendererParam === 'webgpu';
 
     let engine: AbstractEngine | null = null;
     let backend: RendererBackend = 'webgl2';
 
-    if (!forceWebGL2 && typeof navigator !== 'undefined' && 'gpu' in navigator) {
+    if (tryWebGPU && typeof navigator !== 'undefined' && 'gpu' in navigator) {
       try {
         const supported = await WebGPUEngine.IsSupportedAsync;
         if (supported) {
