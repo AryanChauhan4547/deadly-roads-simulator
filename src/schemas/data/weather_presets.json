@@ -1,0 +1,69 @@
+{
+  "schemaVersion": 1,
+  "defaultTimeOfDayHours": 9.5,
+  "defaultTimeScaleMultiplier": 12,
+  "presets": {
+    "clear": {
+      "id": "clear",
+      "label": "Clear Alpine Sun",
+      "rainIntensity": 0.0,
+      "fogDensity": 0.00055,
+      "visibilityM": 1800,
+      "surfaceFrictionMultiplier": 1.0,
+      "crosswindMps": 3.5,
+      "ambientLightMultiplier": 1.0,
+      "description": "Crisp high-altitude Himalayan visibility with dry loose gravel and high UV glare."
+    },
+    "fog": {
+      "id": "fog",
+      "label": "Dense Mountain Fog",
+      "rainIntensity": 0.0,
+      "fogDensity": 0.0115,
+      "visibilityM": 75,
+      "surfaceFrictionMultiplier": 0.88,
+      "crosswindMps": 5.0,
+      "ambientLightMultiplier": 0.72,
+      "description": "Thick cloud bank enveloping cliff shelves; blind corners require headlights and horn alerts."
+    },
+    "rain": {
+      "id": "rain",
+      "label": "Monsoon Mountain Rain",
+      "rainIntensity": 0.65,
+      "fogDensity": 0.0042,
+      "visibilityM": 240,
+      "surfaceFrictionMultiplier": 0.72,
+      "crosswindMps": 9.5,
+      "ambientLightMultiplier": 0.64,
+      "description": "Steady downpour turning clay sections slick and cutting braking traction by 28%."
+    },
+    "storm": {
+      "id": "storm",
+      "label": "Severe Ridge Gale & Storm",
+      "rainIntensity": 1.0,
+      "fogDensity": 0.0095,
+      "visibilityM": 95,
+      "surfaceFrictionMultiplier": 0.58,
+      "crosswindMps": 18.0,
+      "ambientLightMultiplier": 0.48,
+      "description": "Gale-force ridge crosswinds, torrential rain, and low visibility increasing rockfall risk."
+    }
+  },
+  "rockfallZones": [
+    {
+      "id": "rockfall-bypass-zone",
+      "segmentId": "seg-main-02",
+      "sNorm": 0.48,
+      "triggerRadiusM": 140,
+      "hasAlternateBypass": true,
+      "boulderCount": 7
+    },
+    {
+      "id": "rockfall-deadend-zone",
+      "segmentId": "seg-main-04",
+      "sNorm": 0.52,
+      "triggerRadiusM": 140,
+      "hasAlternateBypass": false,
+      "boulderCount": 8
+    }
+  ]
+}

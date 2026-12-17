@@ -1,0 +1,152 @@
+import type { SpotLight } from '@babylonjs/core/Lights/spotLight';
+import type { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
+import type { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
+import type { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
+import type { RenderTargetTexture } from '@babylonjs/core/Materials/Textures/renderTargetTexture';
+import type { Vector3 } from '@babylonjs/core/Maths/math.vector';
+import type { Mesh } from '@babylonjs/core/Meshes/mesh';
+import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
+import type {
+  CameraMode,
+  DamageComponentId,
+  DriveHand,
+  VehicleCategory,
+} from '../schemas/index.ts';
+
+export interface WheelAssembly {
+  axleIndex: number;
+  side: 'left' | 'right';
+  isSteerable: boolean;
+  isDriven: boolean;
+  dualTires: boolean;
+  wheelRadiusM: number;
+  suspensionRestLengthM: number;
+  baseLocalPos: Vector3;
+  suspensionArmPivot: TransformNode;
+  steerPivot: TransformNode;
+  wheelSpinPivot: TransformNode;
+  wheelMeshes: Mesh[];
+}
+
+export interface MirrorUnit {
+  id: 'left' | 'right' | 'interior';
+  mesh: Mesh;
+  cameraAnchor: TransformNode;
+  lookTarget: TransformNode;
+  renderTarget: RenderTargetTexture | null;
+  reflectiveMaterial: PBRMaterial;
+  rttMaterial: StandardMaterial;
+  currentWidth: number;
+  currentHeight: number;
+}
+
+export interface LightRig {
+  headlightEmissiveMeshes: Mesh[];
+  headlightSpots: SpotLight[];
+  tailBrakeMeshes: Mesh[];
+  reverseLightMeshes: Mesh[];
+  leftSignalMeshes: Mesh[];
+  rightSignalMeshes: Mesh[];
+  markerLightMeshes: Mesh[];
+  headlightMat: StandardMaterial;
+  brakeMat: StandardMaterial;
+  reverseMat: StandardMaterial;
+  leftSignalMat: StandardMaterial;
+  rightSignalMat: StandardMaterial;
+  markerMat: StandardMaterial;
+}
+
+export interface DashboardGauges {
+  speedNeedle: TransformNode;
+  rpmNeedle: TransformNode;
+  airPsiNeedle: TransformNode;
+  fuelNeedle: TransformNode;
+  warningLampMesh: Mesh;
+  warningLampMat: StandardMaterial;
+  dashFaceMat: StandardMaterial;
+  dashFaceTexture: DynamicTexture;
+}
+
+export interface DriverRigAnchors {
+  lhdXOffset: number;
+  rhdXOffset: number;
+  baseY: number;
+  baseZ: number;
+  cabCameraOffset: Vector3;
+  cabLookOffset: Vector3;
+  seatGroup: TransformNode;
+  steeringColumnPivot: TransformNode;
+  steeringWheelPivot: TransformNode;
+  dashClusterPivot: TransformNode;
+  pedalsPivot: TransformNode;
+  cabCameraAnchor: TransformNode;
+  cabLookTarget: TransformNode;
+}
+
+export interface WiperUnit {
+  pivot: TransformNode;
+  bladeMesh: Mesh;
+  restAngleRad: number;
+  sweepAngleRad: number;
+}
+
+export interface BusDoorUnit {
+  frontLeafPivot: TransformNode;
+  rearLeafPivot: TransformNode;
+  doorMeshes: Mesh[];
+}
+
+export interface DeformablePart {
+  id: string;
+  mesh: Mesh;
+  originalPositions: Float32Array;
+  originalLocalPos: Vector3;
+  originalLocalRot: Vector3;
+  bendSensitivity: number;
+  associatedComponent: DamageComponentId;
+}
+
+export interface DynamicLoadVisuals {
+  cargoCrates: Mesh[];
+  passengerMeshes: Mesh[];
+  roofCrates: Mesh[];
+}
+
+export interface WindshieldCrackOverlay {
+  mesh: Mesh;
+  texture: DynamicTexture;
+  material: StandardMaterial;
+  lastCrackLevel: number;
+}
+
+export interface PaintTargets {
+  primaryMaterial: PBRMaterial;
+  accentMaterial: PBRMaterial;
+  primaryMeshes: Mesh[];
+  accentMeshes: Mesh[];
+}
+
+export interface VehicleMeshBundle {
+  vehicleId: string;
+  category: VehicleCategory;
+  chassisRoot: TransformNode;
+  bodyRoot: TransformNode;
+  wheels: WheelAssembly[];
+  mirrors: MirrorUnit[];
+  lights: LightRig;
+  gauges: DashboardGauges;
+  driverRig: DriverRigAnchors;
+  cameraAnchors: Record<CameraMode, TransformNode>;
+  cameraLookTargets: Record<CameraMode, TransformNode>;
+  wipers: WiperUnit[];
+  busDoors: BusDoorUnit | null;
+  deformableParts: DeformablePart[];
+  dynamicLoad: DynamicLoadVisuals;
+  windshieldOverlay: WindshieldCrackOverlay;
+  paintTargets: PaintTargets;
+  allMeshes: Mesh[];
+  setDriveHand(hand: DriveHand): void;
+  setCargoLoadRatio(ratio: number): void;
+  setPassengerCount(count: number): void;
+  dispose(): void;
+}

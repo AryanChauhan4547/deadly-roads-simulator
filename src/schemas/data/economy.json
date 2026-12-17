@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 1,
+  "startingCredits": 2500,
+  "fuelCostPerLiter": 1.8,
+  "repairCostPerPct": 12,
+  "winchRecoveryFee": 180,
+  "towRecoveryFee": 420,
+  "paintCostCredits": 250,
+  "upgrades": [
+    {
+      "id": "tires_allterrain",
+      "name": "Deep-Lug Himalayan All-Terrain Tires",
+      "costCredits": 850,
+      "description": "Increases off-road gravel and mud traction by 14%.",
+      "tractionBonus": 0.14,
+      "brakeCoolingBonus": 0,
+      "springStiffnessMultiplier": 1.0,
+      "powerMultiplier": 1.0
+    },
+    {
+      "id": "brakes_ceramic",
+      "name": "High-Altitude Sintered Brake Pads",
+      "costCredits": 950,
+      "description": "Improves brake thermal dissipation by 35% on steep descents.",
+      "tractionBonus": 0,
+      "brakeCoolingBonus": 0.35,
+      "springStiffnessMultiplier": 1.0,
+      "powerMultiplier": 1.0
+    },
+    {
+      "id": "suspension_hd",
+      "name": "Heavy-Duty Reinforced Leaf & Coil Pack",
+      "costCredits": 1100,
+      "description": "Stiffens suspension by 18% to resist bottoming under full cargo/passenger load.",
+      "tractionBonus": 0.03,
+      "brakeCoolingBonus": 0,
+      "springStiffnessMultiplier": 1.18,
+      "powerMultiplier": 1.0
+    },
+    {
+      "id": "turbo_tune",
+      "name": "High-Altitude Compensated Turbo Tune",
+      "costCredits": 1350,
+      "description": "Boosts diesel torque and horsepower by 15% above 3,000 m elevation.",
+      "tractionBonus": 0,
+      "brakeCoolingBonus": 0,
+      "springStiffnessMultiplier": 1.0,
+      "powerMultiplier": 1.15
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192" width="192" height="192">
+  <rect width="192" height="192" rx="32" fill="#0b0d10"/>
+  <rect x="8" y="8" width="176" height="176" rx="26" fill="#111317" stroke="#f59e0b" stroke-width="4"/>
+  <!-- Himalayan peaks -->
+  <polygon points="24,132 72,56 112,132" fill="#1f2937" stroke="#4b5563" stroke-width="2"/>
+  <polygon points="78,132 126,46 168,132" fill="#18202c" stroke="#f59e0b" stroke-width="2"/>
+  <polygon points="126,46 112,72 124,68 134,76 141,66" fill="#f59e0b"/>
+  <!-- Winding cliff road -->
+  <path d="M36,154 C64,138 78,128 96,120 C118,110 132,108 156,142" fill="none" stroke="#f59e0b" stroke-width="9" stroke-linecap="round"/>
+  <path d="M36,154 C64,138 78,128 96,120 C118,110 132,108 156,142" fill="none" stroke="#111317" stroke-width="2.5" stroke-dasharray="6 6" stroke-linecap="round"/>
+  <!-- Heavy truck cab silhouette -->
+  <rect x="52" y="102" width="34" height="20" rx="3" fill="#f59e0b"/>
+  <rect x="86" y="107" width="14" height="15" rx="2" fill="#fbbf24"/>
+  <circle cx="62" cy="124" r="5" fill="#0b0d10" stroke="#f3f4f6" stroke-width="2"/>
+  <circle cx="92" cy="124" r="5" fill="#0b0d10" stroke="#f3f4f6" stroke-width="2"/>
+</svg>

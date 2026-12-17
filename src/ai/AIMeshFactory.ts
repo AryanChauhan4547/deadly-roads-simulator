@@ -1,0 +1,1603 @@
+import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
+import { Color3 } from '@babylonjs/core/Maths/math.color';
+import { Vector3 } from '@babylonjs/core/Maths/math.vector';
+import type { Mesh } from '@babylonjs/core/Meshes/mesh';
+import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder';
+import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
+import type { Scene } from '@babylonjs/core/scene';
+import type { AIConfigSpec, WildlifeSpecies } from '../schemas/index.ts';
+
+export type AIFleetTemplate = AIConfigSpec['fleetTemplates'][number];
+
+export interface AIVehicleMeshBundle {
+  root: TransformNode;
+  wheelPivots: TransformNode[];
+  frontSteerPivots: TransformNode[];
+  wheelRadiusM: number;
+  headlightMaterials: PBRMaterial[];
+  brakeLightMaterials: PBRMaterial[];
+  reverseLightMaterials: PBRMaterial[];
+  hazardLightMaterials: PBRMaterial[];
+  meshes: Mesh[];
+  materials: PBRMaterial[];
+  dispose(): void;
+}
+
+export interface ArticulatedCreatureBundle {
+  root: TransformNode;
+  limbs: TransformNode[];
+  headPivot: TransformNode;
+  meshes: Mesh[];
+  materials: PBRMaterial[];
+  dispose(): void;
+}
+
+function hexToColor3(hex: string): Color3 {
+  const clean = hex.replace('#', '');
+  if (clean.length !== 6) {
+    return new Color3(0.7, 0.45, 0.15);
+  }
+  const r = parseInt(clean.slice(0, 2), 16) / 255;
+  const g = parseInt(clean.slice(2, 4), 16) / 255;
+  const b = parseInt(clean.slice(4, 6), 16) / 255;
+  return new Color3(
+    Number.isFinite(r) ? r : 0.7,
+    Number.isFinite(g) ? g : 0.45,
+    Number.isFinite(b) ? b : 0.15,
+  );
+}
+
+function makePBR(
+  name: string,
+  scene: Scene,
+  albedo: Color3,
+  metallic: number,
+  roughness: number,
+  materials: PBRMaterial[],
+  emissive?: Color3,
+): PBRMaterial {
+  const mat = new PBRMaterial(name, scene);
+  mat.albedoColor = albedo;
+  mat.metallic = metallic;
+  mat.roughness = roughness;
+  if (emissive) {
+    mat.emissiveColor = emissive;
+  }
+  materials.push(mat);
+  return mat;
+}
+
+function createBoxPart(
+  name: string,
+  scene: Scene,
+  parent: TransformNode,
+  size: { x: number; y: number; z: number },
+  pos: { x: number; y: number; z: number },
+  mat: PBRMaterial,
+  meshes: Mesh[],
+  rotX = 0,
+): Mesh {
+  const mesh = MeshBuilder.CreateBox(
+    name,
+    { width: size.x, height: size.y, depth: size.z },
+    scene,
+  );
+  mesh.parent = parent;
+  mesh.position.set(pos.x, pos.y, pos.z);
+  if (rotX !== 0) {
+    mesh.rotation.x = rotX;
+  }
+  mesh.material = mat;
+  mesh.receiveShadows = true;
+  meshes.push(mesh);
+  return mesh;
+}
+
+function createCylinderPart(
+  name: string,
+  scene: Scene,
+  parent: TransformNode,
+  diameter: number,
+  height: number,
+  pos: { x: number; y: number; z: number },
+  mat: PBRMaterial,
+  meshes: Mesh[],
+  tessellation = 14,
+  rotZ = 0,
+  rotX = 0,
+): Mesh {
+  const mesh = MeshBuilder.CreateCylinder(
+    name,
+    { diameter, height, tessellation },
+    scene,
+  );
+  mesh.parent = parent;
+  mesh.position.set(pos.x, pos.y, pos.z);
+  mesh.rotation.z = rotZ;
+  mesh.rotation.x = rotX;
+  mesh.material = mat;
+  mesh.receiveShadows = true;
+  meshes.push(mesh);
+  return mesh;
+}
+
+function buildWheelAssembly(
+  prefix: string,
+  scene: Scene,
+  parent: TransformNode,
+  x: number,
+  y: number,
+  z: number,
+  radius: number,
+  width: number,
+  dual: boolean,
+  tireMat: PBRMaterial,
+  rimMat: PBRMaterial,
+  hubMat: PBRMaterial,
+  meshes: Mesh[],
+): { steerPivot: TransformNode; spinPivot: TransformNode } {
+  const steerPivot = new TransformNode(`${prefix}-steer`, scene);
+  steerPivot.parent = parent;
+  steerPivot.position.set(x, y, z);
+
+  const spinPivot = new TransformNode(`${prefix}-spin`, scene);
+  spinPivot.parent = steerPivot;
+
+  const sideSign = x >= 0 ? 1 : -1;
+  const offsets = dual ? [0, -sideSign * (width * 0.56)] : [0];
+
+  for (let i = 0; i < offsets.length; i++) {
+    const ox = offsets[i];
+    const singleW = dual ? width * 0.48 : width;
+    createCylinderPart(
+      `${prefix}-tire-${i}`,
+      scene,
+      spinPivot,
+      radius * 2,
+      singleW,
+      { x: ox, y: 0, z: 0 },
+      tireMat,
+      meshes,
+      16,
+      Math.PI * 0.5,
+    );
+    createCylinderPart(
+      `${prefix}-rim-${i}`,
+      scene,
+      spinPivot,
+      radius * 1.12,
+      singleW + 0.02,
+      { x: ox, y: 0, z: 0 },
+      rimMat,
+      meshes,
+      12,
+      Math.PI * 0.5,
+    );
+  }
+
+  createCylinderPart(
+    `${prefix}-hub`,
+    scene,
+    spinPivot,
+    radius * 0.42,
+    (dual ? width * 1.1 : width) + 0.05,
+    { x: 0, y: 0, z: 0 },
+    hubMat,
+    meshes,
+    10,
+    Math.PI * 0.5,
+  );
+
+  return { steerPivot, spinPivot };
+}
+
+export class AIMeshFactory {
+  private readonly scene: Scene;
+
+  constructor(scene: Scene) {
+    this.scene = scene;
+  }
+
+  public createVehicleMesh(id: string, template: AIFleetTemplate): AIVehicleMeshBundle {
+    const root = new TransformNode(`ai-veh-${id}`, this.scene);
+    const meshes: Mesh[] = [];
+    const materials: PBRMaterial[] = [];
+    const wheelPivots: TransformNode[] = [];
+    const frontSteerPivots: TransformNode[] = [];
+    const headlightMaterials: PBRMaterial[] = [];
+    const brakeLightMaterials: PBRMaterial[] = [];
+    const reverseLightMaterials: PBRMaterial[] = [];
+    const hazardLightMaterials: PBRMaterial[] = [];
+
+    const primaryColor = hexToColor3(template.primaryColor);
+    const bodyMat = makePBR(`${id}-body`, this.scene, primaryColor, 0.25, 0.48, materials);
+    const trimMat = makePBR(
+      `${id}-trim`,
+      this.scene,
+      new Color3(0.11, 0.13, 0.16),
+      0.35,
+      0.65,
+      materials,
+    );
+    const chassisMat = makePBR(
+      `${id}-chassis`,
+      this.scene,
+      new Color3(0.08, 0.09, 0.11),
+      0.65,
+      0.55,
+      materials,
+    );
+    const chromeMat = makePBR(
+      `${id}-chrome`,
+      this.scene,
+      new Color3(0.75, 0.78, 0.82),
+      0.9,
+      0.22,
+      materials,
+    );
+    const glassMat = makePBR(
+      `${id}-glass`,
+      this.scene,
+      new Color3(0.08, 0.14, 0.19),
+      0.1,
+      0.12,
+      materials,
+    );
+    glassMat.alpha = 0.86;
+    const tireMat = makePBR(
+      `${id}-tire`,
+      this.scene,
+      new Color3(0.06, 0.06, 0.07),
+      0.05,
+      0.88,
+      materials,
+    );
+    const rimMat = makePBR(
+      `${id}-rim`,
+      this.scene,
+      new Color3(0.55, 0.58, 0.62),
+      0.82,
+      0.32,
+      materials,
+    );
+    const cargoMat = makePBR(
+      `${id}-cargo`,
+      this.scene,
+      new Color3(0.32, 0.28, 0.2),
+      0.05,
+      0.86,
+      materials,
+    );
+    const accentStripeMat = makePBR(
+      `${id}-stripe`,
+      this.scene,
+      new Color3(0.95, 0.62, 0.08),
+      0.2,
+      0.42,
+      materials,
+    );
+
+    const hlLeftMat = makePBR(
+      `${id}-hl-l`,
+      this.scene,
+      new Color3(0.92, 0.9, 0.82),
+      0.1,
+      0.15,
+      materials,
+      new Color3(0.05, 0.05, 0.04),
+    );
+    const hlRightMat = makePBR(
+      `${id}-hl-r`,
+      this.scene,
+      new Color3(0.92, 0.9, 0.82),
+      0.1,
+      0.15,
+      materials,
+      new Color3(0.05, 0.05, 0.04),
+    );
+    headlightMaterials.push(hlLeftMat, hlRightMat);
+
+    const brakeMat = makePBR(
+      `${id}-brake`,
+      this.scene,
+      new Color3(0.45, 0.05, 0.04),
+      0.1,
+      0.25,
+      materials,
+      new Color3(0.05, 0.01, 0.01),
+    );
+    brakeLightMaterials.push(brakeMat);
+
+    const reverseMat = makePBR(
+      `${id}-reverse`,
+      this.scene,
+      new Color3(0.82, 0.82, 0.84),
+      0.1,
+      0.2,
+      materials,
+      new Color3(0.02, 0.02, 0.02),
+    );
+    reverseLightMaterials.push(reverseMat);
+
+    const hazardMat = makePBR(
+      `${id}-hazard`,
+      this.scene,
+      new Color3(0.85, 0.48, 0.04),
+      0.1,
+      0.25,
+      materials,
+      new Color3(0.04, 0.02, 0.0),
+    );
+    hazardLightMaterials.push(hazardMat);
+
+    const L = template.lengthM;
+    const W = template.widthM;
+    const H = template.heightM;
+    const wheelRadius =
+      template.role === 'car' ? 0.39 : template.role === 'bus' ? 0.5 : 0.53;
+    const wheelWidth = template.role === 'car' ? 0.25 : 0.32;
+
+    if (template.role === 'truck') {
+      this.buildTruck(
+        id,
+        root,
+        L,
+        W,
+        H,
+        wheelRadius,
+        wheelWidth,
+        bodyMat,
+        trimMat,
+        chassisMat,
+        chromeMat,
+        glassMat,
+        tireMat,
+        rimMat,
+        cargoMat,
+        accentStripeMat,
+        hlLeftMat,
+        hlRightMat,
+        brakeMat,
+        reverseMat,
+        hazardMat,
+        wheelPivots,
+        frontSteerPivots,
+        meshes,
+      );
+    } else if (template.role === 'bus') {
+      this.buildBus(
+        id,
+        root,
+        L,
+        W,
+        H,
+        wheelRadius,
+        wheelWidth,
+        bodyMat,
+        trimMat,
+        chassisMat,
+        chromeMat,
+        glassMat,
+        tireMat,
+        rimMat,
+        cargoMat,
+        accentStripeMat,
+        hlLeftMat,
+        hlRightMat,
+        brakeMat,
+        reverseMat,
+        hazardMat,
+        wheelPivots,
+        frontSteerPivots,
+        meshes,
+      );
+    } else {
+      this.buildUtilityCar(
+        id,
+        root,
+        L,
+        W,
+        H,
+        wheelRadius,
+        wheelWidth,
+        bodyMat,
+        trimMat,
+        chassisMat,
+        chromeMat,
+        glassMat,
+        tireMat,
+        rimMat,
+        cargoMat,
+        accentStripeMat,
+        hlLeftMat,
+        hlRightMat,
+        brakeMat,
+        reverseMat,
+        hazardMat,
+        wheelPivots,
+        frontSteerPivots,
+        meshes,
+      );
+    }
+
+    return {
+      root,
+      wheelPivots,
+      frontSteerPivots,
+      wheelRadiusM: wheelRadius,
+      headlightMaterials,
+      brakeLightMaterials,
+      reverseLightMaterials,
+      hazardLightMaterials,
+      meshes,
+      materials,
+      dispose: () => {
+        for (const m of meshes) {
+          m.dispose(false, true);
+        }
+        for (const mat of materials) {
+          mat.dispose(true, true);
+        }
+        root.dispose();
+      },
+    };
+  }
+
+  private buildTruck(
+    id: string,
+    root: TransformNode,
+    L: number,
+    W: number,
+    H: number,
+    wheelRadius: number,
+    wheelWidth: number,
+    bodyMat: PBRMaterial,
+    trimMat: PBRMaterial,
+    chassisMat: PBRMaterial,
+    chromeMat: PBRMaterial,
+    glassMat: PBRMaterial,
+    tireMat: PBRMaterial,
+    rimMat: PBRMaterial,
+    cargoMat: PBRMaterial,
+    accentStripeMat: PBRMaterial,
+    hlLeftMat: PBRMaterial,
+    hlRightMat: PBRMaterial,
+    brakeMat: PBRMaterial,
+    reverseMat: PBRMaterial,
+    hazardMat: PBRMaterial,
+    wheelPivots: TransformNode[],
+    frontSteerPivots: TransformNode[],
+    meshes: Mesh[],
+  ): void {
+    const frameY = wheelRadius + 0.24;
+    const halfL = L * 0.5;
+    const halfW = W * 0.5;
+
+    // Twin ladder chassis rails + crossmembers
+    for (const side of [-1, 1]) {
+      createBoxPart(
+        `${id}-rail-${side}`,
+        this.scene,
+        root,
+        { x: 0.14, y: 0.22, z: L * 0.94 },
+        { x: side * (W * 0.24), y: frameY, z: 0 },
+        chassisMat,
+        meshes,
+      );
+    }
+    createBoxPart(
+      `${id}-fueltank-l`,
+      this.scene,
+      root,
+      { x: 0.42, y: 0.44, z: 1.15 },
+      { x: -halfW + 0.24, y: frameY - 0.08, z: 0.15 },
+      chassisMat,
+      meshes,
+    );
+    createBoxPart(
+      `${id}-airtank-r`,
+      this.scene,
+      root,
+      { x: 0.36, y: 0.36, z: 0.95 },
+      { x: halfW - 0.22, y: frameY - 0.08, z: 0.2 },
+      trimMat,
+      meshes,
+    );
+
+    // Front heavy bumper + Himalayan bullbar
+    createBoxPart(
+      `${id}-front-bumper`,
+      this.scene,
+      root,
+      { x: W + 0.04, y: 0.32, z: 0.26 },
+      { x: 0, y: frameY + 0.04, z: halfL - 0.05 },
+      trimMat,
+      meshes,
+    );
+    createBoxPart(
+      `${id}-bullbar-top`,
+      this.scene,
+      root,
+      { x: W * 0.88, y: 0.08, z: 0.1 },
+      { x: 0, y: frameY + 0.46, z: halfL + 0.08 },
+      chromeMat,
+      meshes,
+    );
+    for (const side of [-1, 1]) {
+      createBoxPart(
+        `${id}-bullbar-post-${side}`,
+        this.scene,
+        root,
+        { x: 0.07, y: 0.42, z: 0.1 },
+        { x: side * (W * 0.3), y: frameY + 0.25, z: halfL + 0.06 },
+        chromeMat,
+        meshes,
+      );
+    }
+
+    // Cab & Hood
+    const cabZ = halfL - 1.55;
+    createBoxPart(
+      `${id}-hood`,
+      this.scene,
+      root,
+      { x: W * 0.84, y: 0.72, z: 1.25 },
+      { x: 0, y: frameY + 0.56, z: halfL - 0.72 },
+      bodyMat,
+      meshes,
+    );
+    createBoxPart(
+      `${id}-grille`,
+      this.scene,
+      root,
+      { x: W * 0.68, y: 0.58, z: 0.08 },
+      { x: 0, y: frameY + 0.54, z: halfL - 0.11 },
+      chromeMat,
+      meshes,
+    );
+    createBoxPart(
+      `${id}-cab-lower`,
+      this.scene,
+      root,
+      { x: W * 0.94, y: 0.88, z: 1.5 },
+      { x: 0, y: frameY + 0.62, z: cabZ - 0.45 },
+      bodyMat,
+      meshes,
+    );
+    createBoxPart(
+      `${id}-cab-upper`,
+      this.scene,
+      root,
+      { x: W * 0.9, y: H - frameY - 1.06, z: 1.38 },
+      { x: 0, y: frameY + 1.06 + (H - frameY - 1.06) * 0.5, z: cabZ - 0.52 },
+      bodyMat,
+      meshes,
+    );
+    // Windshield & side windows
+    createBoxPart(
+      `${id}-windshield`,
+      this.scene,
+      root,
+      { x: W * 0.82, y: 0.56, z: 0.08 },
+      { x: 0, y: frameY + 1.4, z: cabZ + 0.16 },
+      glassMat,
+      meshes,
+      -0.16,
+    );
+    for (const side of [-1, 1]) {
+      createBoxPart(
+        `${id}-win-${side}`,
+        this.scene,
+        root,
+        { x: 0.06, y: 0.5, z: 0.92 },
+        { x: side * (W * 0.44), y: frameY + 1.4, z: cabZ - 0.46 },
+        glassMat,
+        meshes,
+      );
+      // Side mirror arm & housing
+      createBoxPart(
+        `${id}-mirror-arm-${side}`,
+        this.scene,
+        root,
+        { x: 0.22, y: 0.04, z: 0.04 },
+        { x: side * (W * 0.54), y: frameY + 1.38, z: cabZ - 0.06 },
+        trimMat,
+        meshes,
+      );
+      createBoxPart(
+        `${id}-mirror-${side}`,
+        this.scene,
+        root,
+        { x: 0.06, y: 0.28, z: 0.14 },
+        { x: side * (W * 0.62), y: frameY + 1.34, z: cabZ - 0.06 },
+        trimMat,
+        meshes,
+      );
+    }
+
+    // Roof visor + exhaust stack + intake snorkel
+    createBoxPart(
+      `${id}-visor`,
+      this.scene,
+      root,
+      { x: W * 0.92, y: 0.12, z: 0.34 },
+      { x: 0, y: H - 0.12, z: cabZ + 0.14 },
+      accentStripeMat,
+      meshes,
+    );
+    createCylinderPart(
+      `${id}-exhaust`,
+      this.scene,
+      root,
+      0.11,
+      H - frameY - 0.1,
+      { x: halfW - 0.14, y: frameY + (H - frameY) * 0.5, z: cabZ - 1.25 },
+      chromeMat,
+      meshes,
+      10,
+    );
+    createCylinderPart(
+      `${id}-snorkel`,
+      this.scene,
+      root,
+      0.1,
+      1.35,
+      { x: -halfW + 0.12, y: frameY + 1.15, z: cabZ - 0.08 },
+      trimMat,
+      meshes,
+      10,
+    );
+
+    // Rear cargo bed + wooden/steel side slats + tarped load
+    const bedLen = L - 2.95;
+    const bedCenterZ = -halfL + bedLen * 0.5 + 0.1;
+    createBoxPart(
+      `${id}-bed-floor`,
+      this.scene,
+      root,
+      { x: W * 0.98, y: 0.18, z: bedLen },
+      { x: 0, y: frameY + 0.22, z: bedCenterZ },
+      trimMat,
+      meshes,
+    );
+    for (const side of [-1, 1]) {
+      createBoxPart(
+        `${id}-bed-wall-${side}`,
+        this.scene,
+        root,
+        { x: 0.08, y: 0.78, z: bedLen },
+        { x: side * (W * 0.47), y: frameY + 0.68, z: bedCenterZ },
+        bodyMat,
+        meshes,
+      );
+      createBoxPart(
+        `${id}-bed-stripe-${side}`,
+        this.scene,
+        root,
+        { x: 0.09, y: 0.1, z: bedLen * 0.96 },
+        { x: side * (W * 0.475), y: frameY + 0.68, z: bedCenterZ },
+        accentStripeMat,
+        meshes,
+      );
+    }
+    createBoxPart(
+      `${id}-bed-tailgate`,
+      this.scene,
+      root,
+      { x: W * 0.94, y: 0.78, z: 0.1 },
+      { x: 0, y: frameY + 0.68, z: -halfL + 0.14 },
+      bodyMat,
+      meshes,
+    );
+    createBoxPart(
+      `${id}-tarp-load`,
+      this.scene,
+      root,
+      { x: W * 0.84, y: 0.92, z: bedLen * 0.88 },
+      { x: 0, y: frameY + 0.82, z: bedCenterZ },
+      cargoMat,
+      meshes,
+    );
+
+    // Rear bumper & lights
+    createBoxPart(
+      `${id}-rear-bumper`,
+      this.scene,
+      root,
+      { x: W * 0.98, y: 0.22, z: 0.16 },
+      { x: 0, y: frameY - 0.06, z: -halfL + 0.04 },
+      trimMat,
+      meshes,
+    );
+    this.addLightClusters(
+      id,
+      root,
+      W,
+      halfL,
+      frameY + 0.26,
+      frameY + 0.02,
+      hlLeftMat,
+      hlRightMat,
+      brakeMat,
+      reverseMat,
+      hazardMat,
+      meshes,
+    );
+
+    // Wheels (front steerable + rear dual drive axle)
+    const frontZ = halfL - 0.95;
+    const rearZ = -halfL + 1.25;
+    const trackHalf = W * 0.44;
+    for (const side of [-1, 1]) {
+      const f = buildWheelAssembly(
+        `${id}-fl-${side}`,
+        this.scene,
+        root,
+        side * trackHalf,
+        wheelRadius,
+        frontZ,
+        wheelRadius,
+        wheelWidth,
+        false,
+        tireMat,
+        rimMat,
+        trimMat,
+        meshes,
+      );
+      frontSteerPivots.push(f.steerPivot);
+      wheelPivots.push(f.spinPivot);
+
+      const r = buildWheelAssembly(
+        `${id}-rl-${side}`,
+        this.scene,
+        root,
+        side * (trackHalf - 0.06),
+        wheelRadius,
+        rearZ,
+        wheelRadius,
+        wheelWidth * 1.35,
+        true,
+        tireMat,
+        rimMat,
+        trimMat,
+        meshes,
+      );
+      wheelPivots.push(r.spinPivot);
+    }
+  }
+
+  private buildBus(
+    id: string,
+    root: TransformNode,
+    L: number,
+    W: number,
+    H: number,
+    wheelRadius: number,
+    wheelWidth: number,
+    bodyMat: PBRMaterial,
+    trimMat: PBRMaterial,
+    chassisMat: PBRMaterial,
+    chromeMat: PBRMaterial,
+    glassMat: PBRMaterial,
+    tireMat: PBRMaterial,
+    rimMat: PBRMaterial,
+    cargoMat: PBRMaterial,
+    accentStripeMat: PBRMaterial,
+    hlLeftMat: PBRMaterial,
+    hlRightMat: PBRMaterial,
+    brakeMat: PBRMaterial,
+    reverseMat: PBRMaterial,
+    hazardMat: PBRMaterial,
+    wheelPivots: TransformNode[],
+    frontSteerPivots: TransformNode[],
+    meshes: Mesh[],
+  ): void {
+    const floorY = wheelRadius + 0.28;
+    const halfL = L * 0.5;
+    const halfW = W * 0.5;
+    const bodyHeight = H - floorY - 0.24;
+
+    // Underbody chassis + bumpers
+    createBoxPart(
+      `${id}-chassis`,
+      this.scene,
+      root,
+      { x: W * 0.88, y: 0.24, z: L * 0.94 },
+      { x: 0, y: floorY - 0.06, z: 0 },
+      chassisMat,
+      meshes,
+    );
+    createBoxPart(
+      `${id}-front-bumper`,
+      this.scene,
+      root,
+      { x: W + 0.02, y: 0.3, z: 0.22 },
+      { x: 0, y: floorY, z: halfL - 0.04 },
+      trimMat,
+      meshes,
+    );
+    createBoxPart(
+      `${id}-rear-bumper`,
+      this.scene,
+      root,
+      { x: W + 0.02, y: 0.28, z: 0.2 },
+      { x: 0, y: floorY, z: -halfL + 0.04 },
+      trimMat,
+      meshes,
+    );
+
+    // Lower coach skirt + upper cabin pillars + roof
+    createBoxPart(
+      `${id}-lower-body`,
+      this.scene,
+      root,
+      { x: W, y: bodyHeight * 0.45, z: L * 0.97 },
+      { x: 0, y: floorY + bodyHeight * 0.225, z: 0 },
+      bodyMat,
+      meshes,
+    );
+    createBoxPart(
+      `${id}-livery-stripe`,
+      this.scene,
+      root,
+      { x: W + 0.02, y: 0.18, z: L * 0.95 },
+      { x: 0, y: floorY + bodyHeight * 0.42, z: 0 },
+      accentStripeMat,
+      meshes,
+    );
+    createBoxPart(
+      `${id}-roof-cap`,
+      this.scene,
+      root,
+      { x: W * 0.96, y: 0.22, z: L * 0.95 },
+      { x: 0, y: H - 0.22, z: 0 },
+      bodyMat,
+      meshes,
+    );
+
+    // Panoramic windows + pillars
+    createBoxPart(
+      `${id}-windshield`,
+      this.scene,
+      root,
+      { x: W * 0.9, y: bodyHeight * 0.44, z: 0.08 },
+      { x: 0, y: floorY + bodyHeight * 0.68, z: halfL - 0.1 },
+      glassMat,
+      meshes,
+      -0.08,
+    );
+    createBoxPart(
+      `${id}-rear-glass`,
+      this.scene,
+      root,
+      { x: W * 0.84, y: bodyHeight * 0.36, z: 0.08 },
+      { x: 0, y: floorY + bodyHeight * 0.68, z: -halfL + 0.1 },
+      glassMat,
+      meshes,
+    );
+    for (const side of [-1, 1]) {
+      createBoxPart(
+        `${id}-side-glass-${side}`,
+        this.scene,
+        root,
+        { x: 0.06, y: bodyHeight * 0.42, z: L * 0.82 },
+        { x: side * (halfW - 0.04), y: floorY + bodyHeight * 0.68, z: -0.1 },
+        glassMat,
+        meshes,
+      );
+      for (let p = -3; p <= 3; p++) {
+        createBoxPart(
+          `${id}-pillar-${side}-${p}`,
+          this.scene,
+          root,
+          { x: 0.09, y: bodyHeight * 0.46, z: 0.11 },
+          { x: side * (halfW - 0.02), y: floorY + bodyHeight * 0.68, z: p * (L * 0.125) },
+          trimMat,
+          meshes,
+        );
+      }
+      // Side mirrors
+      createBoxPart(
+        `${id}-mirror-${side}`,
+        this.scene,
+        root,
+        { x: 0.08, y: 0.3, z: 0.14 },
+        { x: side * (halfW + 0.15), y: floorY + bodyHeight * 0.56, z: halfL - 0.2 },
+        trimMat,
+        meshes,
+      );
+    }
+
+    // Front grille + destination header + folding door detail
+    createBoxPart(
+      `${id}-grille`,
+      this.scene,
+      root,
+      { x: W * 0.66, y: 0.34, z: 0.06 },
+      { x: 0, y: floorY + 0.36, z: halfL - 0.08 },
+      chromeMat,
+      meshes,
+    );
+    createBoxPart(
+      `${id}-dest-box`,
+      this.scene,
+      root,
+      { x: W * 0.58, y: 0.18, z: 0.12 },
+      { x: 0, y: H - 0.34, z: halfL - 0.12 },
+      accentStripeMat,
+      meshes,
+    );
+    createBoxPart(
+      `${id}-door-panel`,
+      this.scene,
+      root,
+      { x: 0.08, y: bodyHeight * 0.8, z: 0.92 },
+      { x: -halfW + 0.01, y: floorY + bodyHeight * 0.42, z: halfL - 1.35 },
+      trimMat,
+      meshes,
+    );
+
+    // Roof expedition luggage rack + crates + spare tire
+    createBoxPart(
+      `${id}-rack-base`,
+      this.scene,
+      root,
+      { x: W * 0.82, y: 0.1, z: L * 0.62 },
+      { x: 0, y: H - 0.05, z: -0.4 },
+      trimMat,
+      meshes,
+    );
+    createBoxPart(
+      `${id}-roof-crate-1`,
+      this.scene,
+      root,
+      { x: W * 0.68, y: 0.34, z: 1.65 },
+      { x: 0, y: H + 0.16, z: -1.1 },
+      cargoMat,
+      meshes,
+    );
+    createCylinderPart(
+      `${id}-roof-spare`,
+      this.scene,
+      root,
+      0.92,
+      0.28,
+      { x: 0, y: H + 0.14, z: 0.95 },
+      tireMat,
+      meshes,
+      14,
+    );
+
+    this.addLightClusters(
+      id,
+      root,
+      W,
+      halfL,
+      floorY + 0.32,
+      floorY + 0.24,
+      hlLeftMat,
+      hlRightMat,
+      brakeMat,
+      reverseMat,
+      hazardMat,
+      meshes,
+    );
+
+    // 4x4 bus axles
+    const frontZ = halfL - 1.65;
+    const rearZ = -halfL + 1.85;
+    const trackHalf = W * 0.44;
+    for (const side of [-1, 1]) {
+      const f = buildWheelAssembly(
+        `${id}-fl-${side}`,
+        this.scene,
+        root,
+        side * trackHalf,
+        wheelRadius,
+        frontZ,
+        wheelRadius,
+        wheelWidth,
+        false,
+        tireMat,
+        rimMat,
+        trimMat,
+        meshes,
+      );
+      frontSteerPivots.push(f.steerPivot);
+      wheelPivots.push(f.spinPivot);
+
+      const r = buildWheelAssembly(
+        `${id}-rl-${side}`,
+        this.scene,
+        root,
+        side * (trackHalf - 0.05),
+        wheelRadius,
+        rearZ,
+        wheelRadius,
+        wheelWidth * 1.3,
+        true,
+        tireMat,
+        rimMat,
+        trimMat,
+        meshes,
+      );
+      wheelPivots.push(r.spinPivot);
+    }
+  }
+
+  private buildUtilityCar(
+    id: string,
+    root: TransformNode,
+    L: number,
+    W: number,
+    H: number,
+    wheelRadius: number,
+    wheelWidth: number,
+    bodyMat: PBRMaterial,
+    trimMat: PBRMaterial,
+    chassisMat: PBRMaterial,
+    chromeMat: PBRMaterial,
+    glassMat: PBRMaterial,
+    tireMat: PBRMaterial,
+    rimMat: PBRMaterial,
+    cargoMat: PBRMaterial,
+    accentStripeMat: PBRMaterial,
+    hlLeftMat: PBRMaterial,
+    hlRightMat: PBRMaterial,
+    brakeMat: PBRMaterial,
+    reverseMat: PBRMaterial,
+    hazardMat: PBRMaterial,
+    wheelPivots: TransformNode[],
+    frontSteerPivots: TransformNode[],
+    meshes: Mesh[],
+  ): void {
+    const sillY = wheelRadius + 0.16;
+    const halfL = L * 0.5;
+    const halfW = W * 0.5;
+
+    createBoxPart(
+      `${id}-chassis`,
+      this.scene,
+      root,
+      { x: W * 0.84, y: 0.18, z: L * 0.9 },
+      { x: 0, y: sillY - 0.04, z: 0 },
+      chassisMat,
+      meshes,
+    );
+    createBoxPart(
+      `${id}-front-bumper`,
+      this.scene,
+      root,
+      { x: W + 0.02, y: 0.24, z: 0.2 },
+      { x: 0, y: sillY + 0.05, z: halfL - 0.06 },
+      trimMat,
+      meshes,
+    );
+    createBoxPart(
+      `${id}-bullbar`,
+      this.scene,
+      root,
+      { x: W * 0.72, y: 0.28, z: 0.1 },
+      { x: 0, y: sillY + 0.24, z: halfL + 0.05 },
+      chromeMat,
+      meshes,
+    );
+    createBoxPart(
+      `${id}-rear-bumper`,
+      this.scene,
+      root,
+      { x: W + 0.02, y: 0.24, z: 0.18 },
+      { x: 0, y: sillY + 0.05, z: -halfL + 0.06 },
+      trimMat,
+      meshes,
+    );
+
+    // Lower body + hood
+    createBoxPart(
+      `${id}-lower-hull`,
+      this.scene,
+      root,
+      { x: W * 0.94, y: 0.62, z: L * 0.94 },
+      { x: 0, y: sillY + 0.34, z: 0 },
+      bodyMat,
+      meshes,
+    );
+    createBoxPart(
+      `${id}-grille`,
+      this.scene,
+      root,
+      { x: W * 0.58, y: 0.34, z: 0.06 },
+      { x: 0, y: sillY + 0.42, z: halfL - 0.1 },
+      chromeMat,
+      meshes,
+    );
+    // Cabin greenhouse
+    const cabinH = Math.max(0.55, H - sillY - 0.72);
+    createBoxPart(
+      `${id}-cabin`,
+      this.scene,
+      root,
+      { x: W * 0.86, y: cabinH, z: L * 0.6 },
+      { x: 0, y: sillY + 0.64 + cabinH * 0.5, z: -0.35 },
+      bodyMat,
+      meshes,
+    );
+    createBoxPart(
+      `${id}-windshield`,
+      this.scene,
+      root,
+      { x: W * 0.78, y: cabinH * 0.82, z: 0.07 },
+      { x: 0, y: sillY + 0.64 + cabinH * 0.48, z: -0.35 + L * 0.3 },
+      glassMat,
+      meshes,
+      -0.25,
+    );
+    for (const side of [-1, 1]) {
+      createBoxPart(
+        `${id}-win-${side}`,
+        this.scene,
+        root,
+        { x: 0.05, y: cabinH * 0.74, z: L * 0.5 },
+        { x: side * (W * 0.43), y: sillY + 0.64 + cabinH * 0.5, z: -0.36 },
+        glassMat,
+        meshes,
+      );
+      createBoxPart(
+        `${id}-fender-${side}-f`,
+        this.scene,
+        root,
+        { x: 0.12, y: 0.22, z: 0.85 },
+        { x: side * (halfW - 0.02), y: sillY + 0.12, z: halfL - 0.85 },
+        trimMat,
+        meshes,
+      );
+      createBoxPart(
+        `${id}-fender-${side}-r`,
+        this.scene,
+        root,
+        { x: 0.12, y: 0.22, z: 0.85 },
+        { x: side * (halfW - 0.02), y: sillY + 0.12, z: -halfL + 0.85 },
+        trimMat,
+        meshes,
+      );
+      createBoxPart(
+        `${id}-mirror-${side}`,
+        this.scene,
+        root,
+        { x: 0.09, y: 0.14, z: 0.08 },
+        { x: side * (halfW + 0.04), y: sillY + 0.7, z: 0.48 },
+        trimMat,
+        meshes,
+      );
+    }
+
+    // Roof expedition rack + rear spare tire
+    createBoxPart(
+      `${id}-roofrack`,
+      this.scene,
+      root,
+      { x: W * 0.76, y: 0.09, z: L * 0.48 },
+      { x: 0, y: H - 0.06, z: -0.45 },
+      trimMat,
+      meshes,
+    );
+    createBoxPart(
+      `${id}-roofcase`,
+      this.scene,
+      root,
+      { x: W * 0.58, y: 0.22, z: 0.9 },
+      { x: 0, y: H + 0.08, z: -0.55 },
+      cargoMat,
+      meshes,
+    );
+    createBoxPart(
+      `${id}-side-stripe`,
+      this.scene,
+      root,
+      { x: W * 0.96, y: 0.08, z: L * 0.85 },
+      { x: 0, y: sillY + 0.42, z: 0 },
+      accentStripeMat,
+      meshes,
+    );
+    createCylinderPart(
+      `${id}-rear-spare`,
+      this.scene,
+      root,
+      wheelRadius * 1.85,
+      wheelWidth,
+      { x: 0, y: sillY + 0.46, z: -halfL + 0.02 },
+      tireMat,
+      meshes,
+      14,
+      0,
+      Math.PI * 0.5,
+    );
+
+    this.addLightClusters(
+      id,
+      root,
+      W,
+      halfL,
+      sillY + 0.42,
+      sillY + 0.36,
+      hlLeftMat,
+      hlRightMat,
+      brakeMat,
+      reverseMat,
+      hazardMat,
+      meshes,
+    );
+
+    const frontZ = halfL - 0.85;
+    const rearZ = -halfL + 0.85;
+    const trackHalf = W * 0.43;
+    for (const side of [-1, 1]) {
+      const f = buildWheelAssembly(
+        `${id}-fl-${side}`,
+        this.scene,
+        root,
+        side * trackHalf,
+        wheelRadius,
+        frontZ,
+        wheelRadius,
+        wheelWidth,
+        false,
+        tireMat,
+        rimMat,
+        trimMat,
+        meshes,
+      );
+      frontSteerPivots.push(f.steerPivot);
+      wheelPivots.push(f.spinPivot);
+
+      const r = buildWheelAssembly(
+        `${id}-rl-${side}`,
+        this.scene,
+        root,
+        side * trackHalf,
+        wheelRadius,
+        rearZ,
+        wheelRadius,
+        wheelWidth,
+        false,
+        tireMat,
+        rimMat,
+        trimMat,
+        meshes,
+      );
+      wheelPivots.push(r.spinPivot);
+    }
+  }
+
+  private addLightClusters(
+    id: string,
+    root: TransformNode,
+    W: number,
+    halfL: number,
+    frontY: number,
+    rearY: number,
+    hlLeftMat: PBRMaterial,
+    hlRightMat: PBRMaterial,
+    brakeMat: PBRMaterial,
+    reverseMat: PBRMaterial,
+    hazardMat: PBRMaterial,
+    meshes: Mesh[],
+  ): void {
+    const xPos = W * 0.36;
+    createBoxPart(
+      `${id}-hl-l`,
+      this.scene,
+      root,
+      { x: 0.24, y: 0.16, z: 0.06 },
+      { x: -xPos, y: frontY, z: halfL - 0.02 },
+      hlLeftMat,
+      meshes,
+    );
+    createBoxPart(
+      `${id}-hl-r`,
+      this.scene,
+      root,
+      { x: 0.24, y: 0.16, z: 0.06 },
+      { x: xPos, y: frontY, z: halfL - 0.02 },
+      hlRightMat,
+      meshes,
+    );
+
+    for (const side of [-1, 1]) {
+      createBoxPart(
+        `${id}-brake-${side}`,
+        this.scene,
+        root,
+        { x: 0.2, y: 0.14, z: 0.06 },
+        { x: side * xPos, y: rearY, z: -halfL + 0.01 },
+        brakeMat,
+        meshes,
+      );
+      createBoxPart(
+        `${id}-rev-${side}`,
+        this.scene,
+        root,
+        { x: 0.12, y: 0.1, z: 0.06 },
+        { x: side * (xPos - 0.18), y: rearY, z: -halfL + 0.01 },
+        reverseMat,
+        meshes,
+      );
+      createBoxPart(
+        `${id}-haz-r-${side}`,
+        this.scene,
+        root,
+        { x: 0.12, y: 0.12, z: 0.06 },
+        { x: side * (xPos + 0.14), y: rearY, z: -halfL + 0.01 },
+        hazardMat,
+        meshes,
+      );
+      createBoxPart(
+        `${id}-haz-f-${side}`,
+        this.scene,
+        root,
+        { x: 0.12, y: 0.1, z: 0.06 },
+        { x: side * (xPos + 0.15), y: frontY, z: halfL - 0.02 },
+        hazardMat,
+        meshes,
+      );
+    }
+  }
+
+  public createPedestrianMesh(id: string, jacketHex: string): ArticulatedCreatureBundle {
+    const root = new TransformNode(`ai-ped-${id}`, this.scene);
+    const meshes: Mesh[] = [];
+    const materials: PBRMaterial[] = [];
+
+    const jacketMat = makePBR(
+      `${id}-jacket`,
+      this.scene,
+      hexToColor3(jacketHex),
+      0.04,
+      0.85,
+      materials,
+    );
+    const pantsMat = makePBR(
+      `${id}-pants`,
+      this.scene,
+      new Color3(0.14, 0.16, 0.2),
+      0.02,
+      0.9,
+      materials,
+    );
+    const skinMat = makePBR(
+      `${id}-skin`,
+      this.scene,
+      new Color3(0.72, 0.55, 0.43),
+      0.02,
+      0.75,
+      materials,
+    );
+    const hatMat = makePBR(
+      `${id}-hat`,
+      this.scene,
+      new Color3(0.55, 0.18, 0.12),
+      0.02,
+      0.92,
+      materials,
+    );
+
+    // Torso
+    createBoxPart(
+      `${id}-torso`,
+      this.scene,
+      root,
+      { x: 0.38, y: 0.54, z: 0.22 },
+      { x: 0, y: 1.08, z: 0 },
+      jacketMat,
+      meshes,
+    );
+    // Backpack / shawl detail
+    createBoxPart(
+      `${id}-pack`,
+      this.scene,
+      root,
+      { x: 0.28, y: 0.36, z: 0.14 },
+      { x: 0, y: 1.12, z: -0.15 },
+      hatMat,
+      meshes,
+    );
+
+    // Head + cap
+    const headPivot = new TransformNode(`${id}-head-pivot`, this.scene);
+    headPivot.parent = root;
+    headPivot.position.set(0, 1.38, 0);
+    createCylinderPart(
+      `${id}-head`,
+      this.scene,
+      headPivot,
+      0.22,
+      0.24,
+      { x: 0, y: 0.14, z: 0 },
+      skinMat,
+      meshes,
+      10,
+    );
+    createCylinderPart(
+      `${id}-cap`,
+      this.scene,
+      headPivot,
+      0.24,
+      0.1,
+      { x: 0, y: 0.26, z: 0 },
+      hatMat,
+      meshes,
+      10,
+    );
+
+    // Articulated legs + arms
+    const limbs: TransformNode[] = [];
+    for (const side of [-1, 1]) {
+      const legPivot = new TransformNode(`${id}-leg-${side}`, this.scene);
+      legPivot.parent = root;
+      legPivot.position.set(side * 0.1, 0.82, 0);
+      createBoxPart(
+        `${id}-leg-mesh-${side}`,
+        this.scene,
+        legPivot,
+        { x: 0.13, y: 0.8, z: 0.14 },
+        { x: 0, y: -0.4, z: 0 },
+        pantsMat,
+        meshes,
+      );
+      limbs.push(legPivot);
+    }
+    for (const side of [-1, 1]) {
+      const armPivot = new TransformNode(`${id}-arm-${side}`, this.scene);
+      armPivot.parent = root;
+      armPivot.position.set(side * 0.25, 1.3, 0);
+      createBoxPart(
+        `${id}-arm-mesh-${side}`,
+        this.scene,
+        armPivot,
+        { x: 0.1, y: 0.56, z: 0.1 },
+        { x: 0, y: -0.26, z: 0 },
+        jacketMat,
+        meshes,
+      );
+      limbs.push(armPivot);
+    }
+
+    return {
+      root,
+      limbs,
+      headPivot,
+      meshes,
+      materials,
+      dispose: () => {
+        for (const m of meshes) m.dispose(false, true);
+        for (const mat of materials) mat.dispose(true, true);
+        root.dispose();
+      },
+    };
+  }
+
+  public createWildlifeMesh(id: string, species: WildlifeSpecies): ArticulatedCreatureBundle {
+    const root = new TransformNode(`ai-wild-${id}`, this.scene);
+    const meshes: Mesh[] = [];
+    const materials: PBRMaterial[] = [];
+    const limbs: TransformNode[] = [];
+
+    const furColor =
+      species === 'yak'
+        ? new Color3(0.14, 0.11, 0.09)
+        : species === 'mountain_goat'
+          ? new Color3(0.76, 0.72, 0.65)
+          : new Color3(0.58, 0.44, 0.28);
+
+    const hornColor = new Color3(0.24, 0.2, 0.16);
+    const coatMat = makePBR(`${id}-coat`, this.scene, furColor, 0.02, 0.92, materials);
+    const hornMat = makePBR(`${id}-horn`, this.scene, hornColor, 0.12, 0.6, materials);
+
+    const scale = species === 'yak' ? 1.35 : species === 'mountain_goat' ? 0.82 : 0.62;
+    const bodyL = 1.15 * scale;
+    const bodyH = 0.52 * scale;
+    const bodyW = 0.48 * scale;
+    const legH = 0.58 * scale;
+
+    createBoxPart(
+      `${id}-body`,
+      this.scene,
+      root,
+      { x: bodyW, y: bodyH, z: bodyL },
+      { x: 0, y: legH + bodyH * 0.45, z: 0 },
+      coatMat,
+      meshes,
+    );
+    if (species === 'yak') {
+      createBoxPart(
+        `${id}-hump`,
+        this.scene,
+        root,
+        { x: bodyW * 0.9, y: 0.3 * scale, z: bodyL * 0.45 },
+        { x: 0, y: legH + bodyH * 0.95, z: bodyL * 0.18 },
+        coatMat,
+        meshes,
+      );
+    }
+
+    const headPivot = new TransformNode(`${id}-head`, this.scene);
+    headPivot.parent = root;
+    headPivot.position.set(0, legH + bodyH * 0.75, bodyL * 0.5);
+
+    createBoxPart(
+      `${id}-neck`,
+      this.scene,
+      headPivot,
+      { x: bodyW * 0.55, y: 0.34 * scale, z: 0.34 * scale },
+      { x: 0, y: 0.12 * scale, z: 0.1 * scale },
+      coatMat,
+      meshes,
+      0.35,
+    );
+    createBoxPart(
+      `${id}-snout`,
+      this.scene,
+      headPivot,
+      { x: bodyW * 0.46, y: 0.24 * scale, z: 0.38 * scale },
+      { x: 0, y: 0.22 * scale, z: 0.28 * scale },
+      coatMat,
+      meshes,
+    );
+
+    if (species === 'mountain_goat' || species === 'yak') {
+      for (const side of [-1, 1]) {
+        const horn = createCylinderPart(
+          `${id}-horn-${side}`,
+          this.scene,
+          headPivot,
+          0.06 * scale,
+          0.38 * scale,
+          { x: side * 0.14 * scale, y: 0.42 * scale, z: 0.15 * scale },
+          hornMat,
+          meshes,
+          8,
+          side * -0.45,
+          -0.35,
+        );
+        horn.scaling = new Vector3(1, 1, 1);
+      }
+    }
+
+    // 4 articulated legs
+    const legCoords = [
+      { x: -bodyW * 0.34, z: bodyL * 0.34 },
+      { x: bodyW * 0.34, z: bodyL * 0.34 },
+      { x: -bodyW * 0.34, z: -bodyL * 0.34 },
+      { x: bodyW * 0.34, z: -bodyL * 0.34 },
+    ];
+    for (let i = 0; i < legCoords.length; i++) {
+      const lc = legCoords[i];
+      const legPivot = new TransformNode(`${id}-leg-${i}`, this.scene);
+      legPivot.parent = root;
+      legPivot.position.set(lc.x, legH, lc.z);
+      createBoxPart(
+        `${id}-leg-mesh-${i}`,
+        this.scene,
+        legPivot,
+        { x: 0.1 * scale, y: legH, z: 0.11 * scale },
+        { x: 0, y: -legH * 0.5, z: 0 },
+        coatMat,
+        meshes,
+      );
+      limbs.push(legPivot);
+    }
+
+    return {
+      root,
+      limbs,
+      headPivot,
+      meshes,
+      materials,
+      dispose: () => {
+        for (const m of meshes) m.dispose(false, true);
+        for (const mat of materials) mat.dispose(true, true);
+        root.dispose();
+      },
+    };
+  }
+}

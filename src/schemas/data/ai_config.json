@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 1,
+  "maxActiveTrafficAgents": 8,
+  "conflictDetectionDistanceM": 95,
+  "platoonFollowDistanceM": 20,
+  "visibilitySlowdownFactor": 0.45,
+  "deadEndRockfallClearTimeoutS": 25,
+  "pedestriansPerVillage": 4,
+  "wildlifeCount": 8,
+  "fleetTemplates": [
+    {
+      "templateId": "ai-cargo-yak-4x2",
+      "role": "truck",
+      "name": "Ladakh Hauler 4x2",
+      "lengthM": 6.8,
+      "widthM": 2.35,
+      "heightM": 3.05,
+      "maxCruiseKmh": 34,
+      "primaryColor": "#b45309"
+    },
+    {
+      "templateId": "ai-coach-spiti",
+      "role": "bus",
+      "name": "Spiti Valley Shuttle",
+      "lengthM": 8.6,
+      "widthM": 2.38,
+      "heightM": 3.1,
+      "maxCruiseKmh": 32,
+      "primaryColor": "#0284c7"
+    },
+    {
+      "templateId": "ai-utility-sumo",
+      "role": "car",
+      "name": "Zanskar 4x4 Utility",
+      "lengthM": 4.4,
+      "widthM": 1.85,
+      "heightM": 1.88,
+      "maxCruiseKmh": 42,
+      "primaryColor": "#e5e7eb"
+    },
+    {
+      "templateId": "ai-utility-ranger",
+      "role": "car",
+      "name": "Kargil Expedition Wagon",
+      "lengthM": 4.6,
+      "widthM": 1.9,
+      "heightM": 1.92,
+      "maxCruiseKmh": 40,
+      "primaryColor": "#4b5563"
+    }
+  ]
+}

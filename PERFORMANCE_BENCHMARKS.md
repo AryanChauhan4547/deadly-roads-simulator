@@ -1,0 +1,58 @@
+# PERFORMANCE_BENCHMARKS.md — Telemetry Schema & Measured Benchmarks
+
+**Strict Policy:** This document **never** reports fabricated or extrapolated FPS/memory numbers. Every metric below comes directly from `PerformanceGovernor.getTelemetry()` (`window.__DEADLY_ROADS_DEBUG__.getSnapshot().performance`) recorded during automated Playwright runs (`tests/artifacts/telemetry-desktop-chromium.json` and `tests/artifacts/telemetry-mobile-chromium.json`).
+
+---
+
+## 1. Environment Separation: Headless SwiftShader vs. Physical GPUs
+
+| Environment Class | Renderer Backend | Purpose | Valid Conclusions |
+| --- | --- | --- | --- |
+| **Headless CI (Chromium SwiftShader)** | WebGL2 (`--use-angle=swiftshader` in `playwright.config.ts`) | Functional E2E verification, memory-leak detection, draw-call / active-vertex / chunk-count budgets, physics step timing. | Draw-call counts, vertex counts, `activeChunks`, JS heap growth, and deterministic `physicsStepMs`. **SwiftShader runs on CPU rasterization (~4.6–7.3 FPS) and MUST NOT be conflated with physical GPU FPS.** |
+| **Physical Desktop GPU** | WebGPU (preferred) or WebGL2 (`?renderer=webgl2`) on Apple Silicon Metal / NVIDIA RTX / AMD Radeon | Real frame-time & GPU scalability validation across `Low`–`Cinematic` presets at `1280×720` and `1920×1080`+. | Real 60/120 FPS verification, shadow-cascade & RTT mirror overhead, WebGPU vs. WebGL2 speedup. |
+| **Physical Mobile Hardware** | WebGPU / WebGL2 on iOS Safari / Android Chrome | Thermal throttling, `mobileFpsMode: 30 \| 60` pacing, touch responsiveness, and heap limits. | Sustained 30/60 FPS stability on mobile viewports. |
+
+---
+
+## 2. Telemetry Source (`PerformanceGovernor`)
+
+All benchmark runs read the exact `PerformanceTelemetry` structure from `src/engine/PerformanceGovernor.ts`:
+- `rendererBackend`: `'webgpu' | 'webgl2'`
+- `fps`: Rolling 60-frame average FPS (`1000 / avgFrameMs`)
+- `frameMs`: Rolling mean frame interval (ms)
+- `physicsStepMs`: CPU time in `FixedTimestepLoop` `120 Hz` physics + Havok lockstep ticks
+- `drawCalls`: `SceneInstrumentation.drawCallsCounter.current`
+- `activeVertices`: Active scene mesh vertex sum
+- `activeChunks`: `ChunkStreamer.activeChunkCount` (LOD `0/1/2` within `1300 m` vista radius)
+- `dpr` / `hardwareScaling`: Device pixel ratio and `engine.getHardwareScalingLevel()`
+- `jsHeapUsedMb`: `performance.memory.usedJSHeapSize / 1048576`
+
+---
+
+## 3. Target Production Budgets (Engineering Goals for Physical Hardware)
+
+- **Desktop (`High` Preset, 1080p, Physical GPU):** `>= 60.0 FPS` (`<= 16.67 ms` frameMs), `physicsStepMs <= 4.5 ms`.
+- **Mobile (`Medium` Preset, `mobileFpsMode: 30` or `60`, Physical Device):** Stable `30.0` or `60.0 FPS`.
+- **Chunk & Memory Stability:** `ChunkStreamer` bounds active chunks within `vistaRadiusM = 1300 m` (`480 m` active Havok LOD-0 radius, `48×48` subdivisions).
+
+---
+
+## 4. Measured Benchmark Log (Verified Runs)
+
+Captured via `npm run test:e2e` (`2026-12-17T03:13Z–03:16Z`, Chromium SwiftShader CPU WebGL2):
+
+| Date | Environment / Hardware | Preset & Backend | FPS (Avg) | Frame (ms) | Physics (ms) | Draw Calls | Active Vertices | Active Chunks | DPR / Scaling | JS Heap (MB) | Notes |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `2026-12-17` | Headless Chromium SwiftShader (`1280×720`, Apple Mac CPU raster) | `Low` / `webgl2` | `4.6` | `219.72` | `4.0` | `940` | `61,628` | `112` | `1.0 / 1.5` | `54.2` | CPU SwiftShader baseline; shadows & RTT mirrors off |
+| `2026-12-17` | Headless Chromium SwiftShader (`1280×720`, Apple Mac CPU raster) | `High` / `webgl2` | `4.7` | `214.17` | `3.9` | `1,593` | `61,628` | `112` | `1.0 / 1.0` | `54.2` | Cascaded shadows + RTT mirrors enabled |
+| `2026-12-17` | Headless Chromium SwiftShader (`1280×720`, Apple Mac CPU raster) | `Ultra` / `webgl2` | `4.7` | `214.17` | `3.2` | `1,919` | `61,628` | `112` | `1.0 / 1.0` | `54.2` | Full shadow cascades + bloom/FXAA |
+| `2026-12-17` | Headless Chromium SwiftShader (`390×844` Pixel 7 profile, CPU raster) | `Low` / `webgl2` | `6.9` | `145.55` | `3.0` | `918` | `53,609` | `112` | `2.625 / 1.5` | `54.2` | Mobile viewport w/ touch controls |
+| `2026-12-17` | Headless Chromium SwiftShader (`390×844` Pixel 7 profile, CPU raster) | `High` / `webgl2` | `6.9` | `144.16` | `3.3` | `1,571` | `53,609` | `112` | `2.625 / 1.0` | `54.2` | Mobile viewport w/ cascaded shadows |
+| `2026-12-17` | Headless Chromium SwiftShader (`390×844` Pixel 7 profile, CPU raster) | `Ultra` / `webgl2` | `7.3` | `137.78` | `1.9` | `1,897` | `53,609` | `112` | `2.625 / 1.0` | `54.2` | Mobile viewport `Ultra` |
+| *Pending* | Physical Apple Silicon / Desktop GPU (`WebGPU`) | `High` / `webgpu` | *Not yet measured* | *—* | *—* | *—* | *—* | *—* | *—* | *—* | Requires interactive physical-GPU browser session |
+| *Pending* | Physical Mobile Device (iOS Safari / Android Chrome) | `Medium` / `webgl2` | *Not yet measured* | *—* | *—* | *—* | *—* | *—* | *—* | *—* | Requires physical smartphone/tablet test |
+
+### Key Takeaways from Measured Headless Telemetry
+- **Physics Step Budget:** Even with Havok WASM + 6-wheel raycast suspension + Living World AI + `WeatherAndDisasterSystem`, `physicsStepMs` measured **`1.9–4.0 ms`**, well within a 60 FPS (`16.67 ms`) budget on desktop/mobile CPUs.
+- **Preset Scalability Verified:** Switching `Low -> High -> Ultra` cleanly scales `drawCalls` (`940 -> 1,593 -> 1,919` desktop; `918 -> 1,571 -> 1,897` mobile) and `hardwareScaling` (`1.5 -> 1.0`) while holding `JS Heap` flat at **`54.2 MB`**.
+- **Headless Caveat:** CPU SwiftShader rasterization limits visual frame rate to `4.6–7.3 FPS` (`137–219 ms`); hardware GPU WebGPU/WebGL2 runs are required to certify 60/120 FPS rendering on physical hardware.

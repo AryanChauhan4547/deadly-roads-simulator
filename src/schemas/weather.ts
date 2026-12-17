@@ -1,0 +1,53 @@
+import type { Vec3 } from './world.ts';
+
+export type WeatherId = 'clear' | 'fog' | 'rain' | 'storm';
+
+export interface WeatherPresetSpec {
+  id: WeatherId;
+  label: string;
+  rainIntensity: number;
+  fogDensity: number;
+  visibilityM: number;
+  surfaceFrictionMultiplier: number;
+  crosswindMps: number;
+  ambientLightMultiplier: number;
+  description: string;
+}
+
+export interface WeatherState {
+  weather: WeatherId;
+  timeOfDayHours: number;
+  timeScaleMultiplier: number;
+  rainIntensity: number;
+  fogDensity: number;
+  visibilityM: number;
+  surfaceFrictionMultiplier: number;
+  crosswindMps: number;
+}
+
+export interface RockfallZoneSpec {
+  id: string;
+  segmentId: string;
+  sNorm: number;
+  triggerRadiusM: number;
+  hasAlternateBypass: boolean;
+  boulderCount: number;
+}
+
+export type RockfallRuntimeStatus = 'dormant' | 'falling' | 'blocking' | 'cleared';
+
+export interface RockfallRuntimeState {
+  id: string;
+  segmentId: string;
+  status: RockfallRuntimeStatus;
+  elapsedSinceBlockingS: number;
+  boulderPositions: Vec3[];
+}
+
+export interface WeatherCatalogSpec {
+  schemaVersion: 1;
+  defaultTimeOfDayHours: number;
+  defaultTimeScaleMultiplier: number;
+  presets: Record<WeatherId, WeatherPresetSpec>;
+  rockfallZones: RockfallZoneSpec[];
+}

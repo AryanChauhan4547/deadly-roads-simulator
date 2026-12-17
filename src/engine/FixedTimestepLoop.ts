@@ -1,0 +1,102 @@
+import type { MobileFpsMode } from '../schemas/index.ts';
+
+export const FIXED_DT = 1 / 120;
+export const MAX_SUBSTEPS_PER_FRAME = 4;
+
+export type FixedTickCallback = (fixedDt: number) => void;
+export type FrameRenderCallback = (frameMs: number, physicsStepMs: number) => void;
+
+export class FixedTimestepLoop {
+  private running = false;
+  private rafId: number | null = null;
+  private lastRafTimeMs = 0;
+  private lastRenderTimeMs = 0;
+  private accumulatorS = 0;
+  private mobileFpsMode: MobileFpsMode = 60;
+  private tickFn: FixedTickCallback | null = null;
+  private renderFn: FrameRenderCallback | null = null;
+
+  constructor(initialFpsMode: MobileFpsMode = 60) {
+    this.mobileFpsMode = initialFpsMode;
+  }
+
+  public setMobileFpsMode(mode: MobileFpsMode): void {
+    this.mobileFpsMode = mode;
+  }
+
+  public getMobileFpsMode(): MobileFpsMode {
+    return this.mobileFpsMode;
+  }
+
+  public isRunning(): boolean {
+    return this.running;
+  }
+
+  public start(tickFn: FixedTickCallback, renderFn: FrameRenderCallback): void {
+    if (this.running) return;
+    this.tickFn = tickFn;
+    this.renderFn = renderFn;
+    this.running = true;
+    this.lastRafTimeMs = performance.now();
+    this.lastRenderTimeMs = this.lastRafTimeMs;
+    this.accumulatorS = 0;
+
+    const step = (nowMs: number) => {
+      if (!this.running) return;
+      this.rafId = requestAnimationFrame(step);
+
+      const minIntervalMs = this.mobileFpsMode === 30 ? 1000 / 30 : 0;
+      if (minIntervalMs > 0 && nowMs - this.lastRenderTimeMs < minIntervalMs - 1.5) {
+        return;
+      }
+
+      const rawDtS = Math.min(0.1, Math.max(0, (nowMs - this.lastRafTimeMs) / 1000));
+      this.lastRafTimeMs = nowMs;
+      const frameIntervalMs = nowMs - this.lastRenderTimeMs;
+      this.lastRenderTimeMs = nowMs;
+
+      this.accumulatorS += rawDtS;
+
+      const physicsStartMs = performance.now();
+      let substeps = 0;
+      while (this.accumulatorS >= FIXED_DT && substeps < MAX_SUBSTEPS_PER_FRAME) {
+        this.tickFn?.(FIXED_DT);
+        this.accumulatorS -= FIXED_DT;
+        substeps++;
+      }
+      if (substeps === MAX_SUBSTEPS_PER_FRAME && this.accumulatorS > FIXED_DT) {
+        this.accumulatorS = 0;
+      }
+      const physicsStepMs = performance.now() - physicsStartMs;
+
+      this.renderFn?.(frameIntervalMs > 0 ? frameIntervalMs : 16.67, physicsStepMs);
+    };
+
+    this.rafId = requestAnimationFrame(step);
+  }
+
+  public stop(): void {
+    this.running = false;
+    if (this.rafId !== null && typeof cancelAnimationFrame !== 'undefined') {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
+  }
+
+  public stepDeterministic(
+    seconds: number,
+    tickFn?: FixedTickCallback,
+    renderFn?: FrameRenderCallback,
+  ): number {
+    const activeTick = tickFn ?? this.tickFn;
+    const activeRender = renderFn ?? this.renderFn;
+    const ticks = Math.max(0, Math.round(seconds / FIXED_DT));
+    const physicsStartMs = performance.now();
+    for (let i = 0; i < ticks; i++) {
+      activeTick?.(FIXED_DT);
+    }
+    const physicsStepMs = performance.now() - physicsStartMs;
+    activeRender?.(16.67, physicsStepMs);
+    return ticks;
+  }
+}
