@@ -1,5 +1,6 @@
 import { RescueDispatch } from '../ai/RescueDispatch.ts';
 import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera';
+import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { HavokPlugin } from '@babylonjs/core/Physics/v2/Plugins/havokPlugin';
 import '@babylonjs/core/Physics/joinedPhysicsEngineComponent';
@@ -100,6 +101,14 @@ export interface UIStateSnapshot {
   audioVolume: number;
 }
 
+/** Mesh-name fragments that never earn a shadow-map draw (see GameController.isShadowCasterCandidate). */
+const SHADOW_CASTER_EXCLUDE_NAME =
+  /(tread|needle|pedal|dash|gauge|seat|shifter|steer-(col|hub|rim|spoke|wheel)|mirror-(glass|pane)|glass|windshield|wiper|warn-lamp|headlight|-hl-|tail-|-rev-|sig-|marker|fsig|rsig|dest-board|crack|pax-|pseat|sun-visor|center-console|aisle|driver-partition|interior|rear-window|-win-|grille-slat|lug-|sidewall-ring|-hub|shock|susp-arm|exhaust-shield|bay-handle|door-handle|-rim|sky-dome|cloud|rain|snow|particle|water|ford|prayer_flags)/i;
+/** Terrain chunk roots: receive shadows, never cast (huge, acne-prone). */
+const TERRAIN_CHUNK_NAME = /^chunk_x-?\d+_z-?\d+_lod\d+$/;
+/** Small vegetation that only casts on Ultra/Cinematic. */
+const SMALL_PROP_NAME = /(_pine_trunks|_shrubs)$/;
+
 export class GameController {
   private readonly canvas: HTMLCanvasElement;
   private readonly onUiState: (state: UIStateSnapshot) => void;
@@ -158,6 +167,23 @@ export class GameController {
   private readonly camPosSmoothed = new Vector3();
   private readonly camLookSmoothed = new Vector3();
   private camSmoothedReady = false;
+  // Cinematic camera state (see updateCamera).
+  private camFov = 0.92;
+  private camShakeTime = 0;
+  private camImpactShake = 0;
+  private camYawRateSmoothed = 0;
+  private camPrevHeading: number | null = null;
+  private readonly camTmpA = new Vector3();
+  private readonly camTmpB = new Vector3();
+  private readonly camTmpC = new Vector3();
+  private readonly camTmpD = new Vector3();
+  // Shadow-caster registry + static-mesh freezing (see
+  // updateShadowAndStaticRegistry). Player casters are registered at spawn;
+  // world/AI/prop casters are distance-gated and budget-capped per preset.
+  private readonly playerMeshSet = new Set<AbstractMesh>();
+  private readonly worldShadowCasters = new Set<AbstractMesh>();
+  private readonly frozenStaticMeshes = new Set<AbstractMesh>();
+  private shadowRegistryTimerS = 0;
   private readonly unsubs: Array<() => void> = [];
 
   constructor(canvas: HTMLCanvasElement, onUiState: (state: UIStateSnapshot) => void) {
@@ -236,8 +262,11 @@ export class GameController {
       this.perfGovernor = new PerformanceGovernor(engine, scene, backend);
 
       this.camera = new FreeCamera('deadly-roads-main-cam', new Vector3(0, 5, -14), scene);
-      this.camera.minZ = 0.25;
-      this.camera.maxZ = 8000;
+      // Tighter depth range than the old 0.25/8000: cab dash/wheel framing
+      // needs the near plane, SSAO depth precision needs the far plane
+      // pulled in (sky dome radius is 3000, fog visibility ~1800).
+      this.camera.minZ = 0.15;
+      this.camera.maxZ = 4000;
       this.camera.fov = 0.92;
       scene.activeCamera = this.camera;
 
@@ -245,6 +274,12 @@ export class GameController {
         engine,
         scene,
         shadowGenerator: this.skySystem.getShadowGenerator(),
+      });
+      // Dynamic resolution from the first frame (previously only enabled
+      // after a manual preset change): downscales only under sustained
+      // load, never sharper than the preset baseline.
+      this.perfGovernor.setDynamicResolutionEnabled(true, {
+        targetFrameMs: this.saveGame.mobileFpsMode === 30 ? 1000 / 30 : 1000 / 60,
       });
 
       this.livingWorld = new LivingWorldEngine({
@@ -272,6 +307,7 @@ export class GameController {
       this.unsubs.push(
         this.eventBus.on('vehicle:collision', (ev) => {
           this.lastCollisionImpulse = Math.max(this.lastCollisionImpulse, ev.impulse);
+          this.camImpactShake = Math.min(1, Math.max(this.camImpactShake, ev.impulse / 2600));
           const norm = Math.min(1, ev.impulse / 2200);
           if (norm > 0.08) {
             this.audio.triggerImpact(norm);
@@ -279,6 +315,14 @@ export class GameController {
         }),
         this.eventBus.on('rockfall:triggered', () => {
           this.audio.triggerRockfallRumble(2.4);
+        }),
+        // Frozen static meshes do not follow the floating-origin shift on
+        // their own (position mutation does not dirty a frozen world
+        // matrix); refresh them after every rebase, before the next render.
+        this.eventBus.on('origin:rebase', () => {
+          this.refreshFrozenStaticMeshes();
+          this.camSmoothedReady = false;
+          this.camPrevHeading = null;
         }),
       );
 
@@ -335,9 +379,17 @@ export class GameController {
         ? buildHimachalBusBundle(scene, spec, custom.driveHand, custom.paintHex, custom.accentHex)
         : buildGarudaTruckBundle(scene, spec, custom.driveHand, custom.paintHex, custom.accentHex);
 
+    this.playerMeshSet.clear();
     for (const m of this.vehicleBundle.allMeshes) {
-      this.skySystem.addShadowCaster(m, false);
+      this.playerMeshSet.add(m);
+      // Filtered registration: tread lugs/interior/glass/lamps casting into
+      // every CSM cascade were hundreds of shadow draw calls for no visible
+      // shadow (see isShadowCasterCandidate).
+      if (this.isShadowCasterCandidate(m)) {
+        this.skySystem.addShadowCaster(m, false);
+      }
     }
+    this.shadowRegistryTimerS = 0;
 
     this.vehicleDeform = new VehicleDeformationSystem(this.vehicleBundle);
     this.vehicleDeform.replayHits(savedHealth.deformHits, savedHealth.components.windshield ?? 1);
@@ -596,64 +648,303 @@ export class GameController {
 
   private onFrameRendered(frameMs: number, physicsMs: number): void {
     if (!this.engineManager || !this.perfGovernor) return;
+    this.updateShadowAndStaticRegistry(frameMs / 1000);
     this.engineManager.scene.render();
     this.perfGovernor.recordFrame(frameMs, physicsMs, this.chunkStreamer.activeChunkCount);
   }
 
+  /**
+   * Cinematic camera rig. Chase is lower/closer than the vehicle builders'
+   * anchors (which sat high/far and flat) with spring lag, speed-sensitive
+   * FOV/pull-back, look-ahead into turns and subtle surface shake; cab is
+   * pulled back/up a touch with a wider FOV so dash + wheel frame the shot,
+   * plus head sway under lateral load. Mode cycling/input are unchanged.
+   */
   private updateCamera(dt: number, snap: boolean): void {
     if (!this.vehicleBundle || !this.camera) return;
+    const safeDt = Math.min(0.1, Math.max(0.0001, dt));
+    const bundle = this.vehicleBundle;
+    const root = bundle.chassisRoot;
+    root.computeWorldMatrix(true);
+    const rootPos = root.getAbsolutePosition();
+
+    // Vehicle frame (full orientation) + horizontal frame (grade-stable).
+    const forward = this.camTmpA.set(0, 0, 1);
+    Vector3.TransformNormalToRef(forward, root.getWorldMatrix(), forward);
+    forward.normalize();
+    const right = this.camTmpB.set(1, 0, 0);
+    Vector3.TransformNormalToRef(right, root.getWorldMatrix(), right);
+    right.normalize();
+    const up = this.camTmpC.set(0, 1, 0);
+    Vector3.TransformNormalToRef(up, root.getWorldMatrix(), up);
+    up.normalize();
+    const hForward = new Vector3(forward.x, 0, forward.z);
+    if (hForward.lengthSquared() < 0.04) hForward.set(0, 0, 1);
+    hForward.normalize();
+    const hRight = new Vector3(hForward.z, 0, -hForward.x);
+
+    const vel = this.vehiclePhysics?.getLinearVelocity() ?? { x: 0, y: 0, z: 0 };
+    const forwardSpeedMs = vel.x * forward.x + vel.y * forward.y + vel.z * forward.z;
+    const speedKmh = Math.hypot(vel.x, vel.z) * 3.6;
+    const speedFactor = Math.min(1, speedKmh / 70);
+
+    // Yaw rate (smoothed) drives look-ahead into turns + cab head sway.
+    const heading = Math.atan2(hForward.x, hForward.z);
+    if (snap || this.camPrevHeading === null) {
+      this.camYawRateSmoothed = 0;
+    } else {
+      let delta = heading - this.camPrevHeading;
+      while (delta > Math.PI) delta -= Math.PI * 2;
+      while (delta < -Math.PI) delta += Math.PI * 2;
+      const yawRate = delta / safeDt;
+      this.camYawRateSmoothed += (yawRate - this.camYawRateSmoothed) * (1 - Math.exp(-6 * safeDt));
+    }
+    this.camPrevHeading = heading;
+    const turnLookM = Math.max(-2.4, Math.min(2.4, this.camYawRateSmoothed * (2.2 + speedKmh * 0.045)));
+
+    const specLengthM = this.vehiclePhysics?.spec.lengthM ?? (bundle.category === 'bus' ? 10.2 : 7.9);
+    const desiredPos = new Vector3();
+    const desiredLook = new Vector3();
+    let targetFov = 0.92;
+    let posRate = 5;
+    let lookRate = 7;
+    let rigid = false;
+    let shakeModeAmp = 1;
 
     if (this.cameraMode === 'orbit') {
-      this.orbitYaw += dt * 0.3;
-      const rootPos = this.vehicleBundle.chassisRoot.position;
-      const r = 13.5;
-      const targetPos = new Vector3(
+      this.orbitYaw += safeDt * 0.24;
+      const r = Math.max(10.5, Math.min(14, specLengthM * 1.45));
+      desiredPos.set(
         rootPos.x + Math.sin(this.orbitYaw) * r,
-        rootPos.y + 4.4,
+        rootPos.y + 3.1,
         rootPos.z + Math.cos(this.orbitYaw) * r,
       );
-      const lookAt = new Vector3(rootPos.x, rootPos.y + 1.4, rootPos.z);
-      if (snap || !this.camSmoothedReady) {
-        this.camPosSmoothed.copyFrom(targetPos);
-        this.camLookSmoothed.copyFrom(lookAt);
-        this.camSmoothedReady = true;
-      } else {
-        Vector3.LerpToRef(this.camPosSmoothed, targetPos, 1 - Math.exp(-8 * dt), this.camPosSmoothed);
-        Vector3.LerpToRef(this.camLookSmoothed, lookAt, 1 - Math.exp(-10 * dt), this.camLookSmoothed);
-      }
-      this.camera.position.copyFrom(this.camPosSmoothed);
-      this.camera.setTarget(this.camLookSmoothed);
-      return;
-    }
-
-    const anchorNode = this.vehicleBundle.cameraAnchors[this.cameraMode];
-    const lookNode = this.vehicleBundle.cameraLookTargets[this.cameraMode];
-    anchorNode.computeWorldMatrix(true);
-    lookNode.computeWorldMatrix(true);
-    const desiredPos = anchorNode.getAbsolutePosition().clone();
-    const desiredLook = lookNode.getAbsolutePosition().clone();
-
-    if (this.cameraMode === 'chase') {
+      desiredLook.set(rootPos.x, rootPos.y + 1.35, rootPos.z);
+      targetFov = 0.86;
+      posRate = 8;
+      lookRate = 10;
+      shakeModeAmp = 0;
+    } else if (this.cameraMode === 'chase') {
+      const backBase = Math.max(7.6, Math.min(10.6, specLengthM * 1.02));
+      const back = backBase + speedFactor * 1.7;
+      const height = (bundle.category === 'bus' ? 4.0 : 3.55) + speedFactor * 0.45;
+      // Slight over-shoulder offset, swinging gently against the turn so
+      // the road ahead opens up instead of the vehicle blocking it.
+      const lateral = 0.55 + Math.max(-0.7, Math.min(0.7, -this.camYawRateSmoothed * 1.1));
+      desiredPos.copyFrom(rootPos)
+        .addInPlace(hForward.scaleToRef(-back, this.camTmpD))
+        .addInPlace(hRight.scaleToRef(lateral, this.camTmpD));
+      desiredPos.y = rootPos.y + height;
+      // Terrain clearance: never sink into the shelf behind, and lift over
+      // a crest midway so hairpin cut-ins do not clip the hillside.
       const originOffset = this.originManager.getOriginOffset();
-      const groundLocalY =
-        this.heightField.sampleGroundHeight(desiredPos.x + originOffset.x, desiredPos.z + originOffset.z) -
-        originOffset.y;
-      if (desiredPos.y < groundLocalY + 1.5) {
-        desiredPos.y = groundLocalY + 1.5;
+      const groundAt = (x: number, z: number): number =>
+        this.heightField.sampleGroundHeight(x + originOffset.x, z + originOffset.z) - originOffset.y;
+      desiredPos.y = Math.max(desiredPos.y, groundAt(desiredPos.x, desiredPos.z) + 1.25);
+      const midGround = groundAt((desiredPos.x + rootPos.x) / 2, (desiredPos.z + rootPos.z) / 2);
+      desiredPos.y = Math.max(desiredPos.y, midGround + 1.0);
+      const lookAheadM = 3.4 + speedFactor * 3.2 + (forwardSpeedMs < -1 ? -2.4 : 0);
+      desiredLook.copyFrom(rootPos)
+        .addInPlace(hForward.scaleToRef(lookAheadM, this.camTmpD))
+        .addInPlace(hRight.scaleToRef(turnLookM, this.camTmpD));
+      desiredLook.y = rootPos.y + 1.55 + forward.y * 3.5;
+      targetFov = 0.9 + speedFactor * 0.15;
+      // Spring lag: position trails (cinematic weight), look leads.
+      posRate = 4.6 + speedFactor * 1.4;
+      lookRate = 7 + speedFactor * 2;
+      shakeModeAmp = 1;
+    } else {
+      const anchorNode = bundle.cameraAnchors[this.cameraMode];
+      const lookNode = bundle.cameraLookTargets[this.cameraMode];
+      anchorNode.computeWorldMatrix(true);
+      lookNode.computeWorldMatrix(true);
+      desiredPos.copyFrom(anchorNode.getAbsolutePosition());
+      desiredLook.copyFrom(lookNode.getAbsolutePosition());
+      rigid = true;
+      if (this.cameraMode === 'cab') {
+        // Back/up a touch + wider FOV: dash, wheel and pillars frame the
+        // road instead of the anchor's tight windscreen-only crop.
+        desiredPos.addInPlace(forward.scaleToRef(0.12, this.camTmpD)).addInPlace(up.scaleToRef(0.14, this.camTmpD));
+        const latAccel = this.camYawRateSmoothed * Math.abs(forwardSpeedMs);
+        desiredPos.addInPlace(right.scaleToRef(Math.max(-0.06, Math.min(0.06, -latAccel * 0.008)), this.camTmpD));
+        desiredLook.addInPlace(hRight.scaleToRef(turnLookM * 0.7, this.camTmpD));
+        desiredLook.y -= 0.08;
+        targetFov = 1.04 + speedFactor * 0.05;
+        shakeModeAmp = 0.5;
+      } else if (this.cameraMode === 'hood') {
+        desiredPos.addInPlace(up.scaleToRef(0.04, this.camTmpD));
+        desiredLook.addInPlace(hRight.scaleToRef(turnLookM * 0.8, this.camTmpD));
+        targetFov = 0.97 + speedFactor * 0.09;
+        shakeModeAmp = 0.8;
+      } else if (this.cameraMode === 'passenger') {
+        targetFov = 1.0;
+        shakeModeAmp = 0.45;
+      } else {
+        // wheel
+        targetFov = 0.95;
+        shakeModeAmp = 0.25;
       }
     }
 
-    if (snap || !this.camSmoothedReady || this.cameraMode === 'cab' || this.cameraMode === 'hood' || this.cameraMode === 'passenger' || this.cameraMode === 'wheel') {
+    // Portrait/narrow viewports get a wider vertical FOV so the vehicle and
+    // road edge stay framed (Babylon FOV is vertical by default).
+    const aspect = this.canvas.clientHeight > 0 ? this.canvas.clientWidth / this.canvas.clientHeight : 1.6;
+    if (aspect < 1.2) targetFov *= 1.12;
+    if (snap || !this.camSmoothedReady) {
+      this.camFov = targetFov;
+    } else {
+      this.camFov += (targetFov - this.camFov) * (1 - Math.exp(-3.5 * safeDt));
+    }
+    this.camera.fov = this.camFov;
+
+    const teleport = Vector3.DistanceSquared(this.camPosSmoothed, desiredPos) > 900;
+    if (snap || !this.camSmoothedReady || rigid || teleport) {
       this.camPosSmoothed.copyFrom(desiredPos);
       this.camLookSmoothed.copyFrom(desiredLook);
       this.camSmoothedReady = true;
     } else {
-      Vector3.LerpToRef(this.camPosSmoothed, desiredPos, 1 - Math.exp(-9 * dt), this.camPosSmoothed);
-      Vector3.LerpToRef(this.camLookSmoothed, desiredLook, 1 - Math.exp(-12 * dt), this.camLookSmoothed);
+      Vector3.LerpToRef(this.camPosSmoothed, desiredPos, 1 - Math.exp(-posRate * safeDt), this.camPosSmoothed);
+      Vector3.LerpToRef(this.camLookSmoothed, desiredLook, 1 - Math.exp(-lookRate * safeDt), this.camLookSmoothed);
     }
 
+    // Subtle surface/speed shake (never nauseating: <= ~4.5 cm at chase,
+    // half that in cab) + decaying collision thump.
+    this.camShakeTime += safeDt * (0.7 + speedFactor * 0.9);
+    this.camImpactShake *= Math.exp(-6 * safeDt);
+    const surface = this.vehiclePhysics?.lastRoadSample?.surface ?? 'gravel';
+    const surfaceAmp =
+      surface === 'tarmac' ? 0.12 : surface === 'mud' ? 0.32 : surface === 'water_crossing' ? 0.55 : surface === 'rock' ? 0.8 : 0.5;
+    const shakeAmp =
+      (surfaceAmp * Math.min(1, speedKmh / 45) * 0.05 + this.camImpactShake * 0.09) * shakeModeAmp;
+    const t = this.camShakeTime;
+    const shakeY = (Math.sin(t * 23.7) + 0.6 * Math.sin(t * 37.1 + 1.7)) * shakeAmp * 0.55;
+    const shakeX = (Math.sin(t * 19.3 + 0.6) + 0.5 * Math.sin(t * 29.7)) * shakeAmp * 0.4;
+
     this.camera.position.copyFrom(this.camPosSmoothed);
-    this.camera.setTarget(this.camLookSmoothed);
+    this.camera.position.y += shakeY;
+    this.camera.position.addInPlace(hRight.scaleToRef(shakeX, this.camTmpD));
+    const lookWithShake = desiredLook.copyFrom(this.camLookSmoothed);
+    lookWithShake.y += shakeY * 0.5;
+    this.camera.setTarget(lookWithShake);
+  }
+
+  /**
+   * Whether a mesh is worth a shadow-map draw in every cascade. Excludes
+   * tiny/interior/glass/emissive parts whose shadows are invisible (tread
+   * lugs alone were ~144 casters on the player truck) and transparent
+   * materials. Honours metadata.castShadow === false from world builders.
+   */
+  private isShadowCasterCandidate(mesh: AbstractMesh): boolean {
+    if (mesh.isDisposed() || !mesh.isVisible || !mesh.isEnabled()) return false;
+    if ((mesh.metadata as { castShadow?: boolean } | null)?.castShadow === false) return false;
+    if (!mesh.material || mesh.getTotalVertices() === 0) return false;
+    const alpha = (mesh.material as { alpha?: number }).alpha;
+    if (typeof alpha === 'number' && alpha < 0.99) return false;
+    if (SHADOW_CASTER_EXCLUDE_NAME.test(mesh.name)) return false;
+    // Sub-18 cm parts (bolts, handles, needles) cannot read in a 2048px
+    // cascade spanning ~100 m; thin-instance prop sets are exempt (their
+    // bounding sphere covers the whole chunk scatter).
+    const thinCount = (mesh as { thinInstanceCount?: number }).thinInstanceCount ?? 0;
+    if (thinCount === 0 && mesh.getBoundingInfo().boundingSphere.radiusWorld < 0.09) return false;
+    return true;
+  }
+
+  /**
+   * Throttled (2 Hz) registry: registers distance-gated, budget-capped
+   * world/AI/prop shadow casters (vegetation, boulders, roadside masonry,
+   * AI vehicles/pedestrians/wildlife, generic props) and freezes static
+   * chunk meshes' world matrices. Player casters are handled at spawn.
+   */
+  private updateShadowAndStaticRegistry(dtS: number): void {
+    if (!this.engineManager || !this.presetManager || !this.skySystem) return;
+    this.shadowRegistryTimerS -= dtS;
+    if (this.shadowRegistryTimerS > 0) return;
+    this.shadowRegistryTimerS = 0.5;
+
+    const { scene } = this.engineManager;
+    const profile = this.presetManager.getProfile();
+    const preset = this.presetManager.getActivePreset();
+    const playerPos = this.vehicleBundle?.chassisRoot.getAbsolutePosition() ?? this.camera?.position;
+    const wantCasters = profile.shadowsEnabled && profile.shadowCasterBudget > 0 && !!playerPos;
+    const includeSmallProps = preset === 'Ultra' || preset === 'Cinematic';
+
+    const candidates: Array<{ mesh: AbstractMesh; score: number }> = [];
+    for (const mesh of scene.meshes) {
+      // Freeze static chunk content (terrain, thin-instance props, fords,
+      // hero-route detail): parented to a chunk root or chunk-named, and
+      // never animated locally. Rebase refresh is in refreshFrozenStaticMeshes.
+      if (
+        !mesh.isWorldMatrixFrozen &&
+        !this.playerMeshSet.has(mesh) &&
+        (mesh.name.startsWith('chunk_') || mesh.parent?.name.startsWith('chunk_'))
+      ) {
+        mesh.freezeWorldMatrix();
+        this.frozenStaticMeshes.add(mesh);
+      }
+
+      if (!wantCasters || this.playerMeshSet.has(mesh)) continue;
+      const forced = (mesh.metadata as { castShadow?: boolean } | null)?.castShadow === true;
+      if (!forced) {
+        if (TERRAIN_CHUNK_NAME.test(mesh.name)) continue;
+        if (!includeSmallProps && SMALL_PROP_NAME.test(mesh.name)) continue;
+        if (!this.isShadowCasterCandidate(mesh)) continue;
+        // Generic props only: cap size so backdrop/sky-scale meshes and
+        // terrain LODs never enter the shadow map.
+        const thinCount = (mesh as { thinInstanceCount?: number }).thinInstanceCount ?? 0;
+        const diameter = mesh.getBoundingInfo().boundingSphere.radiusWorld * 2;
+        if (thinCount === 0 && (diameter < 0.3 || diameter > 70)) continue;
+      } else if (!mesh.isVisible || mesh.isDisposed()) {
+        continue;
+      }
+      const sphere = mesh.getBoundingInfo().boundingSphere;
+      const dist = Vector3.Distance(sphere.centerWorld, playerPos!) - sphere.radiusWorld;
+      if (dist > profile.shadowMaxDistanceM) continue;
+      candidates.push({ mesh, score: dist });
+    }
+
+    candidates.sort((a, b) => a.score - b.score);
+    const desired = new Set<AbstractMesh>();
+    for (let i = 0; i < Math.min(candidates.length, profile.shadowCasterBudget); i++) {
+      desired.add(candidates[i].mesh);
+    }
+    for (const mesh of [...this.worldShadowCasters]) {
+      if (!desired.has(mesh)) {
+        this.skySystem.removeShadowCaster(mesh);
+        this.worldShadowCasters.delete(mesh);
+      }
+    }
+    for (const mesh of desired) {
+      if (!this.worldShadowCasters.has(mesh)) {
+        this.skySystem.addShadowCaster(mesh, false);
+        this.worldShadowCasters.add(mesh);
+      }
+    }
+    for (const mesh of [...this.frozenStaticMeshes]) {
+      if (mesh.isDisposed()) this.frozenStaticMeshes.delete(mesh);
+    }
+  }
+
+  /**
+   * After a floating-origin rebase, chunk roots have shifted but frozen
+   * world matrices have not (position mutation does not dirty them).
+   * Unfreeze/re-freeze parent-first so children inherit the shifted root.
+   */
+  private refreshFrozenStaticMeshes(): void {
+    if (this.frozenStaticMeshes.size === 0) return;
+    const depthOf = (mesh: AbstractMesh): number => {
+      let depth = 0;
+      let node = mesh.parent;
+      while (node) {
+        depth++;
+        node = node.parent;
+      }
+      return depth;
+    };
+    const meshes = [...this.frozenStaticMeshes]
+      .filter((m) => !m.isDisposed())
+      .sort((a, b) => depthOf(a) - depthOf(b));
+    for (const mesh of meshes) mesh.unfreezeWorldMatrix();
+    for (const mesh of meshes) mesh.freezeWorldMatrix();
   }
 
   private buildDebugSnapshot(): DeadlyRoadsDebugSnapshot {
@@ -1178,6 +1469,9 @@ export class GameController {
     this.chunkStreamer?.dispose();
     this.materials?.dispose();
     this.originManager?.dispose();
+    this.worldShadowCasters.clear();
+    this.frozenStaticMeshes.clear();
+    this.playerMeshSet.clear();
     this.presetManager?.dispose();
     this.perfGovernor?.dispose();
     this.inputManager.dispose();

@@ -4,6 +4,8 @@ import type { CascadedShadowGenerator } from '@babylonjs/core/Lights/Shadows/cas
 import { ShadowGenerator } from '@babylonjs/core/Lights/Shadows/shadowGenerator';
 import { ImageProcessingConfiguration } from '@babylonjs/core/Materials/imageProcessingConfiguration';
 import { DefaultRenderingPipeline } from '@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/defaultRenderingPipeline';
+import { SSAO2RenderingPipeline } from '@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/ssao2RenderingPipeline';
+import { SSRRenderingPipeline } from '@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/ssrRenderingPipeline';
 import type { Scene } from '@babylonjs/core/scene';
 import type { GraphicsPreset } from '../schemas/index.ts';
 import type { EventBus } from './EventBus.ts';
@@ -54,6 +56,36 @@ export interface GraphicsPresetProfile {
    * SkyAndDayNightSystem. 0 disables IBL entirely (Low stays cheap).
    */
   environmentIntensity: number;
+  /**
+   * SSAO2 ambient occlusion (High+). Runs before the Default pipeline so AO
+   * multiplies linear scene colour pre-tonemap. It needs Babylon's prepass
+   * renderer (depth+normal geometry pass), so it roughly adds one simple
+   * draw per active opaque mesh; ratio/samples/bilateralSamples are the
+   * quality/cost knobs. Off on Low/Medium.
+   */
+  ssaoEnabled: boolean;
+  /** SSAO render-target scale relative to the frame (blur runs a bit higher). */
+  ssaoRatio: number;
+  ssaoSamples: number;
+  /** World-space AO sampling radius in metres (vehicle-scale contact AO). */
+  ssaoRadius: number;
+  ssaoStrength: number;
+  /** AO floor: lower = darker occlusion. */
+  ssaoBase: number;
+  /** Distance in metres beyond which AO fades out. */
+  ssaoMaxZM: number;
+  ssaoBilateralSamples: number;
+  /**
+   * Screen-space reflections. Cinematic only: ray-marched, shares the SSAO
+   * prepass, mainly sells wet-road/paint reflections. Not cheap enough for
+   * lower tiers; IBL (environmentIntensity) carries reflections there.
+   */
+  ssrEnabled: boolean;
+  /**
+   * Cap on distance-gated world shadow casters (props/vegetation/AI) that
+   * GameController registers on top of the player vehicle. 0 = none.
+   */
+  shadowCasterBudget: number;
 }
 
 export const GRAPHICS_PRESET_PROFILES: Readonly<Record<GraphicsPreset, GraphicsPresetProfile>> = {
@@ -85,6 +117,16 @@ export const GRAPHICS_PRESET_PROFILES: Readonly<Record<GraphicsPreset, GraphicsP
     chromaticAberrationEnabled: false,
     chromaticAberrationAmount: 0,
     environmentIntensity: 0,
+    ssaoEnabled: false,
+    ssaoRatio: 0.5,
+    ssaoSamples: 4,
+    ssaoRadius: 1.2,
+    ssaoStrength: 0,
+    ssaoBase: 0.4,
+    ssaoMaxZM: 60,
+    ssaoBilateralSamples: 4,
+    ssrEnabled: false,
+    shadowCasterBudget: 0,
   },
   Medium: {
     preset: 'Medium',
@@ -115,7 +157,17 @@ export const GRAPHICS_PRESET_PROFILES: Readonly<Record<GraphicsPreset, GraphicsP
     vignetteWeight: 0,
     chromaticAberrationEnabled: false,
     chromaticAberrationAmount: 0,
-    environmentIntensity: 0.35,
+    environmentIntensity: 0.42,
+    ssaoEnabled: false,
+    ssaoRatio: 0.5,
+    ssaoSamples: 6,
+    ssaoRadius: 1.25,
+    ssaoStrength: 0,
+    ssaoBase: 0.36,
+    ssaoMaxZM: 75,
+    ssaoBilateralSamples: 6,
+    ssrEnabled: false,
+    shadowCasterBudget: 140,
   },
   High: {
     preset: 'High',
@@ -131,7 +183,7 @@ export const GRAPHICS_PRESET_PROFILES: Readonly<Record<GraphicsPreset, GraphicsP
     mirrorRttEnabled: true,
     mirrorWidth: 384,
     mirrorHeight: 256,
-    mirrorStaggered: false,
+    mirrorStaggered: true,
     fxaaEnabled: true,
     pipelineSamples: 1,
     bloomEnabled: false,
@@ -144,7 +196,17 @@ export const GRAPHICS_PRESET_PROFILES: Readonly<Record<GraphicsPreset, GraphicsP
     vignetteWeight: 0.35,
     chromaticAberrationEnabled: false,
     chromaticAberrationAmount: 0,
-    environmentIntensity: 0.55,
+    environmentIntensity: 0.62,
+    ssaoEnabled: true,
+    ssaoRatio: 0.5,
+    ssaoSamples: 8,
+    ssaoRadius: 1.35,
+    ssaoStrength: 1.05,
+    ssaoBase: 0.32,
+    ssaoMaxZM: 95,
+    ssaoBilateralSamples: 8,
+    ssrEnabled: false,
+    shadowCasterBudget: 280,
   },
   Ultra: {
     preset: 'Ultra',
@@ -173,7 +235,17 @@ export const GRAPHICS_PRESET_PROFILES: Readonly<Record<GraphicsPreset, GraphicsP
     vignetteWeight: 0.5,
     chromaticAberrationEnabled: false,
     chromaticAberrationAmount: 0,
-    environmentIntensity: 0.65,
+    environmentIntensity: 0.72,
+    ssaoEnabled: true,
+    ssaoRatio: 0.65,
+    ssaoSamples: 12,
+    ssaoRadius: 1.5,
+    ssaoStrength: 1.1,
+    ssaoBase: 0.3,
+    ssaoMaxZM: 120,
+    ssaoBilateralSamples: 12,
+    ssrEnabled: false,
+    shadowCasterBudget: 420,
   },
   Cinematic: {
     preset: 'Cinematic',
@@ -204,7 +276,17 @@ export const GRAPHICS_PRESET_PROFILES: Readonly<Record<GraphicsPreset, GraphicsP
     vignetteWeight: 0.7,
     chromaticAberrationEnabled: true,
     chromaticAberrationAmount: 8,
-    environmentIntensity: 0.75,
+    environmentIntensity: 0.82,
+    ssaoEnabled: true,
+    ssaoRatio: 0.8,
+    ssaoSamples: 16,
+    ssaoRadius: 1.65,
+    ssaoStrength: 1.15,
+    ssaoBase: 0.28,
+    ssaoMaxZM: 150,
+    ssaoBilateralSamples: 16,
+    ssrEnabled: true,
+    shadowCasterBudget: 640,
   },
 };
 
@@ -256,10 +338,28 @@ export interface PresetApplyTargets {
   shadowGenerator?: ShadowGenerator | CascadedShadowGenerator | null;
 }
 
+export interface PostProcessState {
+  ssaoActive: boolean;
+  ssrActive: boolean;
+  defaultPipelineActive: boolean;
+  /** False once SSAO2 support was probed and found missing (fallback: no AO). */
+  ssaoSupported: boolean;
+  ssrSupported: boolean;
+}
+
+interface PipelineSlot<T extends { dispose(): void }> {
+  pipeline: T | null;
+  camera: Camera | null;
+}
+
 export class GraphicsPresetManager {
   private activePreset: GraphicsPreset;
-  private pipeline: DefaultRenderingPipeline | null = null;
-  private pipelineCamera: Camera | null = null;
+  private readonly defaultSlot: PipelineSlot<DefaultRenderingPipeline> = { pipeline: null, camera: null };
+  private readonly ssaoSlot: PipelineSlot<SSAO2RenderingPipeline> = { pipeline: null, camera: null };
+  private readonly ssrSlot: PipelineSlot<SSRRenderingPipeline> = { pipeline: null, camera: null };
+  private ssaoRatioKey = '';
+  private ssaoSupported = true;
+  private ssrSupported = true;
   private boundScene: Scene | null = null;
   private activeCameraObserver: ReturnType<Scene['onActiveCameraChanged']['add']> = null;
   private readonly eventBus?: EventBus;
@@ -275,6 +375,16 @@ export class GraphicsPresetManager {
 
   public getProfile(preset: GraphicsPreset = this.activePreset): GraphicsPresetProfile {
     return GRAPHICS_PRESET_PROFILES[preset];
+  }
+
+  public getPostProcessState(): PostProcessState {
+    return {
+      ssaoActive: this.ssaoSlot.pipeline !== null,
+      ssrActive: this.ssrSlot.pipeline !== null,
+      defaultPipelineActive: this.defaultSlot.pipeline !== null,
+      ssaoSupported: this.ssaoSupported,
+      ssrSupported: this.ssrSupported,
+    };
   }
 
   public applyPreset(preset: GraphicsPreset, targets?: PresetApplyTargets): GraphicsPresetProfile {
@@ -306,7 +416,7 @@ export class GraphicsPresetManager {
 
       this.applyImageProcessing(scene, profile);
       this.watchActiveCamera(scene);
-      this.syncPipeline(scene, profile);
+      this.syncPipelines(scene, profile);
     }
 
     this.eventBus?.emit('settings:changed', { preset });
@@ -314,14 +424,14 @@ export class GraphicsPresetManager {
   }
 
   /**
-   * Rebind the post-process pipeline to scene.activeCamera. Called
+   * Rebind the post-process pipelines to scene.activeCamera. Called
    * automatically on applyPreset and whenever the scene's active camera
    * changes; exposed so a coordinator that swaps cameras without a preset
    * change can force a rebind explicitly.
    */
   public refreshPipelineCamera(scene: Scene): void {
     this.watchActiveCamera(scene);
-    this.syncPipeline(scene, GRAPHICS_PRESET_PROFILES[this.activePreset]);
+    this.syncPipelines(scene, GRAPHICS_PRESET_PROFILES[this.activePreset]);
   }
 
   public dispose(): void {
@@ -329,10 +439,13 @@ export class GraphicsPresetManager {
       this.boundScene.onActiveCameraChanged.remove(this.activeCameraObserver);
     }
     this.activeCameraObserver = null;
+    this.disposeSlot(this.ssaoSlot);
+    this.disposeSlot(this.ssrSlot);
+    this.disposeSlot(this.defaultSlot);
+    if (this.boundScene) {
+      this.disablePrePassIfUnused(this.boundScene);
+    }
     this.boundScene = null;
-    this.pipeline?.dispose();
-    this.pipeline = null;
-    this.pipelineCamera = null;
   }
 
   /**
@@ -362,42 +475,207 @@ export class GraphicsPresetManager {
     }
     this.boundScene = scene;
     this.activeCameraObserver = scene.onActiveCameraChanged.add(() => {
-      // The pipeline itself only resets autoClear on camera change; it does
-      // not move its post processes to the new camera. Do that here so a
-      // camera created/swapped after applyPreset still gets post processing.
-      this.syncPipeline(scene, GRAPHICS_PRESET_PROFILES[this.activePreset]);
+      // Mirror RTT passes temporarily swap scene.activeCamera to a mirror
+      // camera; rebinding post pipelines to it crashes SSAO (its prepass
+      // target has no depth attachment for that camera) and steals post
+      // from the main camera. Only real view cameras get pipelines.
+      if (scene.activeCamera?.name.includes('-mirror-cam-')) return;
+      // The pipelines only reset autoClear on camera change; they do not move
+      // their post processes to the new camera. Do that here so a camera
+      // created/swapped after applyPreset still gets post processing.
+      this.syncPipelines(scene, GRAPHICS_PRESET_PROFILES[this.activePreset]);
     });
   }
 
-  private syncPipeline(scene: Scene, profile: GraphicsPresetProfile): void {
-    if (!presetNeedsPipeline(profile)) {
-      // Low/Medium: drop the pipeline entirely instead of leaving a
-      // fullscreen pass attached. Tone mapping still applies in-material.
-      this.pipeline?.dispose();
-      this.pipeline = null;
-      this.pipelineCamera = null;
-      return;
-    }
+  private disposeSlot<T extends { dispose(): void }>(
+    slot: PipelineSlot<T>,
+  ): void {
+    slot.pipeline?.dispose();
+    slot.pipeline = null;
+    slot.camera = null;
+  }
 
+  private bindSlotCamera<T extends { dispose(): void }>(
+    slot: PipelineSlot<T>,
+    camera: Camera,
+    rebind: (pipeline: T, previous: Camera | null, next: Camera) => void,
+  ): void {
+    if (!slot.pipeline || slot.camera === camera) return;
+    rebind(slot.pipeline, slot.camera, camera);
+    slot.camera = camera;
+  }
+
+  private static rebindViaAddRemove(
+    pipeline: { addCamera(camera: Camera): void; removeCamera(camera: Camera): void },
+    previous: Camera | null,
+    next: Camera,
+  ): void {
+    pipeline.addCamera(next);
+    if (previous) pipeline.removeCamera(previous);
+  }
+
+  /**
+   * Babylon's SSAO2/SSR pipelines enable the scene prepass renderer but
+   * their dispose() does not disable it, so dropping to Low/Medium would
+   * keep paying the depth+normal geometry pass forever. Turn it off once
+   * neither effect needs it (nothing else in the game uses the prepass).
+   */
+  private disablePrePassIfUnused(scene: Scene): void {
+    if (this.ssaoSlot.pipeline || this.ssrSlot.pipeline) return;
+    const withPrePass = scene as Scene & { disablePrePassRenderer?: () => void };
+    withPrePass.disablePrePassRenderer?.();
+  }
+
+  /**
+   * Pipeline order matters: SSAO -> SSR -> Default (bloom/FXAA/tonemap), so
+   * AO/reflections work on linear scene colour and bloom/ACES apply after.
+   * Babylon attaches post processes in pipeline creation order, so when a
+   * newly-enabled SSAO/SSR would land after an existing Default pipeline,
+   * the Default pipeline is disposed and recreated behind it.
+   */
+  private syncPipelines(scene: Scene, profile: GraphicsPresetProfile): void {
     const camera = scene.activeCamera;
+    const wantSsao = profile.ssaoEnabled && this.ssaoSupported;
+    const wantSsr = profile.ssrEnabled && this.ssrSupported;
+    const wantDefault = presetNeedsPipeline(profile);
+    // SSAO ratio is constructor-only; a tier change that alters it recreates.
+    const ratioKey = `${profile.ssaoRatio}`;
+    const ssaoNeedsRecreate = this.ssaoSlot.pipeline !== null && this.ssaoRatioKey !== ratioKey;
+
+    if (!wantSsao || ssaoNeedsRecreate) this.disposeSlot(this.ssaoSlot);
+    if (!wantSsr) this.disposeSlot(this.ssrSlot);
+    if (!wantDefault) this.disposeSlot(this.defaultSlot);
+    this.disablePrePassIfUnused(scene);
+
     if (!camera) {
-      // No camera yet: watchActiveCamera will create/bind the pipeline when
+      // No camera yet: watchActiveCamera will create/bind the pipelines when
       // one is assigned.
       return;
     }
 
-    if (!this.pipeline) {
-      this.pipeline = new DefaultRenderingPipeline('deadly-roads-pipeline', true, scene, [camera]);
-      this.pipelineCamera = camera;
-    } else if (this.pipelineCamera !== camera) {
-      this.pipeline.addCamera(camera);
-      if (this.pipelineCamera) {
-        this.pipeline.removeCamera(this.pipelineCamera);
-      }
-      this.pipelineCamera = camera;
+    const willCreateSsao = wantSsao && !this.ssaoSlot.pipeline;
+    const willCreateSsr = wantSsr && !this.ssrSlot.pipeline;
+    if ((willCreateSsao || willCreateSsr) && this.defaultSlot.pipeline) {
+      this.disposeSlot(this.defaultSlot);
+    }
+    if (willCreateSsao && this.ssrSlot.pipeline) {
+      // SSAO must precede SSR; recreate SSR behind the new SSAO.
+      this.disposeSlot(this.ssrSlot);
     }
 
-    const pipeline = this.pipeline;
+    if (wantSsao) this.syncSsao(scene, camera, profile, ratioKey);
+    if (wantSsr) this.syncSsr(scene, camera, profile);
+    if (wantDefault) this.syncDefault(scene, camera, profile);
+    this.disablePrePassIfUnused(scene);
+  }
+
+  private syncSsao(scene: Scene, camera: Camera, profile: GraphicsPresetProfile, ratioKey: string): void {
+    if (!this.ssaoSlot.pipeline) {
+      if (!SSAO2RenderingPipeline.IsSupported) {
+        // Fallback: no AO on this device (contact grounding then comes from
+        // CSM shadows alone). Never retry within this manager's lifetime.
+        this.ssaoSupported = false;
+        console.warn('[GraphicsPresetManager] SSAO2 unsupported on this device; ambient occlusion disabled.');
+        return;
+      }
+      try {
+        this.ssaoSlot.pipeline = new SSAO2RenderingPipeline(
+          'deadly-roads-ssao2',
+          scene,
+          { ssaoRatio: profile.ssaoRatio, blurRatio: Math.min(1, profile.ssaoRatio + 0.25) },
+          [camera],
+        );
+        this.ssaoSlot.camera = camera;
+        this.ssaoRatioKey = ratioKey;
+      } catch (err) {
+        this.ssaoSupported = false;
+        this.ssaoSlot.pipeline = null;
+        this.ssaoSlot.camera = null;
+        console.warn('[GraphicsPresetManager] SSAO2 creation failed; ambient occlusion disabled.', err);
+        return;
+      }
+    } else {
+      // SSAO2RenderingPipeline has no addCamera/removeCamera; rebind through
+      // the pipeline manager by name.
+      this.bindSlotCamera(this.ssaoSlot, camera, (_pipeline, previous, next) => {
+        const manager = scene.postProcessRenderPipelineManager;
+        manager.attachCamerasToRenderPipeline('deadly-roads-ssao2', next);
+        if (previous) manager.detachCamerasFromRenderPipeline('deadly-roads-ssao2', previous);
+      });
+    }
+
+    const ssao = this.ssaoSlot.pipeline;
+    ssao.totalStrength = profile.ssaoStrength;
+    ssao.radius = profile.ssaoRadius;
+    ssao.base = profile.ssaoBase;
+    ssao.maxZ = profile.ssaoMaxZM;
+    ssao.samples = profile.ssaoSamples;
+    ssao.bilateralSamples = profile.ssaoBilateralSamples;
+    ssao.bilateralSoften = 0.35;
+    ssao.bilateralTolerance = 0.25;
+    // Slightly above the 0.02 default: terrain slopes at grazing angles
+    // self-occlude (acne) with the game's wide minZ/maxZ depth range.
+    ssao.epsilon = 0.04;
+    ssao.minZAspect = 0.2;
+    // Configurable bilateral denoise only where its sample count is paid for.
+    ssao.expensiveBlur = profile.ssaoBilateralSamples >= 12;
+    ssao.bypassBlur = false;
+    ssao.textureSamples = profile.pipelineSamples;
+  }
+
+  private syncSsr(scene: Scene, camera: Camera, profile: GraphicsPresetProfile): void {
+    if (!this.ssrSlot.pipeline) {
+      try {
+        const ssr = new SSRRenderingPipeline('deadly-roads-ssr', scene, [camera]);
+        if (!ssr.isSupported) {
+          ssr.dispose();
+          this.ssrSupported = false;
+          console.warn('[GraphicsPresetManager] SSR unsupported on this device; screen-space reflections disabled.');
+          return;
+        }
+        this.ssrSlot.pipeline = ssr;
+        this.ssrSlot.camera = camera;
+      } catch (err) {
+        this.ssrSupported = false;
+        this.ssrSlot.pipeline = null;
+        this.ssrSlot.camera = null;
+        console.warn('[GraphicsPresetManager] SSR creation failed; screen-space reflections disabled.', err);
+        return;
+      }
+    } else {
+      this.bindSlotCamera(this.ssrSlot, camera, GraphicsPresetManager.rebindViaAddRemove);
+    }
+
+    const ssr = this.ssrSlot.pipeline;
+    // Scene colour here is linear (Default pipeline tonemaps/gamma later).
+    ssr.inputTextureColorIsInGammaSpace = false;
+    ssr.generateOutputInGammaSpace = false;
+    ssr.step = 2;
+    ssr.maxSteps = 220;
+    ssr.maxDistance = 110;
+    ssr.strength = 0.8;
+    ssr.thickness = 0.45;
+    ssr.reflectivityThreshold = 0.03;
+    ssr.roughnessFactor = 0.12;
+    ssr.selfCollisionNumSkip = 2;
+    ssr.enableSmoothReflections = true;
+    ssr.useFresnel = true;
+    // Half-res reflection + blur: wet-road sheen does not need full res.
+    ssr.ssrDownsample = 1;
+    ssr.blurDownsample = 1;
+    ssr.blurDispersionStrength = 0.025;
+    ssr.samples = Math.min(2, profile.pipelineSamples);
+  }
+
+  private syncDefault(scene: Scene, camera: Camera, profile: GraphicsPresetProfile): void {
+    if (!this.defaultSlot.pipeline) {
+      this.defaultSlot.pipeline = new DefaultRenderingPipeline('deadly-roads-pipeline', true, scene, [camera]);
+      this.defaultSlot.camera = camera;
+    } else {
+      this.bindSlotCamera(this.defaultSlot, camera, GraphicsPresetManager.rebindViaAddRemove);
+    }
+
+    const pipeline = this.defaultSlot.pipeline;
     pipeline.samples = profile.pipelineSamples;
     pipeline.fxaaEnabled = profile.fxaaEnabled;
     pipeline.bloomEnabled = profile.bloomEnabled;

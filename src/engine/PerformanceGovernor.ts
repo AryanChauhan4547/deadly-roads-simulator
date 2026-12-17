@@ -200,7 +200,11 @@ export class PerformanceGovernor {
     const upscaleThreshold = this.dynamicTargetFrameMs * 1.03;
 
     if (this.dynamicEmaFrameMs > downscaleThreshold && current < this.dynamicMaxScaling) {
-      const next = Math.min(this.dynamicMaxScaling, current * 1.15);
+      // Severe overload (e.g. software rasterizer, thermal throttle): step
+      // harder so resolution reaches a playable level in ~2 adjustments
+      // instead of crawling there at 15% per cooldown.
+      const step = this.dynamicEmaFrameMs > this.dynamicTargetFrameMs * 1.6 ? 1.3 : 1.15;
+      const next = Math.min(this.dynamicMaxScaling, current * step);
       this.dynamicLastAppliedScaling = next;
       this.engine.setHardwareScalingLevel(next);
       this.dynamicCooldownS = DYNAMIC_RESOLUTION_DOWNSCALE_COOLDOWN_S;

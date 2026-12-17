@@ -83,6 +83,19 @@ export class BabylonEngineManager {
     scene.clearColor = new Color4(0.05, 0.07, 0.1, 1.0);
     scene.useRightHandedSystem = false;
 
+    // Performance flags, deliberately conservative:
+    // - skipPointerMovePicking: gameplay input is keyboard/touch/DOM UI; no
+    //   scene picking exists, so per-pointer-move raycasts are pure waste.
+    // - NOT blockMaterialDirtyMechanism: wetness, paint, emissive lamps and
+    //   dash textures mutate materials at runtime and rely on dirty checks.
+    // - NOT skipFrustumClipping / performancePriority Aggressive: frustum
+    //   culling is what keeps streamed chunks + AI fleets affordable.
+    // - NOT a selection octree: chunks/AI stream and move constantly and the
+    //   floating-origin rebase shifts roots, so octree upkeep would cost
+    //   more than the linear active-mesh scan it replaces at this mesh count.
+    scene.skipPointerMovePicking = true;
+    scene.constantlyUpdateMeshUnderPointer = false;
+
     // Filmic first frame, before GraphicsPresetManager.applyPreset runs:
     // pin ACES (Babylon defaults to standard tone mapping) with the High
     // preset's exposure/contrast. applyPreset overwrites these per preset
@@ -98,7 +111,7 @@ export class BabylonEngineManager {
     // Baseline IBL strength for the procedural sky environment texture
     // (SkyAndDayNightSystem); GraphicsPresetManager/SkyAndDayNightSystem
     // overwrite this from the active preset profile (0 on Low).
-    scene.environmentIntensity = 0.55;
+    scene.environmentIntensity = 0.62;
 
     return new BabylonEngineManager(engine, scene, backend);
   }
