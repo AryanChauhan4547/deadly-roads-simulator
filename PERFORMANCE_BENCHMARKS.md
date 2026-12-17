@@ -61,3 +61,7 @@ Captured via `npm run test:e2e` (`2026-12-17T03:13Z–03:16Z`, Chromium SwiftSha
 ## Repair branch scheduling
 
 During driving, defer one chunk per task and skip rescans within 12 m when the queue is empty. Startup preload stays synchronous. Mirror camera updates run once per frame with a 220 m far plane. No physical GPU performance certification.
+
+## Repair verification
+
+Run npm run build and npm run preview, then node scripts/drive-audit.mjs in another shell. The audit drives both missions with keyboard events and reads snapshots to verify signed displacement. It captures the HUD, wheel view and cabin. At the sample after the steering input, the truck reported 18.9 km/h and coach 18.7 km/h. Both reversed after braking. These are short functional checks, not calibrated acceleration curves. Use npx playwright test --config playwright.visible.config.ts for the headed suite. Three applicable cases passed and one mobile case was skipped by design. The default SwiftShader run timed out during the desktop recovery scenario. No 60 FPS certification or WebGPU result for this revision.

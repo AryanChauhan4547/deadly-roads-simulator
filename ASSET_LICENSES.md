@@ -49,3 +49,7 @@ Versions and licenses below were verified directly against each installed packag
 | `vitest` | `5.1.2` | `MIT` | Unit & integration test runner |
 
 All dependencies use permissive `MIT` or `Apache-2.0` licenses compatible with commercial web and native distribution.
+
+## Gameplay captures
+
+The five JPEGs under docs/gameplay were captured from this project's Chromium WebGL2 build with scripts/drive-audit.mjs. They show the original procedural truck, coach, terrain, wheels and passengers. They are review evidence. No third-party artwork or source media was imported.

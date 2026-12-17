@@ -214,7 +214,7 @@ export class WeatherAndDisasterSystem {
     }
 
     if (this.scene) {
-      this.initRainParticleSystem(this.scene);
+      if (typeof document !== 'undefined') this.initRainParticleSystem(this.scene);
     }
 
     // Keep rain emitter and boulder world-sync aligned on floating origin rebase
