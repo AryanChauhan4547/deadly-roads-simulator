@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera';
 import type { AbstractEngine } from '@babylonjs/core/Engines/abstractEngine';
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
+import { Vector3 } from '@babylonjs/core/Maths/math.vector';
+import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder';
 import { Scene } from '@babylonjs/core/scene';
 import {
   getResolutionAdjustmentDirection,
@@ -38,6 +41,25 @@ describe('adaptive rendering resolution decisions', () => {
     try {
       for (let i = 0; i < 60; i++) governor.recordFrame(22, 0, 0);
       expect(scaleTarget.getHardwareScalingLevel()).toBeGreaterThan(1);
+    } finally {
+      governor.dispose();
+      scene.dispose();
+      engine.dispose();
+    }
+  });
+
+  it('reads active vertex telemetry from the completed render', () => {
+    const engine = new NullEngine();
+    const scene = new Scene(engine);
+    const camera = new FreeCamera('camera', new Vector3(0, 0, -5), scene);
+    camera.setTarget(Vector3.Zero());
+    scene.activeCamera = camera;
+    MeshBuilder.CreateBox('visible-box', { size: 1 }, scene);
+    const governor = new PerformanceGovernor(engine, scene, 'webgl2');
+
+    try {
+      scene.render();
+      expect(governor.getTelemetry().activeVertices).toBeGreaterThan(0);
     } finally {
       governor.dispose();
       scene.dispose();
