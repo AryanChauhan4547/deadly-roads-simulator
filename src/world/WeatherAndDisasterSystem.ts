@@ -442,6 +442,22 @@ export class WeatherAndDisasterSystem {
       this.setTimeOfDay(this.weatherState.timeOfDayHours + deltaHours);
     }
 
+    // Illustrative alpine lapse rate and orographic cloud layer. Recompute
+    // from the preset so ascending and descending do not accumulate drift.
+    const preset = this.catalog.presets[this.weatherState.weather];
+    const daylight = Math.cos((this.weatherState.timeOfDayHours - 14) * Math.PI / 12);
+    const cloud = clamp((playerWorldPos.y - 2800) / 1100, 0, 1);
+    const moisture = Math.max(preset.rainIntensity, preset.id === 'fog' ? 1 : 0);
+    const haze = 1 + cloud * (0.15 + moisture * 0.8);
+    this.weatherState.temperatureC = 23 + 5 * daylight - playerWorldPos.y * 0.0065 - moisture * 5;
+    this.weatherState.visibilityM = preset.visibilityM / haze;
+    this.weatherState.fogDensity = preset.fogDensity * haze;
+    this.weatherState.crosswindMps = preset.crosswindMps * (1 + cloud * 0.4);
+    if (this.scene) {
+      this.scene.fogMode = 2; // Babylon exponential squared
+      this.scene.fogDensity = this.weatherState.fogDensity;
+    }
+
     // 2. Smooth road/terrain wetness accumulation & drying
     const targetWetness =
       this.weatherState.rainIntensity > 0

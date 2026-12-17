@@ -15,6 +15,7 @@ export interface WeatherPresetSpec {
 }
 
 export interface WeatherState {
+  temperatureC?: number;
   weather: WeatherId;
   timeOfDayHours: number;
   timeScaleMultiplier: number;

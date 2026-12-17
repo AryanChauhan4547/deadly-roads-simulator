@@ -219,7 +219,7 @@ export const GameplayHud: React.FC<GameplayHudProps> = ({
           <div className="dr-hud-metric">
             <span className="dr-hud-metric-label">Weather &amp; Time</span>
             <span className="dr-hud-metric-value dr-mono" data-testid="hud-weather-time">
-              {WEATHER_LABELS[weather.id]} · {formatClock24h(weather.timeOfDayHours)}
+              {WEATHER_LABELS[weather.id]} {weather.temperatureC?.toFixed(0)}°C · {formatClock24h(weather.timeOfDayHours)}
             </span>
           </div>
 

@@ -734,6 +734,7 @@ export class GameController {
       },
       vehicle,
       weather: {
+        temperatureC: weatherState?.temperatureC,
         id: weatherState?.weather ?? this.saveGame.weather,
         timeOfDayHours: weatherState?.timeOfDayHours ?? this.saveGame.worldTimeHours,
         fogDensity: weatherState?.fogDensity ?? 0.00055,
@@ -1143,6 +1144,8 @@ export class GameController {
   }
 
   public async resetSave(): Promise<void> {
+    this.response.dispose();
+    this.recoverySystem.resetStatus();
     this.saveGame = await this.saveManager.reset();
     this.setGraphicsPreset(this.saveGame.selectedPreset);
     this.setMobileFpsMode(this.saveGame.mobileFpsMode);

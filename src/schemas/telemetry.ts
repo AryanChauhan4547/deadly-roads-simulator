@@ -78,6 +78,7 @@ export interface DeadlyRoadsDebugSnapshot {
   };
   vehicle: VehicleTelemetry;
   weather: {
+    temperatureC?: number;
     id: WeatherId;
     timeOfDayHours: number;
     fogDensity: number;

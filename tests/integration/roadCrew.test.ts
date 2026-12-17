@@ -69,3 +69,19 @@ it('dispatches the rescue coach, waits at a closure and reaches the stranded bus
   expect(restored.call).toBeUndefined();
   closed.dispose();
 });
+
+it('restores temperature and sight distance after descending out of cloud', () => {
+  const system = new WeatherAndDisasterSystem(null,createHimalayanRoadGraphSampler(),new FloatingOriginManager());
+  system.setWeather('rain');
+  const at = (y: number) => {
+    const p = {x:0,y,z:0};
+    system.update(0.1,p,p,false);
+    return system.getWeatherState();
+  };
+  const base = at(2800);
+  const summit = at(3900);
+  expect(summit.temperatureC!).toBeLessThan(base.temperatureC!);
+  expect(summit.visibilityM).toBeLessThan(base.visibilityM);
+  expect(at(2800)).toEqual(base);
+  system.dispose();
+});
