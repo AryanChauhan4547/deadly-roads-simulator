@@ -3,6 +3,7 @@ import { SpotLight } from '@babylonjs/core/Lights/spotLight';
 import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
+import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
@@ -28,6 +29,8 @@ export interface SharedVehicleMaterials {
   chromeMat: PBRMaterial;
   darkSteelMat: PBRMaterial;
   rubberMat: PBRMaterial;
+  /** Tyre tread/sidewall rubber (dust-speckled); rubberMat stays plain for mudflaps/wipers. */
+  tyreMat: PBRMaterial;
   alloyRimMat: PBRMaterial;
   glassMat: PBRMaterial;
   interiorTrimMat: PBRMaterial;
@@ -63,6 +66,10 @@ export function createPbrMaterial(
   mat.albedoColor = hexToColor3(hex);
   mat.metallic = metallic;
   mat.roughness = roughness;
+  // No scene.environmentTexture exists yet (sky system owns that); these values
+  // are tuned to look right with direct+hemispheric light today and to pick up
+  // image-based lighting sensibly if/when an environment texture is added.
+  mat.environmentIntensity = 0.85;
   if (alpha < 1.0) {
     mat.alpha = alpha;
     mat.transparencyMode = PBRMaterial.PBRMATERIAL_ALPHABLEND;
@@ -79,8 +86,247 @@ export function createEmissiveMaterial(
   const mat = new StandardMaterial(name, scene);
   mat.diffuseColor = diffuse;
   mat.emissiveColor = emissive;
-  mat.specularColor = new Color3(0.3, 0.3, 0.3);
+  // Lamp lenses: keep a tight sun glint, not a broad plastic sheen. Emissive
+  // values are animated by VehicleAnimationController (up to 1.0, above the
+  // Ultra bloom threshold of 0.78), so no extra intensity is baked in here.
+  mat.specularColor = new Color3(0.18, 0.18, 0.18);
+  mat.specularPower = 48;
   return mat;
+}
+
+/** Deterministic PRNG so procedural vehicle textures are identical every load. */
+function seededRng(seed: number): () => number {
+  let s = seed | 0 || 1;
+  return () => {
+    s = (s * 1664525 + 1013904223) | 0;
+    return ((s >>> 0) % 1000000) / 1000000;
+  };
+}
+
+function makeCanvasTexture(
+  scene: Scene,
+  name: string,
+  size: number,
+  draw: (ctx: CanvasRenderingContext2D, size: number) => void,
+  repeat = 1,
+): DynamicTexture {
+  const tex = new DynamicTexture(name, { width: size, height: size }, scene, true);
+  const ctx = tex.getContext() as unknown as CanvasRenderingContext2D | null;
+  if (ctx) draw(ctx, size);
+  tex.update(true);
+  tex.wrapU = Texture.WRAP_ADDRESSMODE;
+  tex.wrapV = Texture.WRAP_ADDRESSMODE;
+  tex.uScale = repeat;
+  tex.vScale = repeat;
+  tex.anisotropicFilteringLevel = 4;
+  return tex;
+}
+
+/** Converts the grayscale height drawn on a texture into a tangent-space normal map. */
+function heightTextureToNormal(tex: DynamicTexture, size: number, strengthZ = 160): void {
+  const ctx = tex.getContext() as unknown as CanvasRenderingContext2D | null;
+  if (!ctx) return;
+  const img = ctx.getImageData(0, 0, size, size);
+  const heights = img.data.slice();
+  const height = (x: number, y: number) =>
+    heights[4 * ((((y + size) % size) * size) + ((x + size) % size))];
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const i = 4 * (y * size + x);
+      const dx = height(x - 1, y) - height(x + 1, y);
+      const dy = height(x, y + 1) - height(x, y - 1);
+      const k = 127 / Math.hypot(dx, dy, strengthZ);
+      img.data[i] = 128 + dx * k;
+      img.data[i + 1] = 128 + dy * k;
+      img.data[i + 2] = 128 + strengthZ * k;
+      img.data[i + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  tex.update(true);
+}
+
+/**
+ * Shared dust/grime breakup for painted and steel surfaces: one roughness
+ * multiplier map (green channel) + matching subtle normal map, generated once
+ * per vehicle bundle at 256px and reused by every body material. Flat-color
+ * PBR panels are the biggest "toy model" tell; this gives paint orange-peel /
+ * dust patchiness and stops large bus/truck panels reading as CG primitives.
+ * Blotches are drawn wrapped (9 offsets) so the texture tiles seamlessly.
+ */
+function createGrimeMaps(
+  scene: Scene,
+  prefix: string,
+): { roughness: DynamicTexture; normal: DynamicTexture } {
+  const size = 256;
+  const blotches: Array<{ x: number; y: number; r: number; a: number }> = [];
+  const rng = seededRng(0xdead10);
+  for (let i = 0; i < 90; i++) {
+    blotches.push({ x: rng() * size, y: rng() * size, r: 12 + rng() * 52, a: 0.05 + rng() * 0.16 });
+  }
+  const speckle: Array<{ x: number; y: number; r: number; a: number }> = [];
+  for (let i = 0; i < 1400; i++) {
+    speckle.push({ x: rng() * size, y: rng() * size, r: 0.6 + rng() * 1.8, a: 0.08 + rng() * 0.3 });
+  }
+  const drawWrapped = (
+    ctx: CanvasRenderingContext2D,
+    fill: (a: number) => string,
+    items: typeof blotches,
+  ) => {
+    for (const b of items) {
+      ctx.fillStyle = fill(b.a);
+      for (const ox of [-size, 0, size]) {
+        for (const oy of [-size, 0, size]) {
+          ctx.beginPath();
+          ctx.arc(b.x + ox, b.y + oy, b.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+  };
+
+  const roughness = makeCanvasTexture(scene, `${prefix}-grime-rough`, size, (ctx) => {
+    // Base multiplier ~0.78; dust patches push toward 1.0 (fully rough).
+    ctx.fillStyle = 'rgb(0,199,0)';
+    ctx.fillRect(0, 0, size, size);
+    drawWrapped(ctx, (a) => `rgba(0,255,0,${a})`, blotches);
+    drawWrapped(ctx, (a) => `rgba(0,255,0,${a * 0.7})`, speckle);
+  }, 2);
+
+  const normal = makeCanvasTexture(scene, `${prefix}-grime-normal`, size, (ctx) => {
+    ctx.fillStyle = 'rgb(128,128,128)';
+    ctx.fillRect(0, 0, size, size);
+    drawWrapped(ctx, (a) => `rgba(168,168,168,${a})`, blotches);
+    drawWrapped(ctx, (a) => `rgba(190,190,190,${a})`, speckle);
+  }, 2);
+  heightTextureToNormal(normal, size, 220);
+  normal.level = 0.22;
+
+  return { roughness, normal };
+}
+
+function applyGrime(mat: PBRMaterial, maps: { roughness: DynamicTexture; normal: DynamicTexture }): void {
+  mat.metallicTexture = maps.roughness;
+  mat.useRoughnessFromMetallicTextureGreen = true;
+  mat.useRoughnessFromMetallicTextureAlpha = false;
+  mat.useMetallnessFromMetallicTextureBlue = false;
+  // Bump strength lives on the shared texture, not the material, so all grime
+  // users share one level (set in createGrimeMaps) instead of overwriting it.
+  mat.bumpTexture = maps.normal;
+}
+
+/**
+ * Painted-steel wheel face: ventilation holes, hub ring and lug seats drawn
+ * radially. Cylinder cap UVs map the circular face into the texture, so this
+ * reads as a real Himalayan truck/bus steel rim instead of a blank disc.
+ * (The cylinder's side wall samples the texture edge and is hidden by the tyre.)
+ */
+function createRimFaceMaps(
+  scene: Scene,
+  prefix: string,
+): { albedo: DynamicTexture; normal: DynamicTexture } {
+  const size = 256;
+  const drawFace = (ctx: CanvasRenderingContext2D, palette: {
+    base: string; ring: string; hole: string; hub: string; lug: string;
+  }) => {
+    const c = size / 2;
+    ctx.fillStyle = palette.base;
+    ctx.fillRect(0, 0, size, size);
+    ctx.fillStyle = palette.ring;
+    ctx.beginPath();
+    ctx.arc(c, c, c * 0.98, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = palette.base;
+    ctx.beginPath();
+    ctx.arc(c, c, c * 0.86, 0, Math.PI * 2);
+    ctx.fill();
+    // Ventilation holes
+    ctx.fillStyle = palette.hole;
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.arc(c + Math.cos(a) * c * 0.62, c + Math.sin(a) * c * 0.62, c * 0.13, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Hub + lug seats
+    ctx.fillStyle = palette.hub;
+    ctx.beginPath();
+    ctx.arc(c, c, c * 0.34, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = palette.lug;
+    for (let i = 0; i < 8; i++) {
+      const a = ((i + 0.5) / 8) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.arc(c + Math.cos(a) * c * 0.24, c + Math.sin(a) * c * 0.24, c * 0.045, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  };
+  const albedo = makeCanvasTexture(scene, `${prefix}-rim-face`, size, (ctx) => {
+    drawFace(ctx, {
+      base: '#8d99a6', ring: '#aeb9c4', hole: '#14181d', hub: '#7c8794', lug: '#3a424c',
+    });
+    // Dust wash over the painted steel
+    const rng = seededRng(0x71e5);
+    for (let i = 0; i < 500; i++) {
+      ctx.fillStyle = `rgba(122,102,78,${0.05 + rng() * 0.16})`;
+      ctx.beginPath();
+      ctx.arc(rng() * size, rng() * size, 1 + rng() * 5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  });
+  const normal = makeCanvasTexture(scene, `${prefix}-rim-normal`, size, (ctx) => {
+    drawFace(ctx, {
+      base: 'rgb(140,140,140)', ring: 'rgb(170,170,170)', hole: 'rgb(40,40,40)',
+      hub: 'rgb(185,185,185)', lug: 'rgb(70,70,70)',
+    });
+  });
+  heightTextureToNormal(normal, size, 110);
+  return { albedo, normal };
+}
+
+/** Wooden cargo crate planks with grain, gaps and nail heads. */
+function createCrateMaps(
+  scene: Scene,
+  prefix: string,
+): { albedo: DynamicTexture; normal: DynamicTexture } {
+  const size = 256;
+  const planks = 4;
+  const drawPlanks = (ctx: CanvasRenderingContext2D, heightOnly: boolean) => {
+    const rng = seededRng(0xc4a7e);
+    const ph = size / planks;
+    for (let p = 0; p < planks; p++) {
+      const tone = 0.88 + rng() * 0.24;
+      ctx.fillStyle = heightOnly
+        ? `rgb(${Math.round(140 * tone)},${Math.round(140 * tone)},${Math.round(140 * tone)})`
+        : `rgb(${Math.round(146 * tone)},${Math.round(102 * tone)},${Math.round(62 * tone)})`;
+      ctx.fillRect(0, p * ph, size, ph);
+      // Grain streaks
+      for (let gLine = 0; gLine < 26; gLine++) {
+        const gy = p * ph + rng() * ph;
+        ctx.strokeStyle = heightOnly
+          ? `rgba(90,90,90,${0.15 + rng() * 0.3})`
+          : `rgba(92,60,32,${0.14 + rng() * 0.3})`;
+        ctx.lineWidth = 0.8 + rng() * 1.6;
+        ctx.beginPath();
+        ctx.moveTo(0, gy);
+        ctx.bezierCurveTo(size * 0.33, gy + (rng() - 0.5) * 5, size * 0.66, gy + (rng() - 0.5) * 5, size, gy);
+        ctx.stroke();
+      }
+      // Plank gap shadow + nails
+      ctx.fillStyle = heightOnly ? 'rgb(30,30,30)' : 'rgba(38,24,14,0.9)';
+      ctx.fillRect(0, (p + 1) * ph - 2, size, 2);
+      ctx.fillStyle = heightOnly ? 'rgb(200,200,200)' : '#4a4f55';
+      for (const nx of [14, size - 14]) {
+        ctx.beginPath();
+        ctx.arc(nx, p * ph + ph / 2, 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  };
+  const albedo = makeCanvasTexture(scene, `${prefix}-crate-wood`, size, (ctx) => drawPlanks(ctx, false));
+  const normal = makeCanvasTexture(scene, `${prefix}-crate-normal`, size, (ctx) => drawPlanks(ctx, true));
+  heightTextureToNormal(normal, size, 130);
+  return { albedo, normal };
 }
 
 export function createSharedVehicleMaterials(
@@ -89,18 +335,107 @@ export function createSharedVehicleMaterials(
   primaryHex: string,
   accentHex: string,
 ): SharedVehicleMaterials {
+  const grime = createGrimeMaps(scene, prefix);
+  const rim = createRimFaceMaps(scene, prefix);
+  const crate = createCrateMaps(scene, prefix);
+
+  // Automotive paint is a dielectric with a clearcoat layer, NOT a metal.
+  // The old metallic 0.35/0.28 with no environment texture rendered dark and
+  // muddy (metals get almost no diffuse light). Low metallic + clearcoat
+  // gives saturated color in shade and a sharp sun/sky highlight on top.
+  // Paint color itself is swapped via albedoColor by the animation controller,
+  // which composes correctly with the clearcoat and grime maps.
+  const primaryMat = createPbrMaterial(scene, `${prefix}-primary`, primaryHex, 0.08, 0.42);
+  primaryMat.clearCoat.isEnabled = true;
+  primaryMat.clearCoat.intensity = 0.85;
+  primaryMat.clearCoat.roughness = 0.14;
+  primaryMat.specularIntensity = 1.0;
+  applyGrime(primaryMat, grime);
+
+  // Accent panels (bumpers, bed, pillars) are painted steel: more worn,
+  // weaker clearcoat, stronger grime bump.
+  const accentMat = createPbrMaterial(scene, `${prefix}-accent`, accentHex, 0.12, 0.56);
+  accentMat.clearCoat.isEnabled = true;
+  accentMat.clearCoat.intensity = 0.45;
+  accentMat.clearCoat.roughness = 0.3;
+  accentMat.specularIntensity = 0.85;
+  applyGrime(accentMat, grime);
+
+  const chassisSteelMat = createPbrMaterial(scene, `${prefix}-chassis`, '#22262e', 0.55, 0.72);
+  chassisSteelMat.specularIntensity = 0.55;
+  applyGrime(chassisSteelMat, grime);
+
+  // Chrome without an env map goes black except for direct glints; slightly
+  // lower metallic + lighter albedo keeps trim readable in shade.
+  const chromeMat = createPbrMaterial(scene, `${prefix}-chrome`, '#d7dee8', 0.88, 0.2);
+  chromeMat.specularIntensity = 1.1;
+  chromeMat.environmentIntensity = 1.0;
+
+  const darkSteelMat = createPbrMaterial(scene, `${prefix}-dark-steel`, '#2e343e', 0.6, 0.58);
+  darkSteelMat.specularIntensity = 0.7;
+  applyGrime(darkSteelMat, grime);
+
+  const rubberMat = createPbrMaterial(scene, `${prefix}-rubber`, '#1a1c1f', 0.0, 0.94);
+  rubberMat.specularIntensity = 0.3;
+  applyGrime(rubberMat, grime);
+
+  // Tyres pick up pale road dust in the tread; a lighter, browner rubber with
+  // stronger bump reads as used off-road rubber instead of fresh showroom black.
+  const tyreMat = createPbrMaterial(scene, `${prefix}-tyre`, '#23211e', 0.0, 0.96);
+  tyreMat.specularIntensity = 0.28;
+  applyGrime(tyreMat, grime);
+
+  const alloyRimMat = createPbrMaterial(scene, `${prefix}-rim`, '#e8edf2', 0.55, 0.46);
+  alloyRimMat.albedoTexture = rim.albedo;
+  alloyRimMat.bumpTexture = rim.normal;
+  alloyRimMat.bumpTexture.level = 0.55;
+  alloyRimMat.specularIntensity = 0.8;
+  // Grime roughness variation, but keep the rim-face normal (vent holes)
+  // instead of the shared grime bump.
+  applyGrime(alloyRimMat, grime);
+  alloyRimMat.bumpTexture = rim.normal;
+  alloyRimMat.bumpTexture.level = 0.55;
+
+  // Glass: dielectric, near-mirror roughness, strong specular so the
+  // windshield catches sky/sun streaks; slight blue-green automotive tint.
+  const glassMat = createPbrMaterial(scene, `${prefix}-glass`, '#2b4356', 0.0, 0.06, 0.4);
+  glassMat.specularIntensity = 1.25;
+  glassMat.environmentIntensity = 1.0;
+  glassMat.clearCoat.isEnabled = true;
+  glassMat.clearCoat.intensity = 0.6;
+  glassMat.clearCoat.roughness = 0.05;
+
+  const interiorTrimMat = createPbrMaterial(scene, `${prefix}-interior`, '#1d2129', 0.05, 0.86);
+  interiorTrimMat.specularIntensity = 0.35;
+  applyGrime(interiorTrimMat, grime);
+
+  const seatFabricMat = createPbrMaterial(scene, `${prefix}-seat`, '#2e3542', 0.0, 0.94);
+  seatFabricMat.specularIntensity = 0.25;
+  seatFabricMat.sheen.isEnabled = true;
+  seatFabricMat.sheen.intensity = 0.4;
+  seatFabricMat.sheen.color = new Color3(0.36, 0.42, 0.51);
+  seatFabricMat.sheen.roughness = 0.55;
+  applyGrime(seatFabricMat, grime);
+
+  const crateWoodMat = createPbrMaterial(scene, `${prefix}-crate`, '#ffffff', 0.0, 0.86);
+  crateWoodMat.albedoTexture = crate.albedo;
+  crateWoodMat.bumpTexture = crate.normal;
+  crateWoodMat.bumpTexture.level = 0.5;
+  crateWoodMat.specularIntensity = 0.3;
+
   return {
-    primaryMat: createPbrMaterial(scene, `${prefix}-primary`, primaryHex, 0.35, 0.42),
-    accentMat: createPbrMaterial(scene, `${prefix}-accent`, accentHex, 0.28, 0.55),
-    chassisSteelMat: createPbrMaterial(scene, `${prefix}-chassis`, '#1e2229', 0.65, 0.62),
-    chromeMat: createPbrMaterial(scene, `${prefix}-chrome`, '#cbd5e1', 0.92, 0.16),
-    darkSteelMat: createPbrMaterial(scene, `${prefix}-dark-steel`, '#2a303a', 0.55, 0.55),
-    rubberMat: createPbrMaterial(scene, `${prefix}-rubber`, '#17191d', 0.05, 0.88),
-    alloyRimMat: createPbrMaterial(scene, `${prefix}-rim`, '#94a3b8', 0.78, 0.32),
-    glassMat: createPbrMaterial(scene, `${prefix}-glass`, '#1a2d3d', 0.12, 0.08, 0.36),
-    interiorTrimMat: createPbrMaterial(scene, `${prefix}-interior`, '#191d24', 0.08, 0.78),
-    seatFabricMat: createPbrMaterial(scene, `${prefix}-seat`, '#2b313c', 0.04, 0.86),
-    crateWoodMat: createPbrMaterial(scene, `${prefix}-crate`, '#8b5e34', 0.05, 0.82),
+    primaryMat,
+    accentMat,
+    chassisSteelMat,
+    chromeMat,
+    darkSteelMat,
+    rubberMat,
+    tyreMat,
+    alloyRimMat,
+    glassMat,
+    interiorTrimMat,
+    seatFabricMat,
+    crateWoodMat,
     headlightMat: createEmissiveMaterial(
       scene,
       `${prefix}-headlight`,
@@ -249,7 +584,7 @@ export function createDetailedWheelAssembly(
     tire.parent = wheelSpinPivot;
     tire.rotation.z = Math.PI / 2;
     tire.position.x = xOff;
-    tire.material = mats.rubberMat;
+    tire.material = mats.tyreMat;
     wheelMeshes.push(tire);
     allMeshes.push(tire);
 
@@ -273,13 +608,27 @@ export function createDetailedWheelAssembly(
         Math.sin(ang) * (axle.wheelRadiusM - 0.015),
       );
       tread.rotation.x = -ang;
-      tread.material = mats.rubberMat;
+      tread.material = mats.tyreMat;
       wheelMeshes.push(tread);
       allMeshes.push(tread);
     }
 
     // Rim + hubcap on outer tire
     if (t === tireCount - 1) {
+      // Raised sidewall ring: catches a highlight line that separates tyre
+      // from rim at distance (visual only, inside the existing tyre envelope).
+      const sidewallRing = CreateTorus(
+        `${prefix}-sidewall-ring-a${axleIndex}-${side}`,
+        { diameter: axle.wheelRadiusM * 1.62, thickness: 0.022, tessellation: 28 },
+        scene,
+      );
+      sidewallRing.parent = wheelSpinPivot;
+      sidewallRing.rotation.y = Math.PI / 2;
+      sidewallRing.position.x = xOff + sideSign * (singleTireWidth * 0.5 - 0.012);
+      sidewallRing.material = mats.rubberMat;
+      wheelMeshes.push(sidewallRing);
+      allMeshes.push(sidewallRing);
+
       const rim = CreateCylinder(
         `${prefix}-rim-a${axleIndex}-${side}`,
         {
@@ -390,6 +739,21 @@ export function createDashboardWithNeedles(
   ctx.fillRect(0, 0, 512, 192);
 
   const drawDial = (cx: number, cy: number, r: number, label: string, redZoneStart = 1.0) => {
+    // Recessed dial face: radial falloff + bezel ring instead of flat black.
+    const face = ctx.createRadialGradient(cx, cy - r * 0.25, r * 0.15, cx, cy, r * 1.08);
+    face.addColorStop(0, '#1c2431');
+    face.addColorStop(0.75, '#11161f');
+    face.addColorStop(1, '#090c11');
+    ctx.fillStyle = face;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r * 1.08, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#475569';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r * 1.08, 0, Math.PI * 2);
+    ctx.stroke();
+
     ctx.strokeStyle = '#334155';
     ctx.lineWidth = 4;
     ctx.beginPath();
@@ -628,13 +992,16 @@ export function createMirrorUnit(
   housing.material = mats.darkSteelMat;
   allMeshes.push(housing);
 
+  // Fallback when RTT mirrors are off: near-mirror metal goes black without an
+  // environment texture, so keep albedo bright enough to read as glass.
   const reflectiveMaterial = createPbrMaterial(
     scene,
     `${prefix}-mirror-glass-${id}`,
-    '#94a3b8',
-    0.96,
-    0.05,
+    '#c9d4e0',
+    0.9,
+    0.08,
   );
+  reflectiveMaterial.specularIntensity = 1.15;
 
   const rttMaterial = new StandardMaterial(`${prefix}-mirror-rtt-mat-${id}`, scene);
   rttMaterial.disableLighting = true;
@@ -718,6 +1085,41 @@ export function createWindshieldCrackOverlay(
   };
 }
 
+/**
+ * Small canvas-texture sign plate (registration plate, destination board).
+ * Original fictional text only. Visual-only mesh: caller positions it flush
+ * on an existing panel; it must not extend the vehicle envelope.
+ */
+export function createTextPlate(
+  scene: Scene,
+  prefix: string,
+  id: string,
+  width: number,
+  height: number,
+  draw: (ctx: CanvasRenderingContext2D, w: number, h: number) => void,
+  selfLit = false,
+): Mesh {
+  const texW = 512;
+  const texH = Math.max(64, Math.round((512 * height) / width));
+  const tex = new DynamicTexture(`${prefix}-${id}-tex`, { width: texW, height: texH }, scene, true);
+  const ctx = tex.getContext() as unknown as CanvasRenderingContext2D | null;
+  if (ctx) draw(ctx, texW, texH);
+  tex.update(true);
+  tex.anisotropicFilteringLevel = 4;
+
+  const mat = new StandardMaterial(`${prefix}-${id}-mat`, scene);
+  mat.diffuseTexture = tex;
+  mat.emissiveTexture = tex;
+  mat.emissiveColor = selfLit ? new Color3(1, 1, 1) : new Color3(0.42, 0.42, 0.42);
+  mat.specularColor = new Color3(0.12, 0.12, 0.12);
+  mat.disableLighting = selfLit;
+
+  const plate = CreatePlane(`${prefix}-${id}`, { width, height }, scene);
+  plate.material = mat;
+  plate.isPickable = false;
+  return plate;
+}
+
 export function createHeadlightSpotlight(
   scene: Scene,
   name: string,
@@ -728,8 +1130,8 @@ export function createHeadlightSpotlight(
     name,
     localPos,
     new Vector3(0, -0.09, 1).normalize(),
-    Math.PI * 0.34,
-    2.2,
+    Math.PI * 0.3,
+    1.6,
     scene,
   );
   spot.parent = parent;

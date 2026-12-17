@@ -16,6 +16,7 @@ import {
   createPbrMaterial,
   createSharedVehicleMaterials,
   createSteeringWheelAssembly,
+  createTextPlate,
   createWindshieldCrackOverlay,
   registerDeformableMesh,
 } from './VehicleBuilderShared.ts';
@@ -392,6 +393,27 @@ export function buildHimachalBusBundle(
   frontDestinationHeader.material = mats.darkSteelMat;
   allMeshes.push(frontDestinationHeader);
 
+  // Amber LED destination board (original fictional route), flush on the header.
+  const destBoard = createTextPlate(
+    scene,
+    prefix,
+    'dest-board-face',
+    1.5,
+    0.16,
+    (ctx, w, h) => {
+      ctx.fillStyle = '#0a0805';
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = '#ffb02e';
+      ctx.textAlign = 'center';
+      ctx.font = `bold ${Math.round(h * 0.58)}px monospace`;
+      ctx.fillText('BALTAL - KEYLONG', w / 2, h * 0.7);
+    },
+    true,
+  );
+  destBoard.parent = bodyRoot;
+  destBoard.position.set(0, 2.98, 5.025);
+  allMeshes.push(destBoard);
+
   // 5. Roof Luggage Rack, Spare Tire & Toggleable Roof Crates
   const rackBaseZ = -1.6;
   const rackLen = 5.4;
@@ -468,12 +490,13 @@ export function buildHimachalBusBundle(
   allMeshes.push(partition);
 
   const passengerShirtMats = [
-    createPbrMaterial(scene, `${prefix}-pax-mat-0`, '#b45309', 0.05, 0.85),
-    createPbrMaterial(scene, `${prefix}-pax-mat-1`, '#1d4ed8', 0.05, 0.85),
-    createPbrMaterial(scene, `${prefix}-pax-mat-2`, '#047857', 0.05, 0.85),
-    createPbrMaterial(scene, `${prefix}-pax-mat-3`, '#7c2d12', 0.05, 0.85),
+    createPbrMaterial(scene, `${prefix}-pax-mat-0`, '#b45309', 0.0, 0.92),
+    createPbrMaterial(scene, `${prefix}-pax-mat-1`, '#1d4ed8', 0.0, 0.92),
+    createPbrMaterial(scene, `${prefix}-pax-mat-2`, '#047857', 0.0, 0.92),
+    createPbrMaterial(scene, `${prefix}-pax-mat-3`, '#7c2d12', 0.0, 0.92),
   ];
-  const skinMat = createPbrMaterial(scene, `${prefix}-pax-skin`, '#c6865c', 0.02, 0.72);
+  const skinMat = createPbrMaterial(scene, `${prefix}-pax-skin`, '#c6865c', 0.0, 0.62);
+  skinMat.specularIntensity = 0.45;
 
   const passengerMeshes: Mesh[] = [];
   // 9 rows x 4 seats = 36 seat spots (first 34 occupied up to passengerCapacity=34)
@@ -744,6 +767,25 @@ export function buildHimachalBusBundle(
     markerLightMeshes.push(marker);
     allMeshes.push(marker);
   }
+
+  // Rear registration plate (fictional, original), flush on the rear bumper.
+  const rearPlate = createTextPlate(scene, prefix, 'plate-rear', 0.46, 0.12, (ctx, w, h) => {
+    ctx.fillStyle = '#e8e6df';
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = '#1c2430';
+    ctx.lineWidth = 10;
+    ctx.strokeRect(5, 5, w - 10, h - 10);
+    ctx.fillStyle = '#1c2430';
+    ctx.textAlign = 'center';
+    ctx.font = `bold ${Math.round(h * 0.52)}px monospace`;
+    ctx.fillText('DR · 3410', w / 2, h * 0.62);
+    ctx.font = `bold ${Math.round(h * 0.2)}px monospace`;
+    ctx.fillText('KAILASH COACHWORKS', w / 2, h * 0.88);
+  });
+  rearPlate.parent = bodyRoot;
+  rearPlate.position.set(0, 0.7, -5.115);
+  rearPlate.rotation.y = Math.PI;
+  allMeshes.push(rearPlate);
 
   // 10. 2-Axle 4x4 Wheel & Suspension Assemblies
   const wheels: WheelAssembly[] = [];

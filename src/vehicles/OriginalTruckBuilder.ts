@@ -14,6 +14,7 @@ import {
   createMirrorUnit,
   createSharedVehicleMaterials,
   createSteeringWheelAssembly,
+  createTextPlate,
   createWindshieldCrackOverlay,
   registerDeformableMesh,
 } from './VehicleBuilderShared.ts';
@@ -751,6 +752,31 @@ export function buildGarudaTruckBundle(
     markerLightMeshes.push(marker);
     allMeshes.push(marker);
   }
+
+  // Registration plates (fictional, original): flush on bumper/tailgate,
+  // inside the existing vehicle envelope, visual only.
+  const drawTruckPlate = (ctx: CanvasRenderingContext2D, w: number, h: number) => {
+    ctx.fillStyle = '#e8e6df';
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = '#1c2430';
+    ctx.lineWidth = 10;
+    ctx.strokeRect(5, 5, w - 10, h - 10);
+    ctx.fillStyle = '#1c2430';
+    ctx.textAlign = 'center';
+    ctx.font = `bold ${Math.round(h * 0.52)}px monospace`;
+    ctx.fillText('DR · 2840', w / 2, h * 0.62);
+    ctx.font = `bold ${Math.round(h * 0.2)}px monospace`;
+    ctx.fillText('HIMALAYA HEAVY MOTORS', w / 2, h * 0.88);
+  };
+  const frontPlate = createTextPlate(scene, prefix, 'plate-front', 0.46, 0.12, drawTruckPlate);
+  frontPlate.parent = bodyRoot;
+  frontPlate.position.set(0, 0.84, 3.985);
+  allMeshes.push(frontPlate);
+  const rearPlate = createTextPlate(scene, prefix, 'plate-rear', 0.46, 0.12, drawTruckPlate);
+  rearPlate.parent = bodyRoot;
+  rearPlate.position.set(0, 1.18, -3.82);
+  rearPlate.rotation.y = Math.PI;
+  allMeshes.push(rearPlate);
 
   // 10. 6x4 Wheel & Suspension Assemblies
   const wheels: WheelAssembly[] = [];

@@ -1,5 +1,6 @@
 import '@babylonjs/core/Meshes/thinInstanceMesh';
 import '@babylonjs/core/Physics/v2/physicsEngineComponent';
+import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
 import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder';
@@ -122,30 +123,67 @@ export class TerrainChunkBuilder {
         uvs[vIdx * 2] = wx / 150;
         uvs[vIdx * 2 + 1] = (wz + wy * 0.44) / 150;
 
-        // Vertex color splatting: road surface vs rock wall vs alpine tundra/snow
+        // Vertex color splatting: road surface vs rock wall vs alpine tundra/snow.
+        // Multi-scale breakup (macro patches / meso / fine speckle) so large
+        // slopes and the road ribbon don't read as flat-shaded color bands;
+        // the 512px detail texture only covers ~8 m per repeat.
         const n = fbm2D(wx * 0.045, wz * 0.045, 2) * 0.08;
+        const macro = fbm2D(wx * 0.011, wz * 0.011, 2); // ~90 m patches
+        const speckle = fbm2D(wx * 0.4, wz * 0.4, 2); // scree/stone speckle
         let r = 0.42;
         let g = 0.41;
         let b = 0.39;
 
         if (info.isRoad || info.distToRoadEdgeM < 0.75) {
+          // distToRoadEdgeM is negative inside the road: depth from the edge.
+          // Wheel-polished bands sit ~0.5-1.1 m in from each edge on the
+          // single-lane shelf; darken them (compacted, dust-free) and lighten
+          // the loose crown/shoulder. Vertex refinement near the road is
+          // ~0.7 m, so these bands resolve instead of smearing.
+          const depthFromEdge = clamp(-info.distToRoadEdgeM, 0, 2.5);
+          const rutBand = info.isRoad
+            ? Math.exp(-Math.pow((depthFromEdge - 0.8) / 0.34, 2))
+            : 0;
+          const shoulderFade = info.isRoad ? 1 : clamp01(1 - info.distToRoadEdgeM / 0.75);
+
           if (info.surface === 'mud') {
-            r = 0.34 + n * 0.5;
-            g = 0.25 + n * 0.4;
+            r = 0.34 + n * 0.5 + macro * 0.03;
+            g = 0.25 + n * 0.4 + macro * 0.02;
             b = 0.17 + n * 0.3;
+            const rutDark = 1 - rutBand * 0.38; // wet, churned wheel lines
+            r *= rutDark;
+            g *= rutDark;
+            b *= 1 - rutBand * 0.3;
           } else if (info.surface === 'water_crossing') {
-            r = 0.31 + n * 0.3;
-            g = 0.34 + n * 0.3;
+            r = 0.29 + n * 0.3;
+            g = 0.33 + n * 0.3;
             b = 0.36 + n * 0.3;
           } else if (info.surface === 'rock') {
-            r = 0.45 + n * 0.6;
-            g = 0.43 + n * 0.6;
-            b = 0.4 + n * 0.5;
+            r = 0.45 + n * 0.6 + speckle * 0.03;
+            g = 0.43 + n * 0.6 + speckle * 0.03;
+            b = 0.4 + n * 0.5 + speckle * 0.025;
+            const rutDark = 1 - rutBand * 0.16;
+            r *= rutDark;
+            g *= rutDark;
+            b *= rutDark;
           } else {
-            // gravel
-            r = 0.5 + n * 0.6;
-            g = 0.46 + n * 0.6;
-            b = 0.39 + n * 0.5;
+            // gravel: pale dust on the crown, darker compacted wheel lines
+            r = 0.51 + n * 0.6 + macro * 0.035 + speckle * 0.02;
+            g = 0.47 + n * 0.6 + macro * 0.03 + speckle * 0.02;
+            b = 0.4 + n * 0.5 + macro * 0.02;
+            const rutDark = 1 - rutBand * 0.24;
+            r *= rutDark;
+            g *= rutDark * 0.99;
+            b *= 1 - rutBand * 0.18;
+          }
+
+          if (!info.isRoad) {
+            // Dirt/scree shoulder apron: fade road color into talus instead of
+            // a hard 0.75 m color cliff at the shelf edge.
+            const talus = 0.4 + speckle * 0.045 + macro * 0.03;
+            r = lerp(talus * 1.04, r, shoulderFade);
+            g = lerp(talus * 0.96, g, shoulderFade);
+            b = lerp(talus * 0.85, b, shoulderFade);
           }
         } else {
           // Estimate local slope quickly from adjacent macro/surface height
@@ -153,27 +191,52 @@ export class TerrainChunkBuilder {
           const hDz = this.heightField.sampleGroundHeight(wx, wz + 2.5) - wy;
           const slopeApprox = Math.hypot(hDx, hDz) / 2.5;
 
-          const snowMask = clamp01((wy - 3440) / 260) * clamp01(1.15 - slopeApprox * 0.75);
+          // Patchy snowline: macro noise breaks the altitude gradient into
+          // lingering snowfields vs bare rock instead of a smooth contour band.
+          const snowMask =
+            clamp01((wy - 3440 + macro * 130) / 260) * clamp01(1.15 - slopeApprox * 0.75);
           const grassMask =
             clamp01(1 - slopeApprox * 1.35) * clamp01(1 - (wy - 3320) / 380) * clamp01(info.distToRoadEdgeM / 3.0);
 
-          // Base dark Himalayan schist rock
-          r = 0.36 + n * 0.7;
-          g = 0.35 + n * 0.7;
-          b = 0.34 + n * 0.7;
+          // Base Himalayan schist: sedimentary strata banding by altitude
+          // (warped by macro noise), steep faces darker/fresher, moderate
+          // slopes paler scree.
+          const strata = Math.sin(wy * 0.055 + macro * 2.4) * 0.5 + 0.5;
+          const steep = clamp01((slopeApprox - 0.55) * 1.4);
+          const scree = clamp01(1 - Math.abs(slopeApprox - 0.42) * 2.4);
+          const rockLum = 0.37 + n * 0.7 + macro * 0.035 + speckle * 0.035 - steep * 0.055 + scree * 0.045;
+          r = rockLum * (0.99 + strata * 0.09); // warm ochre bands
+          g = rockLum * (0.97 + strata * 0.03);
+          b = rockLum * (0.95 - strata * 0.05); // cool grey bands
 
-          // Blend alpine lichen/grass on gentler slopes
-          if (grassMask > 0.01) {
-            r = lerp(r, 0.28 + n * 0.4, grassMask * 0.85);
-            g = lerp(g, 0.36 + n * 0.5, grassMask * 0.85);
-            b = lerp(b, 0.21 + n * 0.3, grassMask * 0.85);
+          // Dust/talus apron hugging the road shelf before vegetation starts
+          const apron = clamp01(1 - (info.distToRoadEdgeM - 0.75) / 3.2);
+          if (apron > 0.01) {
+            const dust = 0.42 + speckle * 0.04 + macro * 0.025;
+            r = lerp(r, dust * 1.05, apron * 0.55);
+            g = lerp(g, dust * 0.95, apron * 0.55);
+            b = lerp(b, dust * 0.82, apron * 0.55);
           }
 
-          // Blend high-altitude frost/snow on high peaks
+          // Blend alpine lichen/grass on gentler slopes; dry straw patches at
+          // macro scale and yellowing with altitude keep it from reading as lawn.
+          if (grassMask > 0.01) {
+            const dry = clamp01((macro - 0.05) * 1.8) * 0.6 + clamp01((wy - 3180) / 420) * 0.3;
+            const gr = lerp(0.26, 0.42, dry) + n * 0.4;
+            const gg = lerp(0.37, 0.4, dry) + n * 0.5;
+            const gb = lerp(0.2, 0.24, dry) + n * 0.3;
+            r = lerp(r, gr, grassMask * 0.85);
+            g = lerp(g, gg, grassMask * 0.85);
+            b = lerp(b, gb, grassMask * 0.85);
+          }
+
+          // Blend high-altitude frost/snow; blue-shadow tint in the patchy
+          // transition zone, near-white on established snowfields.
           if (snowMask > 0.01) {
-            r = lerp(r, 0.86, snowMask * 0.82);
-            g = lerp(g, 0.89, snowMask * 0.82);
-            b = lerp(b, 0.94, snowMask * 0.82);
+            const fresh = clamp01(snowMask * 1.6 - 0.35);
+            r = lerp(r, lerp(0.62, 0.88, fresh), snowMask * 0.85);
+            g = lerp(g, lerp(0.7, 0.9, fresh), snowMask * 0.85);
+            b = lerp(b, lerp(0.85, 0.95, fresh), snowMask * 0.85);
           }
         }
 
@@ -182,10 +245,13 @@ export class TerrainChunkBuilder {
         colors[vIdx * 4 + 2] = clamp01(b);
         colors[vIdx * 4 + 3] = 1.0;
         if (info.isRoad) {
+          // Warm boost compensates texture x vertex-color double darkening on
+          // the driving surface. Slightly reduced from 1.65/1.46/1.24 so the
+          // pale gravel crown doesn't clip under ACES tone mapping.
           const tint = 1 + 0.12 * fbm2D(wx * 2, wz * 2, 2);
-          colors[vIdx * 4] *= 1.65 * tint;
-          colors[vIdx * 4 + 1] *= 1.46 * tint;
-          colors[vIdx * 4 + 2] *= 1.24 * tint;
+          colors[vIdx * 4] *= 1.56 * tint;
+          colors[vIdx * 4 + 1] *= 1.4 * tint;
+          colors[vIdx * 4 + 2] *= 1.21 * tint;
         }
         return vIdx;
     };
@@ -387,6 +453,12 @@ export class TerrainChunkBuilder {
     const treeMatrices: Matrix[] = [];
     const shrubMatrices: Matrix[] = [];
     const boulderMatrices: Matrix[] = [];
+    // Per-instance RGBA tints (multiplied into the shared material albedo).
+    // Without these every pine/shrub/boulder in a chunk is the identical flat
+    // color, which reads as clones no matter how good the material is.
+    const treeColors: number[] = [];
+    const shrubColors: number[] = [];
+    const boulderColors: number[] = [];
 
     // Mountain pine placement (never on road shelf or passing bays)
     for (let i = 0; i < maxTrees * 2 && treeMatrices.length < maxTrees; i++) {
@@ -407,6 +479,15 @@ export class TerrainChunkBuilder {
         new Vector3(wx - chunkCenter.x, info.height - chunkCenter.y - 0.15, wz - chunkCenter.z),
       );
       treeMatrices.push(mat);
+      // Blue-green shade trees through sun-yellowed pines; a few pale/dry ones.
+      const tone = 0.72 + rng() * 0.5;
+      const yellow = rng();
+      treeColors.push(
+        tone * (0.82 + yellow * 0.34),
+        tone * (0.95 + yellow * 0.14),
+        tone * (0.95 - yellow * 0.3),
+        1,
+      );
     }
 
     // Alpine shrubs (lodLevel 0 only)
@@ -430,6 +511,14 @@ export class TerrainChunkBuilder {
           new Vector3(wx - chunkCenter.x, info.height - chunkCenter.y + 0.12, wz - chunkCenter.z),
         ),
       );
+      const tone = 0.7 + rng() * 0.55;
+      const dry = rng();
+      shrubColors.push(
+        tone * (0.85 + dry * 0.45),
+        tone * (0.95 + dry * 0.1),
+        tone * (0.85 - dry * 0.25),
+        1,
+      );
     }
 
     // Off-road mountain boulders (zero guardrail/barrier alignment, purely natural scatter)
@@ -446,9 +535,32 @@ export class TerrainChunkBuilder {
         new Vector3(wx - chunkCenter.x, info.height - chunkCenter.y + scale * 0.15, wz - chunkCenter.z),
       );
       boulderMatrices.push(mat);
+      // Warm sun-bleached through cool blue-grey schist blocks.
+      const tone = 0.78 + rng() * 0.42;
+      const warm = rng();
+      boulderColors.push(
+        tone * (0.94 + warm * 0.14),
+        tone * (0.95 + warm * 0.04),
+        tone * (1.02 - warm * 0.14),
+        1,
+      );
     }
 
     const prefix = `chunk_x${gridX}_z${gridZ}_lod${lodLevel}`;
+
+    // Thin-instance meshes need their bounding info rebuilt from the instance
+    // matrices, otherwise frustum culling uses the tiny source geometry at the
+    // chunk origin and whole prop sets pop out while still on screen.
+    const finishPropMesh = (mesh: Mesh, colors: number[]): void => {
+      mesh.parent = parent;
+      mesh.isPickable = false;
+      mesh.receiveShadows = true;
+      if (colors.length > 0) {
+        mesh.thinInstanceSetBuffer('color', new Float32Array(colors), 4);
+      }
+      mesh.thinInstanceRefreshBoundingInfo();
+      created.push(mesh);
+    };
 
     if (treeMatrices.length > 0) {
       const trunk = MeshBuilder.CreateCylinder(
@@ -457,25 +569,52 @@ export class TerrainChunkBuilder {
         this.scene,
       );
       trunk.material = this.materials.pineTrunkMaterial;
-      trunk.parent = parent;
-      trunk.isPickable = false;
       const trunkOffset = Matrix.Translation(0, 1.3, 0);
 
       const canopy = MeshBuilder.CreateCylinder(
         `${prefix}_pine_canopies`,
-        { height: 6.2, diameterTop: 0.1, diameterBottom: 3.1, tessellation: 7 },
+        { height: 6.2, diameterTop: 0.1, diameterBottom: 3.1, tessellation: 8, subdivisions: 6 },
         this.scene,
       );
+      // Tiered conifer silhouette in a single mesh (no extra draw call):
+      // sawtooth radius profile gives three branch shelves instead of a
+      // smooth party-hat cone, flat shading sells the faceted needle masses,
+      // and a vertex-color gradient darkens the shaded interior/base.
+      const canopyPos = canopy.getVerticesData(VertexBuffer.PositionKind);
+      if (canopyPos) {
+        for (let i = 0; i < canopyPos.length; i += 3) {
+          const t = clamp01((canopyPos[i + 1] + 3.1) / 6.2);
+          const tier = 1.14 - 0.32 * ((t * 3) % 1);
+          canopyPos[i] *= tier;
+          canopyPos[i + 2] *= tier;
+        }
+        canopy.updateVerticesData(VertexBuffer.PositionKind, canopyPos);
+      }
+      canopy.convertToFlatShadedMesh();
+      const flatPos = canopy.getVerticesData(VertexBuffer.PositionKind);
+      if (flatPos) {
+        const gradient = new Float32Array((flatPos.length / 3) * 4);
+        for (let v = 0; v < flatPos.length / 3; v++) {
+          const t = clamp01((flatPos[v * 3 + 1] + 3.1) / 6.2);
+          const shade = 0.52 + 0.58 * t;
+          gradient[v * 4] = shade * 1.02;
+          gradient[v * 4 + 1] = shade;
+          gradient[v * 4 + 2] = shade * 0.92;
+          gradient[v * 4 + 3] = 1;
+        }
+        canopy.setVerticesData(VertexBuffer.ColorKind, gradient, false, 4);
+      }
       canopy.material = this.materials.pineFoliageMaterial;
-      canopy.parent = parent;
-      canopy.isPickable = false;
       const canopyOffset = Matrix.Translation(0, 4.6, 0);
 
       for (const m of treeMatrices) {
         trunk.thinInstanceAdd(trunkOffset.multiply(m));
         canopy.thinInstanceAdd(canopyOffset.multiply(m));
       }
-      created.push(trunk, canopy);
+      // Trunks get a muted version of the canopy tint (same instance order).
+      const trunkColors = treeColors.map((c, i) => (i % 4 === 3 ? 1 : 0.82 + c * 0.22));
+      finishPropMesh(trunk, trunkColors);
+      finishPropMesh(canopy, treeColors);
     }
 
     if (shrubMatrices.length > 0) {
@@ -484,13 +623,12 @@ export class TerrainChunkBuilder {
         { radius: 0.75, subdivisions: 1 },
         this.scene,
       );
+      shrub.convertToFlatShadedMesh();
       shrub.material = this.materials.shrubMaterial;
-      shrub.parent = parent;
-      shrub.isPickable = false;
       for (const m of shrubMatrices) {
         shrub.thinInstanceAdd(m);
       }
-      created.push(shrub);
+      finishPropMesh(shrub, shrubColors);
     }
 
     if (boulderMatrices.length > 0) {
@@ -499,13 +637,12 @@ export class TerrainChunkBuilder {
         { type: 1, size: 0.85 },
         this.scene,
       );
+      boulder.convertToFlatShadedMesh();
       boulder.material = this.materials.boulderMaterial;
-      boulder.parent = parent;
-      boulder.isPickable = false;
       for (const m of boulderMatrices) {
         boulder.thinInstanceAdd(m);
       }
-      created.push(boulder);
+      finishPropMesh(boulder, boulderColors);
     }
 
     return created;
