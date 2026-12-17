@@ -83,3 +83,7 @@ Inspect status, worktrees, workers and uncommitted edits before touching files. 
 After every meaningful change inspect the complete diff and untracked files, run relevant checks, fix errors, update docs, stage only permitted paths and review the staged patch. Use conventional feat, fix, perf, refactor, test, docs, assets, ci, build or style commits. Push the feature branch and compare the remote SHA to HEAD. Record failures and blockers. Track genuine milestones with issues, reviewed PRs, changelog entries, actual gameplay evidence, CI and approved versioned releases. Record real co-authors only.
 
 Exclude secrets, personal information, dependencies, build output, private saves and unauthorized assets. Document provenance. Configure Git LFS before adding large licensed binary assets. Preserve all existing design and roadmap requirements. Verify keyboard play and rendered movement in a visible browser. Never weaken checks or extend timeouts to hide defects.
+
+## Handoff docs
+
+Milestone state, test results and performance records: `docs/AI_HANDOFF.md`, `docs/DEVELOPMENT_STATUS.md`, `docs/TEST_RESULTS.md`, `docs/PERFORMANCE_REPORT.md`. Update them after every validated milestone; root docs remain canonical for architecture/roadmap/known issues.
