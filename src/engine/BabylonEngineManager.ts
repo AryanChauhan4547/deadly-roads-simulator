@@ -1,6 +1,7 @@
 import type { AbstractEngine } from '@babylonjs/core/Engines/abstractEngine';
 import { Engine } from '@babylonjs/core/Engines/engine';
 import { WebGPUEngine } from '@babylonjs/core/Engines/webgpuEngine';
+import { ImageProcessingConfiguration } from '@babylonjs/core/Materials/imageProcessingConfiguration';
 import { Color4 } from '@babylonjs/core/Maths/math.color';
 import { Scene } from '@babylonjs/core/scene';
 import type { RendererBackend } from '../schemas/index.ts';
@@ -81,6 +82,23 @@ export class BabylonEngineManager {
     const scene = new Scene(engine);
     scene.clearColor = new Color4(0.05, 0.07, 0.1, 1.0);
     scene.useRightHandedSystem = false;
+
+    // Filmic first frame, before GraphicsPresetManager.applyPreset runs:
+    // pin ACES (Babylon defaults to standard tone mapping) with the High
+    // preset's exposure/contrast. applyPreset overwrites these per preset
+    // (including disabling tone mapping on Low), so this is only a baseline.
+    const imageProcessing = scene.imageProcessingConfiguration;
+    imageProcessing.isEnabled = true;
+    imageProcessing.toneMappingEnabled = true;
+    imageProcessing.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_ACES;
+    imageProcessing.exposure = 1.15;
+    imageProcessing.contrast = 1.06;
+    imageProcessing.vignetteEnabled = false;
+
+    // Baseline IBL strength for the procedural sky environment texture
+    // (SkyAndDayNightSystem); GraphicsPresetManager/SkyAndDayNightSystem
+    // overwrite this from the active preset profile (0 on Low).
+    scene.environmentIntensity = 0.55;
 
     return new BabylonEngineManager(engine, scene, backend);
   }

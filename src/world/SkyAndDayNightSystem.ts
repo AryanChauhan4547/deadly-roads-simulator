@@ -1,8 +1,10 @@
+import { Constants } from '@babylonjs/core/Engines/constants';
 import { DirectionalLight } from '@babylonjs/core/Lights/directionalLight';
 import { HemisphericLight } from '@babylonjs/core/Lights/hemisphericLight';
 import { CascadedShadowGenerator } from '@babylonjs/core/Lights/Shadows/cascadedShadowGenerator';
 import { ShadowGenerator } from '@babylonjs/core/Lights/Shadows/shadowGenerator';
 import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
+import { RawCubeTexture } from '@babylonjs/core/Materials/Textures/rawCubeTexture';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
@@ -11,6 +13,7 @@ import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder';
 import type { Scene } from '@babylonjs/core/scene';
 import {
   GRAPHICS_PRESET_PROFILES,
+  shadowFilteringQualityValue,
   type GraphicsPresetProfile,
 } from '../engine/index.ts';
 import type { GraphicsPreset, WeatherId } from '../schemas/index.ts';
@@ -160,6 +163,11 @@ void main(void) {
 }
 `;
 
+/** Face size of the procedural IBL cube; a gradient + sun halo needs no more. */
+const ENVIRONMENT_CUBE_SIZE = 64;
+/** Minimum seconds between procedural IBL regenerations. */
+const ENVIRONMENT_REGEN_MIN_INTERVAL_S = 2;
+
 export interface SkyUpdateInput {
   timeOfDayHours: number;
   weather: WeatherId;
@@ -184,6 +192,14 @@ export class SkyAndDayNightSystem {
   private shadowGenerator: ShadowGenerator | CascadedShadowGenerator | null = null;
   private activeShadowKey = '';
   private readonly shadowCasters = new Set<{ mesh: AbstractMesh; includeDescendants: boolean }>();
+
+  private currentProfile: GraphicsPresetProfile;
+  private environmentTexture: RawCubeTexture | null = null;
+  private readonly environmentFaces: Uint8Array[] = Array.from({ length: 6 }, () =>
+    new Uint8Array(ENVIRONMENT_CUBE_SIZE * ENVIRONMENT_CUBE_SIZE * 4),
+  );
+  private environmentKey = '';
+  private lastEnvironmentRegenSec = Number.NEGATIVE_INFINITY;
 
   private readonly sunDirection = new Vector3(0.4, 0.75, 0.4).normalize();
   private readonly lightTowardSky = new Vector3(0.4, 0.75, 0.4).normalize();
@@ -219,6 +235,7 @@ export class SkyAndDayNightSystem {
 
   constructor(scene: Scene, initialPreset: GraphicsPreset = 'High') {
     this.scene = scene;
+    this.currentProfile = GRAPHICS_PRESET_PROFILES[initialPreset];
 
     this.skyMaterial = new ShaderMaterial(
       'mat-himalayan-sky',
@@ -316,7 +333,8 @@ export class SkyAndDayNightSystem {
   }
 
   public syncShadowProfile(profile: GraphicsPresetProfile): void {
-    const key = `${profile.shadowsEnabled}_${profile.shadowMapSize}_${profile.shadowCascadeCount}_${profile.shadowMaxDistanceM}`;
+    this.currentProfile = profile;
+    const key = `${profile.shadowsEnabled}_${profile.shadowMapSize}_${profile.shadowCascadeCount}_${profile.shadowMaxDistanceM}_${profile.shadowFilteringQuality}`;
     if (key === this.activeShadowKey) return;
     this.activeShadowKey = key;
 
@@ -341,10 +359,16 @@ export class SkyAndDayNightSystem {
       csm.normalBias = 0.03;
       csm.stabilizeCascades = true;
       csm.autoCalcDepthBounds = false;
+      // Soften cascade transitions; PCF quality is the per-preset cost knob
+      // (PCSS/contact-hardening deliberately unused: cost + CSM artefacts).
+      csm.cascadeBlendPercentage = 0.08;
+      csm.usePercentageCloserFiltering = true;
+      csm.filteringQuality = shadowFilteringQualityValue(profile.shadowFilteringQuality);
       this.shadowGenerator = csm;
     } else {
       const sg = new ShadowGenerator(profile.shadowMapSize, this.sunLight);
       sg.usePercentageCloserFiltering = true;
+      sg.filteringQuality = shadowFilteringQualityValue(profile.shadowFilteringQuality);
       sg.bias = 0.002;
       sg.normalBias = 0.025;
       this.sunLight.shadowOrthoScale = 0.35;
@@ -422,8 +446,18 @@ export class SkyAndDayNightSystem {
       Color3.LerpToRef(this.sunColor, this.cSunGolden, goldenWeight * 0.9, this.sunColor);
     }
 
-    let sunIntensity = lerp(0.32, 2.55, dayWeight);
-    let hemiIntensity = lerp(0.28, 0.88, dayWeight);
+    // Light balance under ACES + IBL: ACES rolls off highlights, so the sun
+    // gets a modest boost on ACES presets; the procedural IBL now supplies
+    // part of the ambient, so hemispheric fill is tapered in proportion to
+    // environmentIntensity to avoid double-lighting. Low (no ACES, no IBL)
+    // keeps the exact previous intensities.
+    const profile = input.presetProfile ?? this.currentProfile;
+    const sunBoost = profile.acesToneMapping ? 1.14 : 1.0;
+    let sunIntensity = lerp(0.32, 2.55, dayWeight) * sunBoost;
+    const hemiScale =
+      (1 - 0.38 * Math.min(1, profile.environmentIntensity / 0.75)) *
+      (profile.acesToneMapping ? 1.05 : 1.0);
+    let hemiIntensity = lerp(0.28, 0.88, dayWeight) * hemiScale;
     let overcast = 0.08;
     let mieStrength = 0.85;
 
@@ -474,6 +508,8 @@ export class SkyAndDayNightSystem {
 
     this.scene.fogColor.copyFrom(this.fogColor);
 
+    this.syncEnvironment(profile, input.weather, sunElev, goldenWeight, overcast, dayWeight);
+
     // Update sky shader uniforms
     this.skyMesh.position.copyFrom(follow);
     this.skyMaterial.setVector3('uSunDir', this.sunDirection);
@@ -489,10 +525,147 @@ export class SkyAndDayNightSystem {
     this.skyMaterial.setFloat('uTime', this.elapsedSec);
   }
 
+  /**
+   * Procedural image-based lighting without external assets: a 64px
+   * RawCubeTexture painted from the same zenith/horizon/ground/sun colours
+   * as the sky shader (gradient + soft sun halo, mipmaps generated for
+   * roughness-blurred PBR reflections/irradiance). Regenerated only when the
+   * quantized day phase or weather changes, at most every
+   * ENVIRONMENT_REGEN_MIN_INTERVAL_S. Preset-gated via
+   * profile.environmentIntensity: 0 (Low) detaches the texture entirely so
+   * PBR materials compile without IBL.
+   *
+   * Limitations: LDR (8-bit) and no spherical-polynomial irradiance, so
+   * diffuse IBL samples the blurred mip chain — directional but soft. That
+   * is the clean low-cost route in Babylon 9; an HDR .env asset would be
+   * better still but needs an external asset the project does not have.
+   */
+  private syncEnvironment(
+    profile: GraphicsPresetProfile,
+    weather: WeatherId,
+    sunElev: number,
+    goldenWeight: number,
+    overcast: number,
+    dayWeight: number,
+  ): void {
+    this.scene.environmentIntensity = profile.environmentIntensity;
+
+    if (profile.environmentIntensity <= 0) {
+      if (this.scene.environmentTexture === this.environmentTexture) {
+        this.scene.environmentTexture = null;
+      }
+      this.environmentKey = '';
+      return;
+    }
+
+    const key = `${weather}_${Math.round(sunElev / 0.07)}_${Math.round(goldenWeight * 4)}`;
+    const needsTexture = !this.environmentTexture || this.scene.environmentTexture !== this.environmentTexture;
+    if (!needsTexture && key === this.environmentKey) return;
+    if (
+      !needsTexture &&
+      this.elapsedSec - this.lastEnvironmentRegenSec < ENVIRONMENT_REGEN_MIN_INTERVAL_S
+    ) {
+      return;
+    }
+
+    this.paintEnvironmentFaces(overcast, dayWeight);
+    if (!this.environmentTexture) {
+      this.environmentTexture = new RawCubeTexture(
+        this.scene,
+        this.environmentFaces,
+        ENVIRONMENT_CUBE_SIZE,
+        Constants.TEXTUREFORMAT_RGBA,
+        Constants.TEXTURETYPE_UNSIGNED_BYTE,
+        true, // generate mipmaps for roughness-based IBL sampling
+        false,
+      );
+      this.environmentTexture.name = 'procedural-sky-environment';
+      // Colours are authored display-referred like the sky shader output.
+      this.environmentTexture.gammaSpace = true;
+    } else {
+      this.environmentTexture.update(
+        this.environmentFaces,
+        Constants.TEXTUREFORMAT_RGBA,
+        Constants.TEXTURETYPE_UNSIGNED_BYTE,
+        false,
+      );
+    }
+    if (this.scene.environmentTexture !== this.environmentTexture) {
+      this.scene.environmentTexture = this.environmentTexture;
+    }
+    this.environmentKey = key;
+    this.lastEnvironmentRegenSec = this.elapsedSec;
+  }
+
+  private paintEnvironmentFaces(overcast: number, dayWeight: number): void {
+    const size = ENVIRONMENT_CUBE_SIZE;
+    const sun = this.sunDirection;
+    const clearMask = (1 - smoothstep(0.2, 0.92, overcast)) * dayWeight;
+    // Babylon cube face order: +X, -X, +Y, -Y, +Z, -Z.
+    for (let face = 0; face < 6; face++) {
+      const data = this.environmentFaces[face];
+      for (let y = 0; y < size; y++) {
+        const v = 1 - ((y + 0.5) / size) * 2;
+        for (let x = 0; x < size; x++) {
+          const u = ((x + 0.5) / size) * 2 - 1;
+          let dx = 0;
+          let dy = 0;
+          let dz = 0;
+          switch (face) {
+            case 0: dx = 1; dy = v; dz = -u; break;
+            case 1: dx = -1; dy = v; dz = u; break;
+            case 2: dx = u; dy = 1; dz = v; break;
+            case 3: dx = u; dy = -1; dz = -v; break;
+            case 4: dx = u; dy = v; dz = 1; break;
+            default: dx = -u; dy = v; dz = -1; break;
+          }
+          const invLen = 1 / Math.hypot(dx, dy, dz);
+          dx *= invLen;
+          dy *= invLen;
+          dz *= invLen;
+
+          let r: number;
+          let g: number;
+          let b: number;
+          if (dy >= 0) {
+            const t = Math.pow(dy, 0.52);
+            r = lerp(this.horizonColor.r, this.zenithColor.r, t);
+            g = lerp(this.horizonColor.g, this.zenithColor.g, t);
+            b = lerp(this.horizonColor.b, this.zenithColor.b, t);
+          } else {
+            const t = clamp01(-dy * 3.2);
+            r = lerp(this.horizonColor.r, this.groundColor.r, t);
+            g = lerp(this.horizonColor.g, this.groundColor.g, t);
+            b = lerp(this.horizonColor.b, this.groundColor.b, t);
+          }
+
+          const sunCos = Math.max(0, dx * sun.x + dy * sun.y + dz * sun.z);
+          const halo = (Math.pow(sunCos, 8) * 0.3 + Math.pow(sunCos, 64) * 0.45) * clearMask;
+          r += this.sunColor.r * halo;
+          g += this.sunColor.g * halo;
+          b += this.sunColor.b * halo;
+
+          const offset = (y * size + x) * 4;
+          data[offset] = Math.round(clamp01(r) * 255);
+          data[offset + 1] = Math.round(clamp01(g) * 255);
+          data[offset + 2] = Math.round(clamp01(b) * 255);
+          data[offset + 3] = 255;
+        }
+      }
+    }
+  }
+
   public dispose(): void {
     this.shadowGenerator?.dispose();
     this.shadowGenerator = null;
     this.shadowCasters.clear();
+    if (this.environmentTexture) {
+      if (this.scene.environmentTexture === this.environmentTexture) {
+        this.scene.environmentTexture = null;
+      }
+      this.environmentTexture.dispose();
+      this.environmentTexture = null;
+    }
     this.skyMesh.dispose(false, false);
     this.skyMaterial.dispose(false, false);
     this.sunLight.dispose();

@@ -1055,6 +1055,10 @@ export class GameController {
       });
       this.skySystem.syncShadowProfile(profile);
       this.chunkStreamer.setVegetationDensity(profile.vegetationDensity, false);
+      this.weatherSystem?.setParticleMultiplier(profile.particleMultiplier);
+      this.perfGovernor?.setDynamicResolutionEnabled(true, {
+        targetFrameMs: this.saveGame.mobileFpsMode === 30 ? 1000 / 30 : 1000 / 60,
+      });
     }
     void this.persistSaveNow();
     this.emitUiState();

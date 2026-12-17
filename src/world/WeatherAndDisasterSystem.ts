@@ -51,6 +51,12 @@ export interface WeatherAndDisasterSystemOptions {
   initialWeather?: WeatherId;
   initialTimeOfDayHours?: number;
   initialTimeScaleMultiplier?: number;
+  /**
+   * Scales rain particle emission (e.g. GraphicsPresetProfile.particleMultiplier:
+   * 0.3 on Low). Defaults to 1 = previous behaviour. Can be changed later via
+   * setParticleMultiplier().
+   */
+  particleMultiplier?: number;
 }
 
 interface BoulderRuntime {
@@ -129,6 +135,14 @@ export class WeatherAndDisasterSystem {
 
   private weatherState: WeatherState;
   private wetness = 0;
+  private particleMultiplier: number;
+  /**
+   * Rendered (smoothed) fog density / rain intensity. weatherState stays
+   * authoritative and instant for gameplay/telemetry; only what the scene
+   * shows eases toward it, so weather changes no longer snap visually.
+   */
+  private smoothedFogDensity: number;
+  private smoothedRainIntensity: number;
   private rainParticleSystem: ParticleSystem | null = null;
   private rainTexture: DynamicTexture | null = null;
   private readonly zones = new Map<string, RockfallZoneRuntime>();
@@ -199,6 +213,12 @@ export class WeatherAndDisasterSystem {
       surfaceFrictionMultiplier: preset.surfaceFrictionMultiplier,
       crosswindMps: preset.crosswindMps,
     };
+    this.particleMultiplier =
+      opts.particleMultiplier !== undefined && Number.isFinite(opts.particleMultiplier)
+        ? clamp(opts.particleMultiplier, 0, 2)
+        : 1;
+    this.smoothedFogDensity = preset.fogDensity;
+    this.smoothedRainIntensity = preset.rainIntensity;
 
     for (const zoneSpec of this.catalog.rockfallZones) {
       const sample = this.roadGraph.sampleSegment(zoneSpec.segmentId, zoneSpec.sNorm);
@@ -246,7 +266,23 @@ export class WeatherAndDisasterSystem {
       surfaceFrictionMultiplier: preset.surfaceFrictionMultiplier,
       crosswindMps: preset.crosswindMps,
     };
+    // Rendered fog/rain ease toward the new preset in update(); only the
+    // authoritative state changes instantly here.
     this.syncRainParticles(null);
+  }
+
+  /**
+   * Scale rain particle emission, e.g. from
+   * GraphicsPresetProfile.particleMultiplier when the graphics preset
+   * changes. 1 = previous behaviour; clamped to [0, 2].
+   */
+  public setParticleMultiplier(multiplier: number): void {
+    this.particleMultiplier = Number.isFinite(multiplier) ? clamp(multiplier, 0, 2) : 1;
+    this.syncRainParticles(null);
+  }
+
+  public getParticleMultiplier(): number {
+    return this.particleMultiplier;
   }
 
   public setTimeOfDay(hours: number): void {
@@ -453,9 +489,24 @@ export class WeatherAndDisasterSystem {
     this.weatherState.visibilityM = preset.visibilityM / haze;
     this.weatherState.fogDensity = preset.fogDensity * haze;
     this.weatherState.crosswindMps = preset.crosswindMps * (1 + cloud * 0.4);
+
+    // Ease the rendered fog/rain toward the authoritative state. Fog density
+    // spans ~20x between clear and fog presets, so damp in log space
+    // (multiplicative steps, ~1.2s time constant); rain damps linearly
+    // (~0.8s). weatherState itself is untouched, so gameplay, telemetry and
+    // visibility ordering see the target values immediately.
+    if (safeDt > 0) {
+      const fogAlpha = 1 - Math.exp(-safeDt / 1.2);
+      const logCurrent = Math.log(Math.max(this.smoothedFogDensity, 1e-6));
+      const logTarget = Math.log(Math.max(this.weatherState.fogDensity, 1e-6));
+      this.smoothedFogDensity = Math.exp(logCurrent + (logTarget - logCurrent) * fogAlpha);
+      const rainAlpha = 1 - Math.exp(-safeDt / 0.8);
+      this.smoothedRainIntensity +=
+        (this.weatherState.rainIntensity - this.smoothedRainIntensity) * rainAlpha;
+    }
     if (this.scene) {
       this.scene.fogMode = 2; // Babylon exponential squared
-      this.scene.fogDensity = this.weatherState.fogDensity;
+      this.scene.fogDensity = this.smoothedFogDensity;
     }
 
     // 2. Smooth road/terrain wetness accumulation & drying
@@ -629,7 +680,7 @@ export class WeatherAndDisasterSystem {
       ps.emitter.set(playerLocalPos.x, playerLocalPos.y + 15, playerLocalPos.z);
     }
 
-    const intensity = clamp(this.weatherState.rainIntensity, 0, 1);
+    const intensity = clamp(this.smoothedRainIntensity, 0, 1);
     if (intensity <= 0.01) {
       ps.emitRate = 0;
       ps.color1.a = 0;
@@ -637,7 +688,7 @@ export class WeatherAndDisasterSystem {
       return;
     }
 
-    ps.emitRate = Math.round(intensity * 1200);
+    ps.emitRate = Math.round(intensity * 1200 * this.particleMultiplier);
     ps.color1.a = 0.18 + intensity * 0.42;
     ps.color2.a = 0.12 + intensity * 0.34;
     ps.gravity.x = this.weatherState.crosswindMps * 0.38;

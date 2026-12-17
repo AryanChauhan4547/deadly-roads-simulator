@@ -7,6 +7,33 @@ interface PerformanceMemoryLike {
   usedJSHeapSize?: number;
 }
 
+export interface DynamicResolutionOptions {
+  /**
+   * Target frame interval in ms. Must match the display/frame cap: 16.67
+   * for 60 fps, 33.33 when a 30 fps mode caps rendering (otherwise the
+   * governor would chase an unreachable target and stay downscaled).
+   */
+  targetFrameMs?: number;
+  /**
+   * Hard ceiling for hardwareScalingLevel while downscaling (higher =
+   * lower resolution). Defaults to min(2.0, baseline * 1.75).
+   */
+  maxHardwareScalingLevel?: number;
+}
+
+export interface DynamicResolutionState {
+  enabled: boolean;
+  /** Preset hardwareScalingLevel the governor may never go below (sharper). */
+  baselineHardwareScalingLevel: number;
+  currentHardwareScalingLevel: number;
+  emaFrameMs: number;
+  targetFrameMs: number;
+}
+
+const DYNAMIC_RESOLUTION_WARMUP_FRAMES = 45;
+const DYNAMIC_RESOLUTION_DOWNSCALE_COOLDOWN_S = 1.0;
+const DYNAMIC_RESOLUTION_UPSCALE_COOLDOWN_S = 2.5;
+
 export class PerformanceGovernor {
   private readonly engine: AbstractEngine;
   private readonly scene: Scene;
@@ -17,6 +44,19 @@ export class PerformanceGovernor {
   private readonly maxSamples = 60;
   private lastPhysicsStepMs = 0;
   private lastActiveChunks = 0;
+
+  // Dynamic resolution is opt-in and off by default; nothing below runs
+  // until setDynamicResolutionEnabled(true) is called.
+  private dynamicResolutionEnabled = false;
+  private dynamicBaselineScaling = 1;
+  private dynamicMaxScaling = 2;
+  private dynamicMaxScalingRatio = 1.75;
+  private dynamicMaxScalingCap = 2.0;
+  private dynamicLastAppliedScaling = 1;
+  private dynamicTargetFrameMs = 1000 / 60;
+  private dynamicEmaFrameMs = 1000 / 60;
+  private dynamicWarmupFrames = 0;
+  private dynamicCooldownS = 0;
 
   constructor(engine: AbstractEngine, scene: Scene, backend: RendererBackend) {
     this.engine = engine;
@@ -35,6 +75,144 @@ export class PerformanceGovernor {
     }
     this.lastPhysicsStepMs = physicsStepMs;
     this.lastActiveChunks = activeChunks;
+
+    if (this.dynamicResolutionEnabled) {
+      this.updateDynamicResolution(safeMs);
+    }
+  }
+
+  /**
+   * Enable/disable dynamic resolution. When enabling, the engine's current
+   * hardwareScalingLevel (i.e. the active graphics preset's) becomes the
+   * baseline: the governor only ever downscales from there under sustained
+   * load and recovers back toward it, never sharper than the preset.
+   * Disabling restores the baseline resolution.
+   */
+  public setDynamicResolutionEnabled(
+    enabled: boolean,
+    options: DynamicResolutionOptions = {},
+  ): void {
+    if (enabled) {
+      this.dynamicTargetFrameMs =
+        options.targetFrameMs !== undefined &&
+        Number.isFinite(options.targetFrameMs) &&
+        options.targetFrameMs > 0
+          ? options.targetFrameMs
+          : 1000 / 60;
+      this.setDynamicResolutionBaseline(this.engine.getHardwareScalingLevel(), options);
+      this.dynamicResolutionEnabled = true;
+      return;
+    }
+
+    const wasEnabled = this.dynamicResolutionEnabled;
+    this.dynamicResolutionEnabled = false;
+    if (wasEnabled && this.engine.getHardwareScalingLevel() !== this.dynamicBaselineScaling) {
+      this.engine.setHardwareScalingLevel(this.dynamicBaselineScaling);
+    }
+  }
+
+  /**
+   * Record a new preset baseline after GraphicsPresetManager.applyPreset
+   * changed the hardware scaling. Resets the EMA/cooldown so the governor
+   * re-measures at the new resolution instead of reacting to stale frames.
+   * Does not change the engine's current scaling.
+   */
+  public setDynamicResolutionBaseline(
+    baselineHardwareScalingLevel: number,
+    options: DynamicResolutionOptions = {},
+  ): void {
+    const baseline =
+      Number.isFinite(baselineHardwareScalingLevel) && baselineHardwareScalingLevel > 0
+        ? baselineHardwareScalingLevel
+        : 1;
+    this.dynamicBaselineScaling = baseline;
+    if (
+      options.maxHardwareScalingLevel !== undefined &&
+      Number.isFinite(options.maxHardwareScalingLevel)
+    ) {
+      const max = Math.max(baseline, options.maxHardwareScalingLevel);
+      this.dynamicMaxScalingRatio = max / baseline;
+      this.dynamicMaxScalingCap = max;
+    } else {
+      this.dynamicMaxScalingRatio = 1.75;
+      this.dynamicMaxScalingCap = 2.0;
+    }
+    this.dynamicMaxScaling = Math.max(
+      baseline,
+      Math.min(this.dynamicMaxScalingCap, baseline * this.dynamicMaxScalingRatio),
+    );
+    this.dynamicLastAppliedScaling = this.engine.getHardwareScalingLevel();
+    if (
+      options.targetFrameMs !== undefined &&
+      Number.isFinite(options.targetFrameMs) &&
+      options.targetFrameMs > 0
+    ) {
+      this.dynamicTargetFrameMs = options.targetFrameMs;
+    }
+    this.dynamicEmaFrameMs = this.dynamicTargetFrameMs;
+    this.dynamicWarmupFrames = DYNAMIC_RESOLUTION_WARMUP_FRAMES;
+    this.dynamicCooldownS = 0;
+  }
+
+  public getDynamicResolutionState(): DynamicResolutionState {
+    return {
+      enabled: this.dynamicResolutionEnabled,
+      baselineHardwareScalingLevel: this.dynamicBaselineScaling,
+      currentHardwareScalingLevel: this.engine.getHardwareScalingLevel(),
+      emaFrameMs: Math.round(this.dynamicEmaFrameMs * 100) / 100,
+      targetFrameMs: this.dynamicTargetFrameMs,
+    };
+  }
+
+  private updateDynamicResolution(frameMs: number): void {
+    // If something else changed the scaling (GraphicsPresetManager.applyPreset
+    // on a preset switch), adopt it as the new baseline instead of fighting
+    // the preset manager back toward the stale one.
+    const applied = this.engine.getHardwareScalingLevel();
+    if (Math.abs(applied - this.dynamicLastAppliedScaling) > 1e-4) {
+      this.dynamicBaselineScaling = applied;
+      this.dynamicMaxScaling = Math.max(
+        applied,
+        Math.min(this.dynamicMaxScalingCap, applied * this.dynamicMaxScalingRatio),
+      );
+      this.dynamicLastAppliedScaling = applied;
+      this.dynamicEmaFrameMs = this.dynamicTargetFrameMs;
+      this.dynamicWarmupFrames = DYNAMIC_RESOLUTION_WARMUP_FRAMES;
+      this.dynamicCooldownS = 0;
+      return;
+    }
+
+    // EMA over ~20 frames; frameMs is the rAF interval, so at a vsync cap
+    // it cannot drop below the target — the upscale threshold therefore sits
+    // just above target, with a wide hysteresis band and longer cooldown
+    // than downscaling to avoid resolution oscillation.
+    this.dynamicEmaFrameMs += (frameMs - this.dynamicEmaFrameMs) * 0.05;
+    this.dynamicCooldownS = Math.max(0, this.dynamicCooldownS - frameMs / 1000);
+
+    if (this.dynamicWarmupFrames > 0) {
+      this.dynamicWarmupFrames--;
+      return;
+    }
+    if (this.dynamicCooldownS > 0) return;
+
+    const current = this.engine.getHardwareScalingLevel();
+    const downscaleThreshold = this.dynamicTargetFrameMs * 1.18;
+    const upscaleThreshold = this.dynamicTargetFrameMs * 1.03;
+
+    if (this.dynamicEmaFrameMs > downscaleThreshold && current < this.dynamicMaxScaling) {
+      const next = Math.min(this.dynamicMaxScaling, current * 1.15);
+      this.dynamicLastAppliedScaling = next;
+      this.engine.setHardwareScalingLevel(next);
+      this.dynamicCooldownS = DYNAMIC_RESOLUTION_DOWNSCALE_COOLDOWN_S;
+    } else if (
+      this.dynamicEmaFrameMs < upscaleThreshold &&
+      current > this.dynamicBaselineScaling
+    ) {
+      const next = Math.max(this.dynamicBaselineScaling, current / 1.1);
+      this.dynamicLastAppliedScaling = next;
+      this.engine.setHardwareScalingLevel(next);
+      this.dynamicCooldownS = DYNAMIC_RESOLUTION_UPSCALE_COOLDOWN_S;
+    }
   }
 
   public getTelemetry(): PerformanceTelemetry {
