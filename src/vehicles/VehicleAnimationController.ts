@@ -85,7 +85,7 @@ export class VehicleAnimationController {
   public update(
     dt: number,
     telemetry: VehicleTelemetry,
-    wheelSpinRad: number,
+    wheelAngles: readonly number[],
     suspensionOffsets: readonly number[],
     wheelWobbleAmps: readonly number[],
     weather: WeatherId,
@@ -106,6 +106,7 @@ export class VehicleAnimationController {
 
     for (let i = 0; i < this.bundle.wheels.length; i++) {
       const wheel = this.bundle.wheels[i];
+      const wheelSpinRad = wheelAngles[i];
       if (wheel.isSteerable) {
         wheel.steerPivot.rotation.y = telemetry.steerAngleRad;
       }

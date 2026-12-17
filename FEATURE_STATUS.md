@@ -45,3 +45,7 @@
 | 20,000+ km Global Mountain Corridors | Phase 4 Expansion | Planned | Targeted for Phase 4 (`ROADMAP.md`). |
 | Online Convoy Multiplayer & VoIP/CB Sync | Phase 5 Expansion | Deferred | Deferred to Phase 5 (`ROADMAP.md`). |
 | Native UE5 C++ Ports & Photogrammetry/GLB Assets | Phase 6–7 Production | Deferred | Deferred to Phases 6–7 (`ROADMAP.md`). |
+
+## Unreleased repair branch
+
+Wheel hubs now follow contact travel. Each wheel integrates a rolling speed estimate with yaw, steering, slip and brake lock. Turbo derating above 1,800 m is approximate. These are uncalibrated models.

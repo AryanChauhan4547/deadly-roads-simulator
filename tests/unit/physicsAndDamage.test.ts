@@ -114,6 +114,9 @@ describe('HeavyVehiclePhysics, ComponentDamageSystem & RecoverySystem', () => {
       expect(endPos.z).toBeGreaterThan(3);
       expect(endPos.x).toBeGreaterThan(0.2);
       expect(physics.wheelGrounded.some(Boolean)).toBe(true);
+      expect(physics.wheelAngles).toHaveLength(spec.axles.length * 2);
+      for (const angle of physics.wheelAngles) expect(angle).toBeGreaterThan(1);
+      expect(physics.wheelAngles[0]).not.toBeCloseTo(physics.wheelAngles[1]);
       physics.dispose();
     }
   });

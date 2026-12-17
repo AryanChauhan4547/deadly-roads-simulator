@@ -503,7 +503,7 @@ export class GameController {
     this.vehicleAnim.update(
       dt,
       telemetry,
-      this.vehiclePhysics.wheelSpinRad,
+      this.vehiclePhysics.wheelAngles,
       this.vehiclePhysics.suspensionOffsets,
       wheelWobbles,
       updatedWeather.weather,

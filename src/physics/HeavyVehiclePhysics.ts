@@ -101,7 +101,8 @@ export class HeavyVehiclePhysics {
   public readonly chassisNode: TransformNode | null;
   public readonly physicsBody: PhysicsBody | null = null;
 
-  public wheelSpinRad = 0;
+  public readonly wheelAngles: number[];
+  private readonly angularSpeeds: number[];
   public suspensionOffsets: number[];
   public wheelNormalLoadsN: number[];
   public wheelGrounded: boolean[];
@@ -178,6 +179,8 @@ export class HeavyVehiclePhysics {
       options.damageSystem ?? new ComponentDamageSystem(spec, options.eventBus);
 
     const wheelCount = spec.axles.length * 2;
+    this.wheelAngles = Array(wheelCount).fill(0);
+    this.angularSpeeds = Array(wheelCount).fill(0);
     this.suspensionOffsets = new Array<number>(wheelCount).fill(0);
     this.wheelNormalLoadsN = new Array<number>(wheelCount).fill(0);
     this.wheelGrounded = new Array<boolean>(wheelCount).fill(false);
@@ -569,7 +572,9 @@ export class HeavyVehiclePhysics {
           const restLen = Math.max(0.12, axle.suspensionRestLengthM - sag);
           const wheelTravel = hitDist - axle.wheelRadiusM;
           const compression = clamp(restLen - wheelTravel, 0, restLen + 0.12);
-          const compVel = (compression - this.prevSuspCompression[wheelIdx]) / safeDt;
+          const compVel = this.wheelGrounded[wheelIdx]
+            ? (compression - this.prevSuspCompression[wheelIdx]) / safeDt
+            : -Vector3.Dot(this.tmpLinVel, this.tmpUp);
           this.prevSuspCompression[wheelIdx] = compression;
 
           const k =
@@ -586,7 +591,7 @@ export class HeavyVehiclePhysics {
           this.wheelGrounded[wheelIdx] = true;
           this.wheelNormalLoadsN[wheelIdx] = springForce;
           totalNormalLoadN += springForce;
-          this.suspensionOffsets[wheelIdx] = clamp(compression - restLen * 0.35, -0.22, 0.22);
+          this.suspensionOffsets[wheelIdx] = axle.suspensionRestLengthM - wheelTravel;
         } else {
           this.prevSuspCompression[wheelIdx] = 0;
           this.wheelGrounded[wheelIdx] = false;
@@ -715,6 +720,7 @@ export class HeavyVehiclePhysics {
     const drivetrainEff = 0.87;
     const engineTorqueNm = hasFuel
       ? this.spec.torqueNm *
+        Math.exp(-Math.max(0, worldPos.y - 1800) / 10500) * // approximate turbo derating
         torqueCurve *
         driveInput *
         this.upgradeMods.powerMultiplier *
@@ -738,7 +744,7 @@ export class HeavyVehiclePhysics {
       (1 + this.upgradeMods.tractionBonus);
 
     const normalLoadForTraction =
-      groundedCount > 0 ? Math.max(totalNormalLoadN, this.totalMassKg * GRAVITY * 0.35) : 0;
+      groundedCount > 0 ? (this.physicsBody ? totalNormalLoadN : this.totalMassKg * GRAVITY) : 0;
 
     let drivenAxleShare = 0.65;
     if (this.spec.drivetrain === '6x4') {
@@ -754,7 +760,7 @@ export class HeavyVehiclePhysics {
 
     let clampedDriveForce = signedDriveForceN;
     let longSlip = 0;
-    if (groundedCount === 0) {
+    if (groundedCount === 0 || maxDriveTractionN <= 1) {
       clampedDriveForce = 0;
     } else if (Math.abs(signedDriveForceN) > maxDriveTractionN && maxDriveTractionN > 1) {
       clampedDriveForce = sign(signedDriveForceN) * maxDriveTractionN;
@@ -942,8 +948,22 @@ export class HeavyVehiclePhysics {
     }
 
     // Update wheel spin, fuel, damage clock, and telemetry
-    const spinSlipMult = 1 + longSlip * 0.65 * throttle;
-    this.wheelSpinRad += (vForward / avgWheelRadius) * spinSlipMult * safeDt;
+    const yaw = Vector3.Dot(this.tmpAngVel, this.tmpUp);
+    for (let i = 0; i < this.wheelAngles.length; i++) {
+      const axle = this.spec.axles[i >> 1];
+      const x = (i % 2 ? 1 : -1) * axle.trackWidthM / 2;
+      const angle = axle.steerable ? this.steerAngleRad : 0;
+      const rolling = (vForward - yaw * x) * Math.cos(angle)
+        + (vRight + yaw * axle.zOffsetM) * Math.sin(angle);
+      const slip = axle.driven || this.awdEngaged ? longSlip * driveInput : 0;
+      const locked = (this.handbrake && !axle.steerable)
+        || (activeServiceBrake * this.lastEffectiveBrakeFactor * 0.86 > effectiveMu && speedAbs > 1);
+      if (locked) this.angularSpeeds[i] = 0;
+      else if (this.wheelGrounded[i]) {
+        this.angularSpeeds[i] = rolling * (1 + slip * 0.65) / axle.wheelRadiusM;
+      } else this.angularSpeeds[i] *= Math.exp(-0.25 * safeDt);
+      this.wheelAngles[i] += this.angularSpeeds[i] * safeDt;
+    }
 
     if (hasFuel) {
       const burnPerSec = (0.0008 + throttle * 0.0045) * (0.5 + 0.5 * rpmNorm);
