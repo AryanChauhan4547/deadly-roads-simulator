@@ -1,11 +1,13 @@
 import { defineConfig } from '@playwright/test';
-import config from './playwright.config.ts';
+import baseConfig from './playwright.config.ts';
 
-// Use the installed browser's default renderer for manual review on a desktop.
-// Keep the same assertions, time limits and device profiles as the CI suite.
+// The full gameplay suite runs with the installed browser's renderer and opens
+// a visible desktop window. It is for functional review and GPU observations,
+// not for headless software-rendering CI.
 export default defineConfig({
-  ...config,
+  ...baseConfig,
   reporter: 'list',
   outputDir: 'test-results/visible',
-  use: {...config.use, headless: false, launchOptions: {args: []}},
+  projects: baseConfig.projects?.filter((project) => project.name === 'desktop-chromium'),
+  use: { ...baseConfig.use, headless: false, launchOptions: { args: [] } },
 });
