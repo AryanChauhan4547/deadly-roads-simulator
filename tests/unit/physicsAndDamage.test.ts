@@ -436,3 +436,15 @@ describe('HeavyVehiclePhysics, ComponentDamageSystem & RecoverySystem', () => {
     physics.dispose();
   });
 });
+
+it('retains separated parts independently of the deformation history until full repair', () => {
+  const damage = new ComponentDamageSystem(VEHICLES[0]);
+  damage.recordDetachedPart('front-bumper');
+  damage.recordDetachedPart('front-bumper');
+  const restored = new ComponentDamageSystem(VEHICLES[0]);
+  restored.loadState(JSON.parse(JSON.stringify(damage.getState())));
+  expect(restored.getState().detachedParts).toEqual(['front-bumper']);
+  restored.repairAll();
+  expect(restored.getState().detachedParts).toEqual([]);
+  expect(damage.getState().detachedParts).toEqual(['front-bumper']);
+});

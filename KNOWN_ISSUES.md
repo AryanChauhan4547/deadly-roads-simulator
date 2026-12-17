@@ -58,3 +58,7 @@ An accelerated headed keyboard-input drive on cec271f crossed the first fork and
 The shared-bay integration test now starts with a truck and car queued at bay-m2-b, checks longitudinal separation, centreline clearance and road edges, then drives the opposing test input through and checks that both agents resume. This exercises the traffic model without Havok. The accelerated browser probe still encountered stopped traffic near the west junction on seg-main-02 and left its 4 m tracking envelope. Junction fallback turnouts and larger queues need separate validation.
 
 The west junction now has an explicit 30 m wall-side bay. A three-agent traffic fixture reaches seg-main-03 and 60 ray samples check the mesh there. A separate full-drive attempt encountered a three-vehicle reversing queue at bay-m2-b before reaching the junction. These fixtures do not certify the whole route.
+
+### Damage scope
+
+Truck front and coach front/rear bumper separation uses a local contact window and a provisional 14,000 N s impulse threshold. The 38 kg box debris body inherits vehicle linear velocity. It does not remove mass from the chassis or simulate structural fracture. The Havok test injects an impact into the part system. A natural crash detachment across all models still needs visual certification.

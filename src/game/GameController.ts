@@ -1,3 +1,4 @@
+import { BreakawayParts } from '../vehicles/BreakawayParts.ts';
 import { RescueDispatch } from '../ai/RescueDispatch.ts';
 import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
@@ -130,6 +131,7 @@ export class GameController {
   private vehicleBundle: VehicleMeshBundle | null = null;
   private vehiclePhysics: HeavyVehiclePhysics | null = null;
   private vehicleAnim: VehicleAnimationController | null = null;
+  private breakaway?: BreakawayParts;
   private vehicleDeform: VehicleDeformationSystem | null = null;
   private unregisterOriginVehicle: (() => void) | null = null;
 
@@ -346,6 +348,7 @@ export class GameController {
     this.unregisterOriginVehicle = null;
     this.vehicleAnim?.dispose();
     this.vehicleAnim = null;
+    this.breakaway?.dispose();
     this.vehiclePhysics?.dispose();
     this.vehiclePhysics = null;
     if (this.vehicleBundle) {
@@ -375,6 +378,8 @@ export class GameController {
       this.skySystem.addShadowCaster(m, false);
     }
 
+    this.breakaway = new BreakawayParts(this.vehicleBundle.deformableParts,
+      this.originManager, savedHealth.detachedParts ?? []);
     this.vehicleDeform = new VehicleDeformationSystem(this.vehicleBundle);
     this.vehicleDeform.replayHits(savedHealth.deformHits, savedHealth.components.windshield ?? 1);
 
@@ -403,6 +408,8 @@ export class GameController {
     });
     this.vehiclePhysics.damageSystem.loadState(savedHealth);
     this.vehiclePhysics.damageSystem.setDeformCallback((localPos, localNormal, impulse, wsHealth) => {
+      const detached = this.breakaway?.impact(localPos, impulse);
+      if (detached) this.vehiclePhysics?.damageSystem.recordDetachedPart(detached);
       this.vehicleDeform?.applyImpact(localPos, localNormal, impulse, wsHealth);
     });
 
@@ -509,6 +516,7 @@ export class GameController {
       this.engineManager.scene.onAfterPhysicsObservable.notifyObservers(this.engineManager.scene);
     }
 
+    if (this.lastCollisionImpulse > 0) this.breakaway?.flush(this.vehiclePhysics.getLinearVelocity());
     const newWorldPos = this.vehiclePhysics.getWorldPosition(this.originManager.getOriginOffset());
     const newLocalPos = this.vehiclePhysics.getLocalPosition();
     const roadSample =
@@ -1006,6 +1014,7 @@ export class GameController {
     if (vehicleId === this.saveGame.selectedVehicleId && this.vehiclePhysics) {
       this.vehiclePhysics.damageSystem.repairAll();
       this.vehicleDeform?.resetDeformation();
+      this.breakaway?.repair();
       this.vehiclePhysics.setImmobilized(false);
       this.saveGame.vehicleHealth[vehicleId] = this.vehiclePhysics.damageSystem.getState();
     } else {
@@ -1208,6 +1217,7 @@ export class GameController {
     for (const unsub of this.unsubs) unsub();
     this.unregisterOriginVehicle?.();
     this.vehicleAnim?.dispose();
+    this.breakaway?.dispose();
     this.vehiclePhysics?.dispose();
     this.vehicleBundle?.dispose();
     this.response?.dispose();

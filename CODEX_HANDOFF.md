@@ -88,3 +88,7 @@ GameController.bindOrbitControls handles canvas drag and wheel zoom in Orbit. Th
 GameController projects chassis +Z onto the sampled road tangent. TrafficAISystem follows a same-heading player on the same segment and checks the direction toward a shared node for cross-segment conflicts. Tests in tests/integration/livingWorld.test.ts isolate an AI follower and a shared turnout queue. Traffic normally spawns at least six vehicles. Preserve that fleet for live route checks. Inspect the west fork separately because junction fallback targets are not surveyed passing bays.
 
 The 40 m bay-m2-b now provides 24 m of full-width shelf for two trucks and a car. The three-agent regression exercises waiting, clearance and resumed travel. The subsequent keyboard probe reached seg-main-03 at about 434 m along the segment before exceeding its lateral tracking limit. Check the switchback there independently of traffic.
+
+### Crash continuity and detachable bumpers
+
+Cargo loss or evacuation keeps the trip active. Reaching the destination after either event yields zero credits. Escape or View vehicle dismisses recovery. R reopens it. An immobilized vehicle still needs manual help. Full garage repair replaces broken bumpers. BreakawayParts flushes pending pieces after the Havok step, registers them with the floating origin and releases them on repair, vehicle swap or disposal. The save records missing parts, not the positions of loose debris.
