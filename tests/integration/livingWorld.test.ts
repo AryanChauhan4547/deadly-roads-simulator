@@ -445,3 +445,36 @@ it('follows a same-heading player and resumes when the player pulls away', () =>
   expect(truck.reversing).toBe(false);
   traffic.dispose();
 });
+
+it('clears the west junction queue using a physical turnout', () => {
+  const roadGraph = createHimalayanRoadGraphSampler();
+  const traffic = new TrafficAISystem({ scene: null, roadGraph });
+  const segmentId = 'seg-main-02';
+  const [bus, car, truck] = [traffic['agents'][1], traffic['agents'][2], traffic['agents'][4]];
+  traffic['agents'].splice(0, traffic.getAgentCount(), bus, car, truck);
+  for (const agent of [bus, car, truck]) {
+    Object.assign(agent, { segmentId, speedMs: 0, state: 'cruising',
+      direction: agent === bus ? 1 : -1,
+      sNorm: agent === bus ? 0.93926 : agent === car ? 0.97627 : 0.96352 });
+    agent.routeIndex = agent.routeSegmentIds.indexOf(segmentId);
+  }
+  const player = { segmentId, direction: 1 as const, speedMs: 0, sNorm: 0.88,
+    worldPos: roadGraph.sampleSegment(segmentId, 0.88).worldPos };
+  const weather = makeWeather();
+  const parked = new Set<string>();
+  for (let frame = 0; frame < 800 && bus.segmentId === segmentId; frame++) {
+    traffic.update(0.05, player, weather, []);
+    for (const a of [car, truck]) {
+      if (a.state === 'waiting_in_bay' && Math.abs(a.lateralOffsetM) > 2.5) {
+        const sample = roadGraph.sampleSegment(segmentId, a.sNorm);
+        expect(sample.activeBayId).toBe(a.targetBayId);
+        expect(Math.abs(a.lateralOffsetM - (sample.shelfOffsetM ?? 0)) + a.widthM / 2)
+          .toBeLessThan(sample.widthM / 2);
+        parked.add(a.id);
+      }
+    }
+  }
+  expect(parked.size).toBe(2);
+  expect(bus.segmentId).toBe('seg-main-03');
+  traffic.dispose();
+});
