@@ -2,25 +2,33 @@ import type { SpotLight } from '@babylonjs/core/Lights/spotLight';
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
 import { CreateCylinder } from '@babylonjs/core/Meshes/Builders/cylinderBuilder';
+import type { Material } from '@babylonjs/core/Materials/material';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
-import type { DriveHand, VehicleSpec } from '../schemas/index.ts';
+import type { CameraMode, DriveHand, VehicleSpec } from '../schemas/index.ts';
 import {
+  MeshBatch,
+  addHeadlightUnit,
+  addLeafSpring,
+  addTailLightCluster,
+  addWheelArchTrim,
+  addWheelWellDetail,
+  createBeveledBoxMesh,
+  createCargoCrate,
   createDashboardWithNeedles,
   createDetailedWheelAssembly,
   createDriverSeatAssembly,
   createHeadlightSpotlight,
   createMirrorUnit,
+  createProfilePrismMesh,
   createSharedVehicleMaterials,
   createSteeringWheelAssembly,
   createTextPlate,
+  createTubeMesh,
   createWindshieldCrackOverlay,
   registerDeformableMesh,
 } from './VehicleBuilderShared.ts';
-import type {
-  CameraMode,
-} from '../schemas/index.ts';
 import type {
   DeformablePart,
   DriverRigAnchors,
@@ -30,6 +38,15 @@ import type {
   WiperUnit,
 } from './VehicleMeshTypes.ts';
 
+/**
+ * Garuda K-650 expedition truck — original procedural model (Milestone 2).
+ *
+ * Static detail merges per material through MeshBatch (~12 body draw calls);
+ * deformable panels, wheels, wipers, mirrors and cargo keep individual
+ * meshes/pivots so animation, RTT mirrors and vertex deformation hooks are
+ * unchanged. Proportions, wheel positions/radii and camera anchors match the
+ * Milestone 1 bundle exactly.
+ */
 export function buildGarudaTruckBundle(
   scene: Scene,
   spec: VehicleSpec,
@@ -43,562 +60,608 @@ export function buildGarudaTruckBundle(
   const deformableParts: DeformablePart[] = [];
   const primaryMeshes: Mesh[] = [];
   const accentMeshes: Mesh[] = [];
+  const headlightEmissiveMeshes: Mesh[] = [];
+  const headlightSpots: SpotLight[] = [];
+  const leftSignalMeshes: Mesh[] = [];
+  const rightSignalMeshes: Mesh[] = [];
+  const tailBrakeMeshes: Mesh[] = [];
+  const reverseLightMeshes: Mesh[] = [];
+  const markerLightMeshes: Mesh[] = [];
 
   const chassisRoot = new TransformNode(`${prefix}-chassis-root`, scene);
   chassisRoot.rotationQuaternion = Quaternion.Identity();
-
   const bodyRoot = new TransformNode(`${prefix}-body-root`, scene);
   bodyRoot.parent = chassisRoot;
 
-  const trackPrimary = (m: Mesh) => {
-    m.material = mats.primaryMat;
-    primaryMeshes.push(m);
-    allMeshes.push(m);
+  const body = new MeshBatch(scene, `${prefix}-body`);
+  const mud = new MeshBatch(scene, `${prefix}-mud`);
+
+  const routeBatchMesh = (mesh: Mesh, material: Material): void => {
+    if (material === mats.primaryMat) primaryMeshes.push(mesh);
+    else if (material === mats.accentMat) accentMeshes.push(mesh);
+    else if (material === mats.headlightMat) headlightEmissiveMeshes.push(mesh);
+    else if (material === mats.brakeMat) tailBrakeMeshes.push(mesh);
+    else if (material === mats.reverseMat) reverseLightMeshes.push(mesh);
+    else if (material === mats.leftSignalMat) leftSignalMeshes.push(mesh);
+    else if (material === mats.rightSignalMat) rightSignalMeshes.push(mesh);
+    else if (material === mats.markerMat) markerLightMeshes.push(mesh);
   };
-  const trackAccent = (m: Mesh) => {
-    m.material = mats.accentMat;
-    accentMeshes.push(m);
-    allMeshes.push(m);
+
+  let deformableCounter = 0;
+  const addDeformable = (
+    mesh: Mesh,
+    id: string,
+    component: DeformablePart['associatedComponent'],
+    material: Material,
+    pos: readonly [number, number, number],
+    sensitivity: number,
+    rot?: readonly [number, number, number],
+  ): Mesh => {
+    mesh.parent = bodyRoot;
+    mesh.position.set(pos[0], pos[1], pos[2]);
+    if (rot) mesh.rotation.set(rot[0], rot[1], rot[2]);
+    mesh.material = material;
+    mesh.receiveShadows = true;
+    mesh.isPickable = false;
+    if (material === mats.primaryMat) primaryMeshes.push(mesh);
+    if (material === mats.accentMat) accentMeshes.push(mesh);
+    allMeshes.push(mesh);
+    registerDeformableMesh(mesh, id, component, deformableParts, sensitivity);
+    return mesh;
   };
+  const beveled = (w: number, h: number, d: number, bevel = 0.03): Mesh =>
+    createBeveledBoxMesh(`${prefix}-panel-${deformableCounter++}`, scene, w, h, d, bevel);
 
-  // 1. Heavy Steel Ladder Frame (length 7.75 m: z from -3.85 to +3.90)
+  /* ---------------- Chassis frame, axles, driveline ---------------- */
   for (const side of [-1, 1]) {
-    const rail = CreateBox(
-      `${prefix}-frame-rail-${side}`,
-      { width: 0.12, height: 0.24, depth: 7.7 },
-      scene,
+    addDeformable(
+      beveled(0.12, 0.26, 7.7, 0.02),
+      `rail-${side}`,
+      'chassis',
+      mats.chassisSteelMat,
+      [side * 0.44, 0.72, 0.02],
+      0.12,
     );
-    rail.parent = bodyRoot;
-    rail.position.set(side * 0.44, 0.72, 0.02);
-    rail.material = mats.chassisSteelMat;
-    allMeshes.push(rail);
-    registerDeformableMesh(rail, `rail-${side}`, 'chassis', deformableParts, 0.12);
+    // C-channel flanges + rivet rows
+    for (const fy of [0.6, 0.84]) {
+      body.box(mats.chassisSteelMat, 0.17, 0.035, 7.7, { pos: [side * 0.44, fy, 0.02] }, 0.01);
+    }
+    for (let r = 0; r < 12; r++) {
+      body.cyl(mats.darkSteelMat, 0.03, 0.032, {
+        pos: [side * 0.51, 0.72, -3.4 + r * 0.62],
+        rot: [0, 0, Math.PI / 2],
+      }, 8);
+    }
   }
-
-  const crossMemberZs = [-3.65, -2.55, -1.25, 0.0, 1.35, 2.55, 3.72];
-  for (let i = 0; i < crossMemberZs.length; i++) {
-    const cross = CreateBox(
-      `${prefix}-frame-cross-${i}`,
-      { width: 0.92, height: 0.16, depth: 0.14 },
-      scene,
-    );
-    cross.parent = bodyRoot;
-    cross.position.set(0, 0.71, crossMemberZs[i]);
-    cross.material = mats.chassisSteelMat;
-    allMeshes.push(cross);
+  for (const cz of [-3.65, -2.55, -1.25, 0.0, 1.35, 2.55, 3.72]) {
+    body.box(mats.chassisSteelMat, 0.92, 0.16, 0.14, { pos: [0, 0.71, cz] }, 0.02);
   }
-
-  // Fuel tanks, air reservoirs & underframe spare wheel
+  // Axle housings, differentials, driveshafts, leaf springs per axle
+  for (const axle of spec.axles) {
+    const hubY = axle.wheelRadiusM;
+    body.cyl(mats.chassisSteelMat, axle.trackWidthM - 0.3, 0.15, {
+      pos: [0, hubY, axle.zOffsetM],
+      rot: [0, 0, Math.PI / 2],
+    }, 12);
+    if (axle.driven) {
+      body.sphere(mats.darkSteelMat, 0.42, {
+        pos: [0, hubY, axle.zOffsetM],
+        scale: [0.85, 1, 1.1],
+      }, 16);
+      body.cyl(mats.darkSteelMat, 0.34, 0.13, {
+        pos: [0, hubY + 0.05, axle.zOffsetM + 0.28],
+        rot: [Math.PI / 2 - 0.18, 0, 0],
+      }, 10);
+    }
+    for (const side of [-1, 1]) {
+      addLeafSpring(body, mats, side * 0.52, hubY + 0.16, axle.zOffsetM, 1.25);
+      body.box(mats.chassisSteelMat, 0.1, 0.22, 0.12, {
+        pos: [side * 0.52, hubY + 0.34, axle.zOffsetM - 0.62],
+      }, 0.015);
+      body.box(mats.chassisSteelMat, 0.1, 0.22, 0.12, {
+        pos: [side * 0.52, hubY + 0.34, axle.zOffsetM + 0.62],
+      }, 0.015);
+    }
+  }
+  // Propshafts: transfer case -> rear diffs, front shaft, gearbox, engine sump
+  body.box(mats.darkSteelMat, 0.52, 0.44, 0.7, { pos: [0, 0.72, 0.55] }, 0.06);
+  body.box(mats.darkSteelMat, 0.62, 0.55, 1.15, { pos: [0, 0.82, 2.7] }, 0.08);
+  body.box(mats.chassisSteelMat, 0.5, 0.2, 0.8, { pos: [0, 0.5, 2.75] }, 0.04);
+  body.strut(mats.darkSteelMat, new Vector3(0, 0.68, 0.3), new Vector3(0, 0.62, -0.95), 0.09, 10);
+  body.strut(mats.darkSteelMat, new Vector3(0, 0.62, -1.5), new Vector3(0, 0.62, -2.28), 0.09, 10);
+  for (const jz of [0.28, -0.92, -1.52, -2.26]) {
+    body.sphere(mats.chromeMat, 0.13, { pos: [0, 0.64, jz] }, 10);
+  }
+  // Fuel tanks with straps/caps, air reservoirs, battery + toolbox, steps
   for (const side of [-1, 1]) {
-    const tank = CreateCylinder(
-      `${prefix}-fuel-tank-${side}`,
-      { height: 1.25, diameter: 0.48, tessellation: 14 },
-      scene,
+    body.capsule(mats.creamMat, 0.25, 0.85, {
+      pos: [side * 0.9, 0.74, 0.32],
+      rot: [Math.PI / 2, 0, 0],
+    }, 16);
+    for (const tz of [-0.05, 0.32, 0.69]) {
+      body.torus(mats.panelGapMat, 0.51, 0.035, {
+        pos: [side * 0.9, 0.74, tz],
+        rot: [Math.PI / 2, 0, 0],
+      });
+    }
+    body.cyl(mats.darkSteelMat, 0.07, 0.11, { pos: [side * 0.9, 1.0, 0.62] }, 10);
+    body.box(mats.darkSteelMat, 0.34, 0.42, 0.62, { pos: [side * 0.92, 0.72, -0.62] }, 0.03);
+    body.box(mats.chromeMat, 0.36, 0.04, 0.1, { pos: [side * 0.92, 0.86, -0.62] }, 0.01);
+    // Two-level cab steps with grip strips
+    for (const [sy, sx] of [[0.52, 1.12], [0.82, 1.06]] as const) {
+      body.box(mats.darkSteelMat, 0.3, 0.045, 0.58, { pos: [side * sx, sy, 1.62] }, 0.012);
+      for (let g = 0; g < 4; g++) {
+        body.box(mats.chromeMat, 0.28, 0.012, 0.03, {
+          pos: [side * sx, sy + 0.028, 1.42 + g * 0.13],
+        }, 0.004);
+      }
+    }
+    body.strut(
+      mats.darkSteelMat,
+      new Vector3(side * 1.0, 0.5, 1.38),
+      new Vector3(side * 1.0, 0.84, 1.38),
+      0.035,
+      8,
     );
-    tank.parent = bodyRoot;
-    tank.rotation.x = Math.PI / 2;
-    tank.position.set(side * 0.88, 0.74, 0.28);
-    tank.material = mats.darkSteelMat;
-    allMeshes.push(tank);
-
-    const step = CreateBox(
-      `${prefix}-cab-step-${side}`,
-      { width: 0.24, height: 0.06, depth: 0.56 },
-      scene,
-    );
-    step.parent = bodyRoot;
-    step.position.set(side * 1.06, 0.68, 1.56);
-    step.material = mats.chromeMat;
-    allMeshes.push(step);
   }
+  body.capsule(mats.darkSteelMat, 0.14, 0.62, {
+    pos: [0, 0.6, -0.35],
+    rot: [0, 0, Math.PI / 2],
+  }, 12);
+  body.capsule(mats.darkSteelMat, 0.12, 0.55, {
+    pos: [0, 0.58, 1.05],
+    rot: [0, 0, Math.PI / 2],
+  }, 12);
+  // Muffler + exhaust routing toward the stacks
+  body.capsule(mats.heatShieldMat, 0.17, 0.8, {
+    pos: [0.55, 0.58, -0.15],
+    rot: [Math.PI / 2, 0, 0],
+  }, 14);
+  body.strut(mats.darkSteelMat, new Vector3(0.3, 0.66, 2.5), new Vector3(0.55, 0.58, 0.45), 0.1, 10);
+  body.strut(mats.darkSteelMat, new Vector3(0.55, 0.58, -0.7), new Vector3(0.9, 0.85, 0.72), 0.1, 10);
+  // Spare wheel slung under the rear bed
+  body.torus(mats.tyreMat, 0.92, 0.3, { pos: [0, 0.52, -3.35] });
+  body.disc(mats.alloyRimMat, 0.3, { pos: [0, 0.4, -3.35], rot: [Math.PI / 2, 0, 0] }, 20);
+  body.strut(mats.darkSteelMat, new Vector3(-0.5, 0.72, -3.35), new Vector3(0.5, 0.72, -3.35), 0.05, 8);
 
-  const airTank = CreateCylinder(
-    `${prefix}-air-tank`,
-    { height: 0.9, diameter: 0.26, tessellation: 12 },
-    scene,
-  );
-  airTank.parent = bodyRoot;
-  airTank.rotation.z = Math.PI / 2;
-  airTank.position.set(0, 0.62, -0.35);
-  airTank.material = mats.darkSteelMat;
-  allMeshes.push(airTank);
-
-  // 2. Front Bullbar, Bumper & Skid Plate
-  const frontBumper = CreateBox(
-    `${prefix}-front-bumper`,
-    { width: 2.38, height: 0.34, depth: 0.24 },
-    scene,
-  );
-  frontBumper.parent = bodyRoot;
-  frontBumper.position.set(0, 0.84, 3.86);
-  trackAccent(frontBumper);
-  registerDeformableMesh(frontBumper, 'front-bumper', 'chassis', deformableParts, 0.45);
-
-  const skidPlate = CreateBox(
-    `${prefix}-skid-plate`,
-    { width: 1.45, height: 0.08, depth: 0.52 },
-    scene,
-  );
-  skidPlate.parent = bodyRoot;
-  skidPlate.position.set(0, 0.62, 3.68);
-  skidPlate.rotation.x = -0.36;
-  skidPlate.material = mats.darkSteelMat;
-  allMeshes.push(skidPlate);
-
-  const bullbarUpper = CreateCylinder(
+  /* ---------------- Front clip: bumper, bullbar, grille, hood ------ */
+  addDeformable(beveled(2.38, 0.36, 0.24, 0.07), 'front-bumper', 'chassis', mats.accentMat, [0, 0.82, 3.86], 0.45);
+  body.box(mats.panelGapMat, 2.2, 0.05, 0.2, { pos: [0, 1.02, 3.86] }, 0.015);
+  body.box(mats.darkSteelMat, 1.45, 0.07, 0.55, { pos: [0, 0.6, 3.66], rot: [-0.36, 0, 0] }, 0.02);
+  for (const side of [-1, 1]) {
+    // Fog lamps + tow hooks in the bumper
+    body.cyl(mats.panelGapMat, 0.07, 0.17, {
+      pos: [side * 0.82, 0.82, 3.97],
+      rot: [Math.PI / 2, 0, 0],
+    }, 14);
+    body.disc(mats.headlightMat, 0.068, { pos: [side * 0.82, 0.82, 4.01] }, 14);
+    body.torus(mats.darkSteelMat, 0.13, 0.032, {
+      pos: [side * 0.42, 0.66, 3.96],
+      rot: [Math.PI / 2, 0, 0],
+    });
+  }
+  // Winch between bullbar uprights
+  body.box(mats.darkSteelMat, 0.62, 0.24, 0.2, { pos: [0, 1.06, 3.94] }, 0.04);
+  body.cyl(mats.chromeMat, 0.4, 0.11, {
+    pos: [0, 1.06, 4.03],
+    rot: [0, 0, Math.PI / 2],
+  }, 12);
+  // Bullbar: bent top tube stays deformable; mid bar + uprights merge
+  // Vertices are relative to the part center so deformation tilt pivots
+  // around the part, not the body origin.
+  const bullbarTop = createTubeMesh(
     `${prefix}-bullbar-top`,
-    { height: 2.1, diameter: 0.075, tessellation: 10 },
     scene,
+    [
+      new Vector3(-1.06, -0.32, -0.04),
+      new Vector3(-1.08, 0.18, 0.02),
+      new Vector3(-0.72, 0.32, 0.06),
+      new Vector3(0.72, 0.32, 0.06),
+      new Vector3(1.08, 0.18, 0.02),
+      new Vector3(1.06, -0.32, -0.04),
+    ],
+    0.042,
+    10,
   );
-  bullbarUpper.parent = bodyRoot;
-  bullbarUpper.rotation.z = Math.PI / 2;
-  bullbarUpper.position.set(0, 1.42, 3.98);
-  bullbarUpper.material = mats.darkSteelMat;
-  allMeshes.push(bullbarUpper);
-  registerDeformableMesh(bullbarUpper, 'bullbar-top', 'chassis', deformableParts, 0.55);
-
-  const bullbarMid = CreateCylinder(
-    `${prefix}-bullbar-mid`,
-    { height: 2.1, diameter: 0.06, tessellation: 10 },
-    scene,
-  );
-  bullbarMid.parent = bodyRoot;
-  bullbarMid.rotation.z = Math.PI / 2;
-  bullbarMid.position.set(0, 1.15, 3.99);
-  bullbarMid.material = mats.darkSteelMat;
-  allMeshes.push(bullbarMid);
-
-  for (const bx of [-0.95, -0.42, 0.42, 0.95]) {
-    const post = CreateCylinder(
-      `${prefix}-bullbar-post-${bx}`,
-      { height: 0.62, diameter: 0.065, tessellation: 10 },
-      scene,
-    );
-    post.parent = bodyRoot;
-    post.position.set(bx, 1.15, 3.96);
-    post.material = mats.darkSteelMat;
-    allMeshes.push(post);
+  addDeformable(bullbarTop, 'bullbar-top', 'chassis', mats.darkSteelMat, [0, 1.2, 3.98], 0.55);
+  body.tube(mats.darkSteelMat, [
+    new Vector3(-1.07, 1.14, 4.01),
+    new Vector3(0, 1.18, 4.05),
+    new Vector3(1.07, 1.14, 4.01),
+  ], 0.034, undefined, 10);
+  for (const bx of [-0.44, 0.44]) {
+    body.strut(mats.darkSteelMat, new Vector3(bx, 0.92, 3.96), new Vector3(bx, 1.5, 4.03), 0.055, 10);
   }
 
-  // 3. Sloped Engine Hood, Grille & Front Fenders
-  const hoodBase = CreateBox(
-    `${prefix}-hood`,
-    { width: 1.72, height: 0.72, depth: 1.45 },
-    scene,
+  // Tapered hood from a side profile, with crown panel, ridge and louvers
+  const hoodProfile: Array<readonly [number, number]> = [
+    [0.7, -0.41],
+    [0.74, 0.01],
+    [0.52, 0.29],
+    [-0.5, 0.39],
+    [-0.7, 0.33],
+    [-0.7, -0.41],
+  ];
+  addDeformable(
+    createProfilePrismMesh(`${prefix}-hood`, scene, hoodProfile, 1.68),
+    'hood',
+    'engine',
+    mats.primaryMat,
+    [0, 1.45, 3.1],
+    0.4,
   );
-  hoodBase.parent = bodyRoot;
-  hoodBase.position.set(0, 1.42, 3.06);
-  hoodBase.rotation.x = 0.1;
-  trackPrimary(hoodBase);
-  registerDeformableMesh(hoodBase, 'hood', 'engine', deformableParts, 0.4);
-
-  const grilleFrame = CreateBox(
-    `${prefix}-grille-frame`,
-    { width: 1.56, height: 0.72, depth: 0.1 },
-    scene,
-  );
-  grilleFrame.parent = bodyRoot;
-  grilleFrame.position.set(0, 1.38, 3.79);
-  trackAccent(grilleFrame);
-  registerDeformableMesh(grilleFrame, 'grille', 'engine', deformableParts, 0.45);
-
-  for (let s = 0; s < 5; s++) {
-    const slat = CreateBox(
-      `${prefix}-grille-slat-${s}`,
-      { width: 1.38, height: 0.045, depth: 0.12 },
-      scene,
-    );
-    slat.parent = bodyRoot;
-    slat.position.set(0, 1.14 + s * 0.115, 3.81);
-    slat.material = mats.chromeMat;
-    allMeshes.push(slat);
-  }
-
+  body.box(mats.primaryMat, 1.3, 0.07, 1.28, { pos: [0, 1.83, 3.08], rot: [0.055, 0, 0] }, 0.03);
+  body.box(mats.accentMat, 0.14, 0.045, 1.15, { pos: [0, 1.885, 3.1], rot: [0.055, 0, 0] }, 0.018);
   for (const side of [-1, 1]) {
-    const fender = CreateBox(
-      `${prefix}-front-fender-${side}`,
-      { width: 0.38, height: 0.42, depth: 1.42 },
-      scene,
+    // Hood side panel seam + cooling louvers + latch
+    body.box(mats.panelGapMat, 0.02, 0.025, 1.3, { pos: [side * 0.85, 1.68, 3.08] }, 0.006);
+    for (let l = 0; l < 5; l++) {
+      body.box(mats.panelGapMat, 0.025, 0.035, 0.52, {
+        pos: [side * 0.85, 1.22 + l * 0.085, 3.32],
+        rot: [0.25, 0, 0],
+      }, 0.008);
+    }
+    body.box(mats.chromeMat, 0.04, 0.09, 0.05, { pos: [side * 0.86, 1.5, 2.52] }, 0.012);
+    // Cream two-tone sweep along hood/fender line
+    body.box(mats.creamMat, 0.025, 0.09, 1.5, { pos: [side * 0.86, 1.02, 3.05] }, 0.01);
+  }
+  // Grille surround (deformable) + perforated mesh + chrome slats + badge
+  addDeformable(beveled(1.58, 0.8, 0.12, 0.06), 'grille', 'engine', mats.accentMat, [0, 1.38, 3.8], 0.45);
+  body.box(mats.grilleMat, 1.36, 0.6, 0.05, { pos: [0, 1.38, 3.865] }, 0.02);
+  for (let s = 0; s < 5; s++) {
+    body.box(mats.chromeMat, 1.36, 0.035, 0.03, { pos: [0, 1.15 + s * 0.115, 3.9] }, 0.01);
+  }
+  for (const vx of [-0.45, 0, 0.45]) {
+    body.box(mats.chromeMat, 0.04, 0.6, 0.03, { pos: [vx, 1.38, 3.9] }, 0.01);
+  }
+  body.cyl(mats.creamMat, 0.04, 0.17, { pos: [0, 1.68, 3.9], rot: [Math.PI / 2, 0, 0] }, 18);
+  body.cyl(mats.accentMat, 0.045, 0.11, { pos: [0, 1.68, 3.905], rot: [Math.PI / 2, 0, 0] }, 18);
+
+  // Front fenders: profile with a real arch cutout over the steer wheels
+  const frontAxle = spec.axles[0];
+  for (const side of [-1, 1]) {
+    const archR = 0.69;
+    const fenderCenterZ = 2.68;
+    const fenderCenterY = 1.15;
+    const profile: Array<readonly [number, number]> = [
+      [3.48, 0.92],
+      [3.48, 1.34],
+      [3.24, 1.52],
+      [2.55, 1.57],
+      [1.96, 1.5],
+      [1.9, 0.92],
+    ];
+    for (let i = 0; i <= 8; i++) {
+      const a = Math.PI - 0.62 - (i / 8) * (Math.PI - 1.24);
+      profile.push([
+        frontAxle.zOffsetM + Math.cos(a) * archR,
+        frontAxle.wheelRadiusM + Math.sin(a) * archR,
+      ]);
+    }
+    const localProfile = profile.map(
+      ([z, y]) => [z - fenderCenterZ, y - fenderCenterY] as const,
     );
-    fender.parent = bodyRoot;
-    fender.position.set(side * 1.02, 1.24, 2.75);
-    trackAccent(fender);
-    registerDeformableMesh(
-      fender,
+    addDeformable(
+      createProfilePrismMesh(`${prefix}-front-fender-${side}`, scene, localProfile, 0.36),
       `fender-${side}`,
       side < 0 ? 'wheel_fl' : 'wheel_fr',
-      deformableParts,
+      mats.accentMat,
+      [side * 1.02, fenderCenterY, fenderCenterZ],
       0.42,
     );
+    addWheelArchTrim(body, mats.panelGapMat, side * 1.21, frontAxle.wheelRadiusM, frontAxle.zOffsetM, archR, 0.05);
+    addWheelWellDetail(body, mats, side, side * 1.2, frontAxle.wheelRadiusM, frontAxle.zOffsetM, frontAxle.wheelRadiusM, mud);
+    body.box(mats.creamMat, 0.03, 0.07, 1.44, { pos: [side * 1.21, 1.44, 2.7] }, 0.01);
+    // Headlight unit in the fender face + spot (hook positions preserved-ish)
+    addHeadlightUnit(body, mats, side * 0.95, 1.26, 3.82, side, side < 0 ? mats.leftSignalMat : mats.rightSignalMat);
+    headlightSpots.push(
+      createHeadlightSpotlight(scene, `${prefix}-hl-spot-${side}`, bodyRoot, new Vector3(side * 0.95, 1.26, 3.94)),
+    );
   }
 
-  // 4. Articulated Cab Shell (z from 0.92 to 2.38)
-  const cabFloor = CreateBox(
-    `${prefix}-cab-floor`,
-    { width: 2.24, height: 0.14, depth: 1.52 },
-    scene,
-  );
-  cabFloor.parent = bodyRoot;
-  cabFloor.position.set(0, 1.05, 1.62);
-  cabFloor.material = mats.interiorTrimMat;
-  allMeshes.push(cabFloor);
-
-  const cabBackWall = CreateBox(
-    `${prefix}-cab-back`,
-    { width: 2.22, height: 1.72, depth: 0.12 },
-    scene,
-  );
-  cabBackWall.parent = bodyRoot;
-  cabBackWall.position.set(0, 1.98, 0.92);
-  trackPrimary(cabBackWall);
-  registerDeformableMesh(cabBackWall, 'cab-back', 'chassis', deformableParts, 0.25);
-
-  const cabFrontBulkhead = CreateBox(
-    `${prefix}-cab-bulkhead`,
-    { width: 2.22, height: 0.72, depth: 0.14 },
-    scene,
-  );
-  cabFrontBulkhead.parent = bodyRoot;
-  cabFrontBulkhead.position.set(0, 1.44, 2.32);
-  trackPrimary(cabFrontBulkhead);
-
-  const cabRoof = CreateBox(
-    `${prefix}-cab-roof`,
-    { width: 2.24, height: 0.14, depth: 1.54 },
-    scene,
-  );
-  cabRoof.parent = bodyRoot;
-  cabRoof.position.set(0, 2.86, 1.6);
-  trackPrimary(cabRoof);
-  registerDeformableMesh(cabRoof, 'cab-roof', 'chassis', deformableParts, 0.3);
-
-  const sunVisor = CreateBox(
-    `${prefix}-sun-visor`,
-    { width: 2.2, height: 0.12, depth: 0.36 },
-    scene,
-  );
-  sunVisor.parent = bodyRoot;
-  sunVisor.position.set(0, 2.8, 2.44);
-  sunVisor.rotation.x = 0.22;
-  trackAccent(sunVisor);
+  /* ---------------- Cab shell -------------------------------------- */
+  body.box(mats.interiorTrimMat, 2.24, 0.14, 1.54, { pos: [0, 1.05, 1.62] }, 0.03);
+  body.box(mats.panelGapMat, 1.9, 0.03, 1.3, { pos: [0, 1.13, 1.62] }, 0.01);
+  addDeformable(beveled(2.22, 1.74, 0.13, 0.05), 'cab-back', 'chassis', mats.primaryMat, [0, 1.98, 0.92], 0.25);
+  body.box(mats.glassMat, 1.5, 0.52, 0.04, { pos: [0, 2.34, 0.9] }, 0.015);
+  for (const rx of [-0.7, 0, 0.7]) {
+    body.box(mats.accentMat, 0.09, 0.9, 0.04, { pos: [rx, 1.45, 0.85] }, 0.015);
+  }
+  body.box(mats.primaryMat, 2.22, 0.74, 0.15, { pos: [0, 1.44, 2.32] }, 0.05);
+  body.box(mats.accentMat, 2.24, 0.16, 0.17, { pos: [0, 1.12, 2.32] }, 0.04);
+  addDeformable(beveled(2.26, 0.15, 1.58, 0.06), 'cab-roof', 'chassis', mats.primaryMat, [0, 2.86, 1.6], 0.3);
+  body.box(mats.creamMat, 2.18, 0.07, 1.46, { pos: [0, 2.95, 1.6] }, 0.035);
+  body.box(mats.headlinerMat, 2.05, 0.04, 1.38, { pos: [0, 2.77, 1.6] }, 0.015);
+  body.box(mats.headlightMat, 0.3, 0.03, 0.14, { pos: [0, 2.74, 1.6] }, 0.01);
+  // Sun visor with marker lamps, roof horns, beacon, antenna, hatch
+  body.box(mats.accentMat, 2.22, 0.09, 0.4, { pos: [0, 2.79, 2.46], rot: [0.2, 0, 0] }, 0.03);
+  for (const mx of [-0.8, -0.4, 0, 0.4, 0.8]) {
+    body.box(mats.markerMat, 0.11, 0.05, 0.05, { pos: [mx, 2.83, 2.62], rot: [0.2, 0, 0] }, 0.015);
+  }
+  for (const side of [-1, 1]) {
+    body.cyl(mats.chromeMat, 0.42, 0.055, {
+      pos: [side * 0.62, 3.04, 1.95],
+      rot: [Math.PI / 2, 0, 0],
+    }, 10, 0.13);
+    body.cyl(mats.darkSteelMat, 0.08, 0.09, { pos: [side * 0.62, 2.99, 1.95] }, 10);
+  }
+  body.cyl(mats.markerMat, 0.09, 0.11, { pos: [0, 3.03, 1.25] }, 12, 0.08);
+  body.box(mats.accentMat, 0.62, 0.05, 0.62, { pos: [0, 2.99, 1.55] }, 0.02);
+  body.strut(mats.panelGapMat, new Vector3(-1.08, 2.6, 2.3), new Vector3(-1.14, 3.35, 2.22), 0.014, 6);
 
   for (const side of [-1, 1]) {
-    const aPillar = CreateBox(
-      `${prefix}-a-pillar-${side}`,
-      { width: 0.1, height: 1.08, depth: 0.12 },
-      scene,
+    // Pillars + door frame
+    body.box(mats.primaryMat, 0.11, 1.1, 0.13, {
+      pos: [side * 1.06, 2.32, 2.27],
+      rot: [-0.14, 0, 0],
+    }, 0.03);
+    body.box(mats.primaryMat, 0.13, 1.74, 0.24, { pos: [side * 1.06, 1.98, 1.04] }, 0.04);
+    body.box(mats.primaryMat, 0.1, 0.1, 1.24, { pos: [side * 1.07, 2.72, 1.66] }, 0.03);
+    body.box(mats.primaryMat, 0.09, 0.72, 0.1, {
+      pos: [side * 1.07, 2.34, 2.18],
+      rot: [-0.1, 0, 0],
+    }, 0.025);
+    // Door lower (deformable) + two-tone band + cream stripe
+    addDeformable(
+      beveled(0.1, 0.94, 1.2, 0.04),
+      `door-${side}`,
+      'chassis',
+      mats.primaryMat,
+      [side * 1.07, 1.54, 1.66],
+      0.35,
     );
-    aPillar.parent = bodyRoot;
-    aPillar.position.set(side * 1.06, 2.32, 2.28);
-    aPillar.rotation.x = -0.14;
-    trackPrimary(aPillar);
-
-    const bPillar = CreateBox(
-      `${prefix}-b-pillar-${side}`,
-      { width: 0.12, height: 1.72, depth: 0.22 },
-      scene,
-    );
-    bPillar.parent = bodyRoot;
-    bPillar.position.set(side * 1.06, 1.98, 1.05);
-    trackPrimary(bPillar);
-
-    const doorLower = CreateBox(
-      `${prefix}-door-lower-${side}`,
-      { width: 0.1, height: 0.92, depth: 1.18 },
-      scene,
-    );
-    doorLower.parent = bodyRoot;
-    doorLower.position.set(side * 1.07, 1.54, 1.66);
-    trackPrimary(doorLower);
-    registerDeformableMesh(doorLower, `door-${side}`, 'chassis', deformableParts, 0.35);
-
-    const doorGlass = CreateBox(
-      `${prefix}-door-glass-${side}`,
-      { width: 0.03, height: 0.68, depth: 1.02 },
-      scene,
-    );
-    doorGlass.parent = bodyRoot;
-    doorGlass.position.set(side * 1.07, 2.34, 1.66);
-    doorGlass.material = mats.glassMat;
-    allMeshes.push(doorGlass);
-
-    const doorHandle = CreateBox(
-      `${prefix}-door-handle-${side}`,
-      { width: 0.04, height: 0.05, depth: 0.18 },
-      scene,
-    );
-    doorHandle.parent = bodyRoot;
-    doorHandle.position.set(side * 1.13, 1.72, 1.24);
-    doorHandle.material = mats.chromeMat;
-    allMeshes.push(doorHandle);
+    body.box(mats.accentMat, 0.04, 0.3, 1.16, { pos: [side * 1.13, 1.26, 1.66] }, 0.015);
+    body.box(mats.creamMat, 0.04, 0.09, 1.16, { pos: [side * 1.13, 1.95, 1.66] }, 0.012);
+    // Door seam outline, handle, hinges, lock, side indicator
+    const seamX = side * 1.125;
+    body.box(mats.panelGapMat, 0.015, 1.62, 0.022, { pos: [seamX, 1.92, 2.27] }, 0.005);
+    body.box(mats.panelGapMat, 0.015, 1.62, 0.022, { pos: [seamX, 1.92, 1.05] }, 0.005);
+    body.box(mats.panelGapMat, 0.015, 0.022, 1.24, { pos: [seamX, 1.08, 1.66] }, 0.005);
+    body.box(mats.chromeMat, 0.045, 0.05, 0.2, { pos: [side * 1.14, 1.74, 1.22] }, 0.015);
+    body.cyl(mats.chromeMat, 0.03, 0.035, {
+      pos: [side * 1.13, 1.66, 1.18],
+      rot: [0, 0, Math.PI / 2],
+    }, 8);
+    for (const hy of [1.3, 1.85]) {
+      body.box(mats.darkSteelMat, 0.05, 0.09, 0.06, { pos: [side * 1.12, hy, 2.28] }, 0.012);
+    }
+    body.box(side < 0 ? mats.leftSignalMat : mats.rightSignalMat, 0.03, 0.06, 0.14, {
+      pos: [side * 1.14, 1.52, 2.3],
+    }, 0.01);
+    // Door glass with rubber seal + sliding vent split
+    body.box(mats.glassMat, 0.03, 0.66, 1.0, { pos: [side * 1.075, 2.34, 1.66] }, 0.01);
+    body.box(mats.panelGapMat, 0.04, 0.66, 0.035, { pos: [side * 1.08, 2.34, 1.98] }, 0.008);
+    // Interior door card, armrest, grab handle
+    body.box(mats.interiorTrimMat, 0.04, 0.8, 1.1, { pos: [side * 0.99, 1.52, 1.66] }, 0.02);
+    body.box(mats.seatFabricMat, 0.07, 0.06, 0.5, { pos: [side * 0.95, 1.62, 1.6] }, 0.02);
+    body.tube(mats.darkSteelMat, [
+      new Vector3(side * 1.0, 2.5, 2.24),
+      new Vector3(side * 0.93, 2.28, 2.26),
+      new Vector3(side * 0.99, 2.02, 2.24),
+    ], 0.022, undefined, 8);
+    // Mud thrown up the door bottom / cab rear corner
+    mud.plane(mats.mudMat, 1.25, 0.85, {
+      pos: [side * 1.16, 1.32, 1.7],
+      rot: [0, (side * Math.PI) / 2, 0],
+    });
   }
-
-  // Windshield + Crack Overlay + Dual Wipers
-  const windshield = CreateBox(
-    `${prefix}-windshield`,
-    { width: 1.98, height: 0.94, depth: 0.03 },
-    scene,
-  );
-  windshield.parent = bodyRoot;
-  windshield.position.set(0, 2.31, 2.28);
-  windshield.rotation.x = -0.14;
-  windshield.material = mats.glassMat;
-  allMeshes.push(windshield);
-
+  // Windshield with seal + center divider
+  // (window seal is the surrounding frame/pillars; a solid seal panel would block the cab view)
+  body.box(mats.glassMat, 1.98, 0.94, 0.03, { pos: [0, 2.31, 2.285], rot: [-0.14, 0, 0] }, 0.015);
+  body.box(mats.panelGapMat, 0.035, 0.94, 0.045, { pos: [0, 2.31, 2.29], rot: [-0.14, 0, 0] }, 0.01);
   const windshieldOverlay = createWindshieldCrackOverlay(
     scene,
     prefix,
     bodyRoot,
     1.94,
     0.88,
-    new Vector3(0, 2.31, 2.305),
+    new Vector3(0, 2.31, 2.31),
     -0.14,
     allMeshes,
   );
-
   const wipers: WiperUnit[] = [];
   for (const wx of [-0.46, 0.34]) {
     const wiperPivot = new TransformNode(`${prefix}-wiper-piv-${wx}`, scene);
     wiperPivot.parent = bodyRoot;
     wiperPivot.position.set(wx, 1.86, 2.36);
     wiperPivot.rotation.x = -0.14;
-
-    const blade = CreateBox(
-      `${prefix}-wiper-blade-${wx}`,
-      { width: 0.025, height: 0.62, depth: 0.02 },
-      scene,
-    );
+    const armBatch = new MeshBatch(scene, `${prefix}-wiper-${wx}`);
+    armBatch.strut(mats.darkSteelMat, new Vector3(0, 0, 0), new Vector3(0, 0.34, 0.012), 0.02, 6);
+    armBatch.cyl(mats.panelGapMat, 0.035, 0.055, { pos: [0, 0, 0], rot: [Math.PI / 2, 0, 0] }, 10);
+    armBatch.build(wiperPivot, allMeshes);
+    const blade = CreateBox(`${prefix}-wiper-blade-${wx}`, { width: 0.028, height: 0.64, depth: 0.022 }, scene);
     blade.parent = wiperPivot;
-    blade.position.set(0, 0.3, 0);
+    blade.position.set(0, 0.32, 0.016);
     blade.material = mats.rubberMat;
+    blade.isPickable = false;
     allMeshes.push(blade);
-
     const restAngleRad = -0.78;
     wiperPivot.rotation.z = restAngleRad;
-    wipers.push({
-      pivot: wiperPivot,
-      bladeMesh: blade,
-      restAngleRad,
-      sweepAngleRad: 1.38,
-    });
+    wipers.push({ pivot: wiperPivot, bladeMesh: blade, restAngleRad, sweepAngleRad: 1.38 });
   }
 
-  // 5. Snorkel & Dual Vertical Exhaust Stacks
-  const snorkelPipe = CreateCylinder(
-    `${prefix}-snorkel-pipe`,
-    { height: 1.85, diameter: 0.13, tessellation: 10 },
-    scene,
-  );
-  snorkelPipe.parent = bodyRoot;
-  snorkelPipe.position.set(1.18, 2.15, 2.26);
-  snorkelPipe.material = mats.darkSteelMat;
-  allMeshes.push(snorkelPipe);
-  registerDeformableMesh(snorkelPipe, 'snorkel', 'engine', deformableParts, 0.45);
-
-  const snorkelCap = CreateCylinder(
-    `${prefix}-snorkel-cap`,
-    { height: 0.22, diameter: 0.24, tessellation: 12 },
-    scene,
-  );
-  snorkelCap.parent = bodyRoot;
-  snorkelCap.position.set(1.18, 3.12, 2.26);
-  snorkelCap.material = mats.darkSteelMat;
-  allMeshes.push(snorkelCap);
-
+  /* ---------------- Snorkel + exhaust stacks ----------------------- */
+  const snorkelPipe = CreateCylinder(`${prefix}-snorkel-pipe`, { height: 1.85, diameter: 0.14, tessellation: 12 }, scene);
+  addDeformable(snorkelPipe, 'snorkel', 'engine', mats.darkSteelMat, [1.18, 2.15, 2.26], 0.45);
+  body.capsule(mats.darkSteelMat, 0.13, 0.14, { pos: [1.18, 3.14, 2.26] }, 12);
+  body.disc(mats.grilleMat, 0.1, { pos: [1.18, 3.14, 2.39] }, 14);
+  body.torus(mats.chromeMat, 0.15, 0.025, { pos: [1.18, 2.62, 2.26] });
+  body.strut(mats.darkSteelMat, new Vector3(1.18, 1.3, 2.26), new Vector3(0.95, 1.2, 2.5), 0.11, 10);
   for (const side of [-1, 1]) {
-    const stack = CreateCylinder(
-      `${prefix}-exhaust-${side}`,
-      { height: 2.2, diameter: 0.11, tessellation: 10 },
-      scene,
-    );
-    stack.parent = bodyRoot;
-    stack.position.set(side * 0.96, 2.12, 0.78);
-    stack.material = mats.chromeMat;
-    allMeshes.push(stack);
-    registerDeformableMesh(stack, `exhaust-${side}`, 'engine', deformableParts, 0.38);
-
-    const shield = CreateCylinder(
-      `${prefix}-exhaust-shield-${side}`,
-      { height: 1.15, diameter: 0.145, tessellation: 10 },
-      scene,
-    );
-    shield.parent = bodyRoot;
-    shield.position.set(side * 0.96, 1.75, 0.78);
-    shield.material = mats.darkSteelMat;
-    allMeshes.push(shield);
-  }
-
-  // 6. Rear Cargo Bed & Toggleable Cargo Crates (z from -3.80 to +0.62)
-  const bedFloor = CreateBox(
-    `${prefix}-bed-floor`,
-    { width: 2.38, height: 0.14, depth: 4.42 },
-    scene,
-  );
-  bedFloor.parent = bodyRoot;
-  bedFloor.position.set(0, 0.94, -1.59);
-  trackAccent(bedFloor);
-  registerDeformableMesh(bedFloor, 'bed-floor', 'chassis', deformableParts, 0.25);
-
-  const headboard = CreateBox(
-    `${prefix}-bed-headboard`,
-    { width: 2.38, height: 1.24, depth: 0.1 },
-    scene,
-  );
-  headboard.parent = bodyRoot;
-  headboard.position.set(0, 1.62, 0.57);
-  trackAccent(headboard);
-
-  for (const side of [-1, 1]) {
-    const sideWall = CreateBox(
-      `${prefix}-bed-side-${side}`,
-      { width: 0.08, height: 0.76, depth: 4.4 },
-      scene,
-    );
-    sideWall.parent = bodyRoot;
-    sideWall.position.set(side * 1.16, 1.38, -1.59);
-    trackPrimary(sideWall);
-    registerDeformableMesh(sideWall, `bed-side-${side}`, 'chassis', deformableParts, 0.38);
-
-    for (let r = 0; r < 5; r++) {
-      const rib = CreateBox(
-        `${prefix}-bed-rib-${side}-${r}`,
-        { width: 0.11, height: 0.78, depth: 0.09 },
-        scene,
-      );
-      rib.parent = bodyRoot;
-      rib.position.set(side * 1.18, 1.38, -3.55 + r * 0.98);
-      rib.material = mats.darkSteelMat;
-      allMeshes.push(rib);
+    const stack = CreateCylinder(`${prefix}-exhaust-${side}`, { height: 2.25, diameter: 0.115, tessellation: 12 }, scene);
+    addDeformable(stack, `exhaust-${side}`, 'engine', mats.chromeMat, [side * 0.98, 2.14, 0.76], 0.38);
+    // Perforated heat shield + clamp rings + rain cap + support struts
+    body.cyl(mats.heatShieldMat, 1.2, 0.165, { pos: [side * 0.98, 1.78, 0.76] }, 16);
+    for (const cy of [1.24, 1.78, 2.32]) {
+      body.torus(mats.darkSteelMat, 0.17, 0.022, { pos: [side * 0.98, cy, 0.76] });
     }
-
-    const mudflap = CreateBox(
-      `${prefix}-mudflap-${side}`,
-      { width: 0.44, height: 0.46, depth: 0.03 },
-      scene,
-    );
-    mudflap.parent = bodyRoot;
-    mudflap.position.set(side * 1.0, 0.56, -3.65);
-    mudflap.material = mats.rubberMat;
-    allMeshes.push(mudflap);
+    body.cyl(mats.darkSteelMat, 0.16, 0.13, {
+      pos: [side * 0.98, 3.3, 0.72],
+      rot: [0.5, 0, 0],
+    }, 12);
+    body.strut(mats.darkSteelMat, new Vector3(side * 0.98, 2.5, 0.76), new Vector3(side * 1.1, 2.5, 0.95), 0.03, 8);
+    body.strut(mats.darkSteelMat, new Vector3(side * 0.98, 1.15, 0.76), new Vector3(side * 0.6, 0.8, 0.6), 0.09, 10);
   }
 
-  const tailgate = CreateBox(
-    `${prefix}-tailgate`,
-    { width: 2.28, height: 0.76, depth: 0.09 },
-    scene,
-  );
-  tailgate.parent = bodyRoot;
-  tailgate.position.set(0, 1.38, -3.77);
-  trackPrimary(tailgate);
-  registerDeformableMesh(tailgate, 'tailgate', 'chassis', deformableParts, 0.42);
+  /* ---------------- Cargo bed -------------------------------------- */
+  addDeformable(beveled(2.38, 0.15, 4.42, 0.03), 'bed-floor', 'chassis', mats.accentMat, [0, 0.94, -1.59], 0.25);
+  for (let p = 0; p < 7; p++) {
+    body.box(mats.darkSteelMat, 0.3, 0.025, 4.36, { pos: [-0.99 + p * 0.33, 1.025, -1.59] }, 0.008);
+  }
+  // Headboard: posts, top rail, protective mesh window
+  for (const side of [-1, 1]) {
+    body.box(mats.accentMat, 0.09, 1.35, 0.09, { pos: [side * 1.14, 1.68, 0.57] }, 0.02);
+  }
+  body.box(mats.accentMat, 2.38, 0.1, 0.09, { pos: [0, 2.32, 0.57] }, 0.025);
+  body.box(mats.accentMat, 2.38, 0.55, 0.08, { pos: [0, 1.3, 0.57] }, 0.03);
+  body.box(mats.grilleMat, 2.14, 0.62, 0.035, { pos: [0, 1.93, 0.57] }, 0.012);
+  for (const side of [-1, 1]) {
+    addDeformable(
+      beveled(0.08, 0.78, 4.4, 0.03),
+      `bed-side-${side}`,
+      'chassis',
+      mats.primaryMat,
+      [side * 1.16, 1.38, -1.59],
+      0.38,
+    );
+    // Horizontal pressed ribs, top rail tube, stake posts, latches
+    for (const ry of [1.16, 1.38, 1.6]) {
+      body.box(mats.accentMat, 0.045, 0.07, 4.38, { pos: [side * 1.21, ry, -1.59] }, 0.015);
+    }
+    body.box(mats.creamMat, 0.04, 0.08, 4.38, { pos: [side * 1.21, 1.72, -1.59] }, 0.012);
+    body.cyl(mats.darkSteelMat, 4.42, 0.055, {
+      pos: [side * 1.17, 1.8, -1.59],
+      rot: [Math.PI / 2, 0, 0],
+    }, 10);
+    for (let r = 0; r < 5; r++) {
+      body.box(mats.darkSteelMat, 0.1, 0.86, 0.1, {
+        pos: [side * 1.19, 1.4, -3.55 + r * 0.98],
+      }, 0.02);
+      body.box(mats.chromeMat, 0.05, 0.12, 0.05, {
+        pos: [side * 1.24, 1.68, -3.55 + r * 0.98],
+      }, 0.012);
+    }
+    // Lower side guard + tandem wheel arches + mud
+    body.strut(mats.darkSteelMat, new Vector3(side * 1.18, 0.72, 0.45), new Vector3(side * 1.18, 0.72, -0.55), 0.05, 8);
+    body.strut(mats.darkSteelMat, new Vector3(side * 1.18, 0.72, -3.25), new Vector3(side * 1.18, 0.72, -3.78), 0.05, 8);
+    for (const axle of spec.axles.slice(1)) {
+      addWheelArchTrim(body, mats.panelGapMat, side * 1.21, axle.wheelRadiusM, axle.zOffsetM, 0.68, 0.05);
+      addWheelWellDetail(body, mats, side, side * 1.2, axle.wheelRadiusM, axle.zOffsetM, axle.wheelRadiusM, mud);
+    }
+    // Mudflap with cream stripe behind the tandem
+    body.box(mats.rubberMat, 0.46, 0.52, 0.035, { pos: [side * 1.02, 0.52, -3.68] }, 0.015);
+    body.box(mats.creamMat, 0.46, 0.09, 0.04, { pos: [side * 1.02, 0.36, -3.685] }, 0.01);
+    mud.plane(mats.mudMat, 0.5, 0.55, { pos: [side * 1.02, 0.52, -3.71], rot: [0, Math.PI, 0] });
+  }
+  addDeformable(beveled(2.3, 0.78, 0.09, 0.03), 'tailgate', 'chassis', mats.primaryMat, [0, 1.38, -3.78], 0.42);
+  for (const ry of [1.16, 1.38, 1.6]) {
+    body.box(mats.accentMat, 2.26, 0.07, 0.045, { pos: [0, ry, -3.84] }, 0.015);
+  }
+  body.box(mats.creamMat, 2.26, 0.08, 0.045, { pos: [0, 1.72, -3.84] }, 0.012);
+  for (const side of [-1, 1]) {
+    body.strut(
+      mats.chromeMat,
+      new Vector3(side * 1.14, 1.62, -3.6),
+      new Vector3(side * 1.05, 1.35, -3.84),
+      0.022,
+      6,
+    );
+    body.box(mats.darkSteelMat, 0.14, 0.1, 0.06, { pos: [side * 0.95, 1.0, -3.84] }, 0.015);
+    addTailLightCluster(body, mats, side * 0.86, 0.84, -3.86, side < 0 ? mats.leftSignalMat : mats.rightSignalMat);
+  }
+  body.box(mats.darkSteelMat, 2.3, 0.14, 0.1, { pos: [0, 0.62, -3.9] }, 0.03);
+  mud.plane(mats.mudMat, 2.2, 0.9, { pos: [0, 1.15, -3.875], rot: [0, Math.PI, 0] });
 
-  // 6 Dynamic Cargo Crates inside bed
+  // Cargo: mixed crates / tarped loads / barrel pallets (toggleable)
   const cargoCrates: Mesh[] = [];
   const cratePositions = [
-    new Vector3(-0.54, 1.48, -0.2),
-    new Vector3(0.54, 1.48, -0.2),
-    new Vector3(-0.54, 1.48, -1.55),
-    new Vector3(0.54, 1.48, -1.55),
-    new Vector3(-0.54, 1.48, -2.9),
-    new Vector3(0.54, 1.48, -2.9),
+    new Vector3(-0.54, 1.5, -0.2),
+    new Vector3(0.54, 1.5, -0.2),
+    new Vector3(-0.54, 1.5, -1.55),
+    new Vector3(0.54, 1.5, -1.55),
+    new Vector3(-0.54, 1.5, -2.9),
+    new Vector3(0.54, 1.5, -2.9),
   ];
+  const crateVariants = ['crate', 'tarp', 'barrels', 'crate', 'tarp', 'crate'] as const;
   for (let c = 0; c < cratePositions.length; c++) {
-    const crate = CreateBox(
-      `${prefix}-cargo-crate-${c}`,
-      { width: 0.94, height: 0.92, depth: 1.16 },
-      scene,
-    );
+    const crate = createCargoCrate(scene, prefix, `${c}`, 0.94, 0.92, 1.16, crateVariants[c], mats, allMeshes);
     crate.parent = bodyRoot;
     crate.position.copyFrom(cratePositions[c]);
-    crate.material = mats.crateWoodMat;
     crate.isVisible = false;
+    for (const child of crate.getChildMeshes()) child.isVisible = false;
     cargoCrates.push(crate);
-    allMeshes.push(crate);
   }
 
-  // 7. Modeled Cab Interior & LHD/RHD Dynamic Driver Rig
+  /* ---------------- Cab interior ----------------------------------- */
+  body.box(mats.interiorTrimMat, 2.1, 0.26, 0.46, { pos: [0, 1.7, 2.08] }, 0.06);
+  body.box(mats.panelGapMat, 2.12, 0.06, 0.5, { pos: [0, 1.85, 2.06] }, 0.02);
+  body.box(mats.interiorTrimMat, 0.7, 0.34, 0.06, { pos: [-0.55, 1.42, 2.24] }, 0.02);
+  body.box(mats.chromeMat, 0.18, 0.03, 0.03, { pos: [-0.55, 1.52, 2.2] }, 0.01);
+  body.box(mats.interiorTrimMat, 0.38, 0.5, 0.98, { pos: [0, 1.34, 1.8] }, 0.06);
+  body.box(mats.seatFabricMat, 0.34, 0.07, 0.55, { pos: [0, 1.62, 1.62] }, 0.03);
+  // Gear lever with boot + knob, handbrake, diff-lock levers
+  body.capsule(mats.rubberMat, 0.075, 0.1, { pos: [0, 1.52, 1.86] }, 10);
+  body.strut(mats.chromeMat, new Vector3(0, 1.56, 1.86), new Vector3(0.03, 1.92, 1.78), 0.03, 8);
+  body.sphere(mats.panelGapMat, 0.075, { pos: [0.03, 1.94, 1.77] }, 12);
+  body.strut(mats.darkSteelMat, new Vector3(0.24, 1.45, 1.55), new Vector3(0.26, 1.68, 1.42), 0.035, 8);
+  for (let lv = 0; lv < 2; lv++) {
+    body.strut(
+      mats.darkSteelMat,
+      new Vector3(-0.18 + lv * 0.12, 1.5, 1.62),
+      new Vector3(-0.2 + lv * 0.12, 1.74, 1.56),
+      0.024,
+      8,
+    );
+    body.sphere(mats.markerMat, 0.045, { pos: [-0.2 + lv * 0.12, 1.76, 1.55] }, 10);
+  }
+  // Interior sun visors + rear cab storage shelf
+  for (const side of [-1, 1]) {
+    body.box(mats.headlinerMat, 0.72, 0.03, 0.26, {
+      pos: [side * 0.55, 2.68, 2.18],
+      rot: [0.5, 0, 0],
+    }, 0.012);
+  }
+  body.box(mats.interiorTrimMat, 1.9, 0.05, 0.34, { pos: [0, 2.62, 1.08] }, 0.015);
+  body.box(mats.tarpMat, 0.55, 0.22, 0.28, { pos: [-0.5, 2.76, 1.08] }, 0.06);
+  body.box(mats.crateWoodMat, 0.42, 0.2, 0.26, { pos: [0.45, 2.75, 1.08] }, 0.03);
+
   const lhdXOffset = -0.56;
   const rhdXOffset = 0.56;
   const driverBaseY = 1.14;
   const driverBaseZ = 1.56;
-
-  // Co-driver static bench/seat frame + center console
-  const consoleBox = CreateBox(
-    `${prefix}-center-console`,
-    { width: 0.36, height: 0.48, depth: 0.95 },
-    scene,
-  );
-  consoleBox.parent = bodyRoot;
-  consoleBox.position.set(0, 1.32, 1.82);
-  consoleBox.material = mats.interiorTrimMat;
-  allMeshes.push(consoleBox);
-
-  const shifter = CreateCylinder(
-    `${prefix}-shifter`,
-    { height: 0.44, diameter: 0.032, tessellation: 8 },
-    scene,
-  );
-  shifter.parent = bodyRoot;
-  shifter.position.set(0, 1.66, 1.72);
-  shifter.rotation.x = -0.16;
-  shifter.material = mats.chromeMat;
-  allMeshes.push(shifter);
-
-  const dashFullShelf = CreateBox(
-    `${prefix}-dash-shelf`,
-    { width: 2.08, height: 0.24, depth: 0.42 },
-    scene,
-  );
-  dashFullShelf.parent = bodyRoot;
-  dashFullShelf.position.set(0, 1.72, 2.06);
-  dashFullShelf.material = mats.interiorTrimMat;
-  allMeshes.push(dashFullShelf);
-
   const seatGroup = new TransformNode(`${prefix}-driver-seat-grp`, scene);
   seatGroup.parent = bodyRoot;
   createDriverSeatAssembly(scene, prefix, seatGroup, mats, allMeshes);
+  const coSeatGroup = new TransformNode(`${prefix}-codriver-seat-grp`, scene);
+  coSeatGroup.parent = bodyRoot;
+  createDriverSeatAssembly(scene, `${prefix}-co`, coSeatGroup, mats, allMeshes);
 
   const dashClusterPivot = new TransformNode(`${prefix}-dash-cluster-piv`, scene);
   dashClusterPivot.parent = bodyRoot;
-  const gauges = createDashboardWithNeedles(
-    scene,
-    prefix,
-    dashClusterPivot,
-    110,
-    spec.redlineRpm,
-    mats,
-    allMeshes,
-  );
-
+  const gauges = createDashboardWithNeedles(scene, prefix, dashClusterPivot, 110, spec.redlineRpm, mats, allMeshes);
   const steeringColumnPivot = new TransformNode(`${prefix}-steer-col-piv`, scene);
   steeringColumnPivot.parent = bodyRoot;
   steeringColumnPivot.rotation.x = 0.68;
-
   const steeringWheelPivot = new TransformNode(`${prefix}-steer-wheel-piv`, scene);
   steeringWheelPivot.parent = steeringColumnPivot;
   steeringWheelPivot.position.set(0, 0.06, 0);
   createSteeringWheelAssembly(scene, prefix, steeringColumnPivot, steeringWheelPivot, mats, allMeshes);
-
   const pedalsPivot = new TransformNode(`${prefix}-pedals-piv`, scene);
   pedalsPivot.parent = bodyRoot;
+  const pedalBatch = new MeshBatch(scene, `${prefix}-pedals`);
   for (const px of [-0.14, 0.0, 0.14]) {
-    const pedal = CreateBox(
-      `${prefix}-pedal-${px}`,
-      { width: 0.07, height: 0.14, depth: 0.03 },
-      scene,
-    );
-    pedal.parent = pedalsPivot;
-    pedal.position.set(px, 0.08, 0);
-    pedal.rotation.x = -0.45;
-    pedal.material = mats.darkSteelMat;
-    allMeshes.push(pedal);
+    pedalBatch.strut(mats.darkSteelMat, new Vector3(px, 0.22, 0.06), new Vector3(px, 0.08, 0), 0.025, 6);
+    pedalBatch.box(mats.rubberMat, 0.075, 0.15, 0.03, {
+      pos: [px, 0.07, -0.01],
+      rot: [-0.45, 0, 0],
+    }, 0.01);
   }
+  pedalBatch.build(pedalsPivot, allMeshes);
 
   const cabCameraAnchor = new TransformNode(`${prefix}-cam-cab`, scene);
   cabCameraAnchor.parent = bodyRoot;
   const cabLookTarget = new TransformNode(`${prefix}-cam-cab-look`, scene);
   cabLookTarget.parent = bodyRoot;
-
   const driverRig: DriverRigAnchors = {
     lhdXOffset,
     rhdXOffset,
@@ -615,146 +678,18 @@ export function buildGarudaTruckBundle(
     cabLookTarget,
   };
 
-  // 8. Side & Interior Mirrors
   const mirrors: MirrorUnit[] = [
-    createMirrorUnit(
-      scene,
-      prefix,
-      'left',
-      bodyRoot,
-      new Vector3(-1.26, 2.24, 2.15),
-      -0.24,
-      0.2,
-      0.38,
-      true,
-      mats,
-      allMeshes,
-    ),
-    createMirrorUnit(
-      scene,
-      prefix,
-      'right',
-      bodyRoot,
-      new Vector3(1.26, 2.24, 2.15),
-      0.24,
-      0.2,
-      0.38,
-      true,
-      mats,
-      allMeshes,
-    ),
-    createMirrorUnit(
-      scene,
-      prefix,
-      'interior',
-      bodyRoot,
-      new Vector3(0, 2.66, 2.14),
-      0,
-      0.24,
-      0.08,
-      false,
-      mats,
-      allMeshes,
-    ),
+    createMirrorUnit(scene, prefix, 'left', bodyRoot, new Vector3(-1.28, 2.26, 2.15), -0.24, 0.2, 0.4, true, mats, allMeshes),
+    createMirrorUnit(scene, prefix, 'right', bodyRoot, new Vector3(1.28, 2.26, 2.15), 0.24, 0.2, 0.4, true, mats, allMeshes),
+    createMirrorUnit(scene, prefix, 'interior', bodyRoot, new Vector3(0, 2.66, 2.14), 0, 0.26, 0.09, false, mats, allMeshes),
   ];
-
   for (const m of mirrors) {
     if (m.id !== 'interior') {
       registerDeformableMesh(m.mesh, `mirror-${m.id}`, 'chassis', deformableParts, 0.65);
     }
   }
 
-  // 9. Lights (Headlights + Spots, Brake, Reverse, Turn Signals, Roof Markers)
-  const headlightEmissiveMeshes: Mesh[] = [];
-  const headlightSpots: SpotLight[] = [];
-  const leftSignalMeshes: Mesh[] = [];
-  const rightSignalMeshes: Mesh[] = [];
-  const tailBrakeMeshes: Mesh[] = [];
-  const reverseLightMeshes: Mesh[] = [];
-  const markerLightMeshes: Mesh[] = [];
-
-  for (const side of [-1, 1]) {
-    const hl = CreateBox(
-      `${prefix}-hl-${side}`,
-      { width: 0.28, height: 0.16, depth: 0.08 },
-      scene,
-    );
-    hl.parent = bodyRoot;
-    hl.position.set(side * 0.78, 1.18, 3.8);
-    hl.material = mats.headlightMat;
-    headlightEmissiveMeshes.push(hl);
-    allMeshes.push(hl);
-
-    const spot = createHeadlightSpotlight(
-      scene,
-      `${prefix}-hl-spot-${side}`,
-      bodyRoot,
-      new Vector3(side * 0.78, 1.18, 3.92),
-    );
-    headlightSpots.push(spot);
-
-    const frontSig = CreateBox(
-      `${prefix}-fsig-${side}`,
-      { width: 0.14, height: 0.11, depth: 0.08 },
-      scene,
-    );
-    frontSig.parent = bodyRoot;
-    frontSig.position.set(side * 1.02, 1.18, 3.76);
-    frontSig.material = side < 0 ? mats.leftSignalMat : mats.rightSignalMat;
-    if (side < 0) leftSignalMeshes.push(frontSig);
-    else rightSignalMeshes.push(frontSig);
-    allMeshes.push(frontSig);
-
-    const tail = CreateBox(
-      `${prefix}-tail-${side}`,
-      { width: 0.26, height: 0.12, depth: 0.06 },
-      scene,
-    );
-    tail.parent = bodyRoot;
-    tail.position.set(side * 0.9, 0.84, -3.86);
-    tail.material = mats.brakeMat;
-    tailBrakeMeshes.push(tail);
-    allMeshes.push(tail);
-
-    const rev = CreateBox(
-      `${prefix}-rev-${side}`,
-      { width: 0.14, height: 0.1, depth: 0.06 },
-      scene,
-    );
-    rev.parent = bodyRoot;
-    rev.position.set(side * 0.64, 0.84, -3.86);
-    rev.material = mats.reverseMat;
-    reverseLightMeshes.push(rev);
-    allMeshes.push(rev);
-
-    const rearSig = CreateBox(
-      `${prefix}-rsig-${side}`,
-      { width: 0.14, height: 0.12, depth: 0.06 },
-      scene,
-    );
-    rearSig.parent = bodyRoot;
-    rearSig.position.set(side * 1.12, 0.84, -3.86);
-    rearSig.material = side < 0 ? mats.leftSignalMat : mats.rightSignalMat;
-    if (side < 0) leftSignalMeshes.push(rearSig);
-    else rightSignalMeshes.push(rearSig);
-    allMeshes.push(rearSig);
-  }
-
-  for (const mx of [-0.65, 0, 0.65]) {
-    const marker = CreateBox(
-      `${prefix}-marker-${mx}`,
-      { width: 0.12, height: 0.06, depth: 0.08 },
-      scene,
-    );
-    marker.parent = bodyRoot;
-    marker.position.set(mx, 2.95, 2.28);
-    marker.material = mats.markerMat;
-    markerLightMeshes.push(marker);
-    allMeshes.push(marker);
-  }
-
-  // Registration plates (fictional, original): flush on bumper/tailgate,
-  // inside the existing vehicle envelope, visual only.
+  // Registration plates (fictional, original)
   const drawTruckPlate = (ctx: CanvasRenderingContext2D, w: number, h: number) => {
     ctx.fillStyle = '#e8e6df';
     ctx.fillRect(0, 0, w, h);
@@ -770,72 +705,71 @@ export function buildGarudaTruckBundle(
   };
   const frontPlate = createTextPlate(scene, prefix, 'plate-front', 0.46, 0.12, drawTruckPlate);
   frontPlate.parent = bodyRoot;
-  frontPlate.position.set(0, 0.84, 3.985);
+  frontPlate.position.set(0, 0.82, 3.99);
   allMeshes.push(frontPlate);
   const rearPlate = createTextPlate(scene, prefix, 'plate-rear', 0.46, 0.12, drawTruckPlate);
   rearPlate.parent = bodyRoot;
-  rearPlate.position.set(0, 1.18, -3.82);
+  rearPlate.position.set(0, 1.18, -3.87);
   rearPlate.rotation.y = Math.PI;
   allMeshes.push(rearPlate);
-
-  // 10. 6x4 Wheel & Suspension Assemblies
-  const wheels: WheelAssembly[] = [];
-  for (let a = 0; a < spec.axles.length; a++) {
-    wheels.push(
-      createDetailedWheelAssembly(
-        scene,
-        prefix,
-        a,
-        spec.axles[a],
-        'left',
-        chassisRoot,
-        mats,
-        allMeshes,
-      ),
-    );
-    wheels.push(
-      createDetailedWheelAssembly(
-        scene,
-        prefix,
-        a,
-        spec.axles[a],
-        'right',
-        chassisRoot,
-        mats,
-        allMeshes,
-      ),
-    );
+  // Door fleet lettering plates
+  for (const side of [-1, 1]) {
+    const doorPlate = createTextPlate(scene, prefix, `door-lettering-${side}`, 0.78, 0.2, (ctx, w, h) => {
+      ctx.fillStyle = '#e6dcc4';
+      ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = '#2a2f38';
+      ctx.lineWidth = 6;
+      ctx.strokeRect(3, 3, w - 6, h - 6);
+      ctx.fillStyle = '#2a2f38';
+      ctx.textAlign = 'center';
+      ctx.font = `bold ${Math.round(h * 0.42)}px sans-serif`;
+      ctx.fillText('HIMALAYA HEAVY', w / 2, h * 0.45);
+      ctx.font = `bold ${Math.round(h * 0.3)}px sans-serif`;
+      ctx.fillText('GARUDA K-650 · 6x4', w / 2, h * 0.82);
+    });
+    doorPlate.parent = bodyRoot;
+    doorPlate.position.set(side * 1.155, 1.62, 1.66);
+    doorPlate.rotation.y = (side * Math.PI) / 2;
+    allMeshes.push(doorPlate);
   }
 
-  // 11. Camera Anchors (chase, cab, hood, orbit)
+  // Merge the static body + mud decals (decals untracked: no cast shadow)
+  body.build(bodyRoot, allMeshes, { onMesh: routeBatchMesh });
+  mud.build(bodyRoot, allMeshes, { receiveShadows: false, trackInAllMeshes: false });
+
+  const wheels: WheelAssembly[] = [];
+  for (let a = 0; a < spec.axles.length; a++) {
+    wheels.push(createDetailedWheelAssembly(scene, prefix, a, spec.axles[a], 'left', chassisRoot, mats, allMeshes));
+    wheels.push(createDetailedWheelAssembly(scene, prefix, a, spec.axles[a], 'right', chassisRoot, mats, allMeshes));
+  }
+
   const makeAnchor = (name: string, pos: Vector3): TransformNode => {
     const node = new TransformNode(name, scene);
     node.parent = bodyRoot;
     node.position.copyFrom(pos);
     return node;
   };
-
   const cameraAnchors: Record<CameraMode, TransformNode> = {
     chase: makeAnchor(`${prefix}-cam-chase`, new Vector3(1.25, 6.3, -12.5)),
     cab: cabCameraAnchor,
     hood: makeAnchor(`${prefix}-cam-hood`, new Vector3(0, 2.15, 2.45)),
-    passenger: makeAnchor(prefix + '-cam-passenger', new Vector3(0, 2.5, 0)),
-    wheel: makeAnchor(prefix + '-cam-wheel', new Vector3(2.15, 0.95, spec.axles[0].zOffsetM - 1.5)),
+    passenger: makeAnchor(`${prefix}-cam-passenger`, new Vector3(0, 2.5, 0)),
+    wheel: makeAnchor(`${prefix}-cam-wheel`, new Vector3(2.15, 0.95, spec.axles[0].zOffsetM - 1.5)),
     orbit: makeAnchor(`${prefix}-cam-orbit`, new Vector3(5.6, 3.2, -5.8)),
   };
-
   const cameraLookTargets: Record<CameraMode, TransformNode> = {
     chase: makeAnchor(`${prefix}-look-chase`, new Vector3(0, 1.5, 6.0)),
     cab: cabLookTarget,
     hood: makeAnchor(`${prefix}-look-hood`, new Vector3(0, 1.5, 18.0)),
-    passenger: makeAnchor(prefix + '-look-passenger', new Vector3(0.18, 1.85, 3)),
-    wheel: makeAnchor(prefix + '-look-wheel', new Vector3(1, 0.58, spec.axles[0].zOffsetM)),
+    passenger: makeAnchor(`${prefix}-look-passenger`, new Vector3(0.18, 1.85, 3)),
+    wheel: makeAnchor(`${prefix}-look-wheel`, new Vector3(1, 0.58, spec.axles[0].zOffsetM)),
     orbit: makeAnchor(`${prefix}-look-orbit`, new Vector3(0, 1.5, 0)),
   };
 
   const setDriveHand = (hand: DriveHand): void => {
     const x = hand === 'LHD' ? driverRig.lhdXOffset : driverRig.rhdXOffset;
     driverRig.seatGroup.position.set(x, driverRig.baseY, driverRig.baseZ);
+    coSeatGroup.position.set(-x, driverRig.baseY, driverRig.baseZ);
     driverRig.steeringColumnPivot.position.set(x, driverRig.baseY + 0.62, driverRig.baseZ + 0.36);
     driverRig.dashClusterPivot.position.set(x, driverRig.baseY + 0.66, driverRig.baseZ + 0.52);
     driverRig.pedalsPivot.position.set(x, driverRig.baseY + 0.04, driverRig.baseZ + 0.56);
@@ -850,17 +784,17 @@ export function buildGarudaTruckBundle(
       driverRig.baseZ + driverRig.cabLookOffset.z,
     );
   };
-
   setDriveHand(initialDriveHand);
 
   const setCargoLoadRatio = (ratio: number): void => {
     const clamped = Math.max(0, Math.min(1, ratio));
     const visibleCount = clamped <= 0.01 ? 0 : Math.ceil(clamped * cargoCrates.length);
     for (let i = 0; i < cargoCrates.length; i++) {
-      cargoCrates[i].isVisible = i < visibleCount;
+      const vis = i < visibleCount;
+      cargoCrates[i].isVisible = vis;
+      for (const child of cargoCrates[i].getChildMeshes()) child.isVisible = vis;
     }
   };
-
   const setPassengerCount = (_count: number): void => {
     // Truck only carries driver/co-driver in cab
   };
@@ -916,9 +850,7 @@ export function buildGarudaTruckBundle(
         m.reflectiveMaterial.dispose();
         m.rttMaterial.dispose();
       }
-      for (const s of headlightSpots) {
-        s.dispose();
-      }
+      for (const s of headlightSpots) s.dispose();
       gauges.dashFaceTexture.dispose();
       windshieldOverlay.texture.dispose();
       chassisRoot.dispose(false, true);

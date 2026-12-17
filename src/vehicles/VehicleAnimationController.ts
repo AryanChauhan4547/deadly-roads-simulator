@@ -13,7 +13,7 @@ import type {
   VehicleTelemetry,
   WeatherId,
 } from '../schemas/index.ts';
-import { hexToColor3 } from './VehicleBuilderShared.ts';
+import { mutedPaintColor } from './VehicleBuilderShared.ts';
 import type { MirrorUnit, VehicleMeshBundle } from './VehicleMeshTypes.ts';
 
 function clamp(v: number, min: number, max: number): number {
@@ -70,11 +70,11 @@ export class VehicleAnimationController {
   public applyCustomization(paintHex: string, accentHex: string, driveHand: DriveHand): void {
     if (paintHex !== this.currentPrimaryHex) {
       this.currentPrimaryHex = paintHex;
-      this.bundle.paintTargets.primaryMaterial.albedoColor = hexToColor3(paintHex);
+      this.bundle.paintTargets.primaryMaterial.albedoColor = mutedPaintColor(paintHex, 0.3, 0.9);
     }
     if (accentHex !== this.currentAccentHex) {
       this.currentAccentHex = accentHex;
-      this.bundle.paintTargets.accentMaterial.albedoColor = hexToColor3(accentHex);
+      this.bundle.paintTargets.accentMaterial.albedoColor = mutedPaintColor(accentHex, 0.12, 1.12);
     }
     if (driveHand !== this.activeDriveHand) {
       this.activeDriveHand = driveHand;

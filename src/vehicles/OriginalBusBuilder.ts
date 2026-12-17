@@ -1,13 +1,20 @@
 import type { SpotLight } from '@babylonjs/core/Lights/spotLight';
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
-import { CreateCylinder } from '@babylonjs/core/Meshes/Builders/cylinderBuilder';
-import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder';
+import type { Material } from '@babylonjs/core/Materials/material';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
 import type { CameraMode, DriveHand, VehicleSpec } from '../schemas/index.ts';
 import {
+  MeshBatch,
+  addHeadlightUnit,
+  addLeafSpring,
+  addTailLightCluster,
+  addWheelArchTrim,
+  addWheelWellDetail,
+  createBeveledBoxMesh,
+  createCargoCrate,
   createDashboardWithNeedles,
   createDetailedWheelAssembly,
   createDriverSeatAssembly,
@@ -30,6 +37,12 @@ import type {
   WiperUnit,
 } from './VehicleMeshTypes.ts';
 
+/**
+ * Himachal Sherpa alpine coach — original procedural model (Milestone 2).
+ * Static body/interior detail merges per material; folding doors, wipers,
+ * mirrors, wheels, passengers and roof cargo keep their animated pivots and
+ * toggle hooks. Dimensions, axle positions and camera anchors are unchanged.
+ */
 export function buildHimachalBusBundle(
   scene: Scene,
   spec: VehicleSpec,
@@ -43,577 +56,566 @@ export function buildHimachalBusBundle(
   const deformableParts: DeformablePart[] = [];
   const primaryMeshes: Mesh[] = [];
   const accentMeshes: Mesh[] = [];
+  const headlightEmissiveMeshes: Mesh[] = [];
+  const headlightSpots: SpotLight[] = [];
+  const leftSignalMeshes: Mesh[] = [];
+  const rightSignalMeshes: Mesh[] = [];
+  const tailBrakeMeshes: Mesh[] = [];
+  const reverseLightMeshes: Mesh[] = [];
+  const markerLightMeshes: Mesh[] = [];
 
   const chassisRoot = new TransformNode(`${prefix}-chassis-root`, scene);
   chassisRoot.rotationQuaternion = Quaternion.Identity();
-
   const bodyRoot = new TransformNode(`${prefix}-body-root`, scene);
   bodyRoot.parent = chassisRoot;
 
-  const trackPrimary = (m: Mesh) => {
-    m.material = mats.primaryMat;
-    primaryMeshes.push(m);
-    allMeshes.push(m);
-  };
-  const trackAccent = (m: Mesh) => {
-    m.material = mats.accentMat;
-    accentMeshes.push(m);
-    allMeshes.push(m);
+  const body = new MeshBatch(scene, `${prefix}-body`);
+  const mud = new MeshBatch(scene, `${prefix}-mud`);
+  const routeBatchMesh = (mesh: Mesh, material: Material): void => {
+    if (material === mats.primaryMat) primaryMeshes.push(mesh);
+    else if (material === mats.accentMat) accentMeshes.push(mesh);
+    else if (material === mats.headlightMat) headlightEmissiveMeshes.push(mesh);
+    else if (material === mats.brakeMat) tailBrakeMeshes.push(mesh);
+    else if (material === mats.reverseMat) reverseLightMeshes.push(mesh);
+    else if (material === mats.leftSignalMat) leftSignalMeshes.push(mesh);
+    else if (material === mats.rightSignalMat) rightSignalMeshes.push(mesh);
+    else if (material === mats.markerMat) markerLightMeshes.push(mesh);
   };
 
-  // 1. Heavy Coach Underframe & Underfloor Luggage Bays (L = 10.1m: z in [-5.05, +5.05])
-  const floorDeck = CreateBox(
-    `${prefix}-floor-deck`,
-    { width: 2.42, height: 0.16, depth: 10.0 },
-    scene,
-  );
-  floorDeck.parent = bodyRoot;
-  floorDeck.position.set(0, 1.06, 0);
-  floorDeck.material = mats.interiorTrimMat;
-  allMeshes.push(floorDeck);
-  registerDeformableMesh(floorDeck, 'floor-deck', 'chassis', deformableParts, 0.15);
+  let panelCounter = 0;
+  const addDeformable = (
+    mesh: Mesh,
+    id: string,
+    component: DeformablePart['associatedComponent'],
+    material: Material,
+    pos: readonly [number, number, number],
+    sensitivity: number,
+  ): Mesh => {
+    mesh.parent = bodyRoot;
+    mesh.position.set(pos[0], pos[1], pos[2]);
+    mesh.material = material;
+    mesh.receiveShadows = true;
+    mesh.isPickable = false;
+    if (material === mats.primaryMat) primaryMeshes.push(mesh);
+    if (material === mats.accentMat) accentMeshes.push(mesh);
+    allMeshes.push(mesh);
+    registerDeformableMesh(mesh, id, component, deformableParts, sensitivity);
+    return mesh;
+  };
+  const beveled = (w: number, h: number, d: number, bevel = 0.03): Mesh =>
+    createBeveledBoxMesh(`${prefix}-panel-${panelCounter++}`, scene, w, h, d, bevel);
 
-  // Underfloor luggage bay skirt panels between front (+2.65) and rear (-2.65) axles
+  /* ---------------- Underframe, driveline, tanks ------------------- */
+  addDeformable(beveled(2.42, 0.16, 10.0, 0.04), 'floor-deck', 'chassis', mats.interiorTrimMat, [0, 1.06, 0], 0.15);
+  for (const side of [-1, 1]) {
+    body.box(mats.chassisSteelMat, 0.13, 0.28, 9.6, { pos: [side * 0.46, 0.68, 0] }, 0.02);
+    body.box(mats.chassisSteelMat, 0.18, 0.04, 9.6, { pos: [side * 0.46, 0.84, 0] }, 0.01);
+  }
+  for (let c = 0; c < 8; c++) {
+    body.box(mats.chassisSteelMat, 0.95, 0.15, 0.14, { pos: [0, 0.67, -4.2 + c * 1.2] }, 0.02);
+  }
+  for (const axle of spec.axles) {
+    const hubY = axle.wheelRadiusM;
+    body.cyl(mats.chassisSteelMat, axle.trackWidthM - 0.28, 0.15, {
+      pos: [0, hubY, axle.zOffsetM],
+      rot: [0, 0, Math.PI / 2],
+    }, 12);
+    body.sphere(mats.darkSteelMat, 0.4, { pos: [0, hubY, axle.zOffsetM], scale: [0.85, 1, 1.1] }, 16);
+    for (const side of [-1, 1]) {
+      addLeafSpring(body, mats, side * 0.54, hubY + 0.15, axle.zOffsetM, 1.3);
+      addWheelArchTrim(body, mats.panelGapMat, side * 1.23, hubY, axle.zOffsetM, 0.64, 0.05);
+      addWheelWellDetail(body, mats, side, side * 1.22, hubY, axle.zOffsetM, axle.wheelRadiusM, mud);
+      // Mudflap behind each axle
+      body.box(mats.rubberMat, 0.44, 0.44, 0.035, {
+        pos: [side * 1.04, 0.42, axle.zOffsetM - 0.72],
+      }, 0.015);
+      body.box(mats.creamMat, 0.44, 0.08, 0.04, {
+        pos: [side * 1.04, 0.28, axle.zOffsetM - 0.73],
+      }, 0.01);
+    }
+  }
+  body.box(mats.darkSteelMat, 0.55, 0.42, 0.75, { pos: [0, 0.66, 0.4] }, 0.06);
+  body.strut(mats.darkSteelMat, new Vector3(0, 0.62, 0.1), new Vector3(0, 0.56, -2.35), 0.09, 10);
+  body.strut(mats.darkSteelMat, new Vector3(0, 0.62, 0.75), new Vector3(0, 0.56, 2.35), 0.085, 10);
+  body.box(mats.darkSteelMat, 0.85, 0.6, 1.3, { pos: [0, 0.72, -4.25] }, 0.08);
+  body.capsule(mats.creamMat, 0.24, 0.9, {
+    pos: [0.88, 0.66, 1.55],
+    rot: [Math.PI / 2, 0, 0],
+  }, 16);
+  for (const tz of [1.2, 1.55, 1.9]) {
+    body.torus(mats.panelGapMat, 0.49, 0.035, { pos: [0.88, 0.66, tz], rot: [Math.PI / 2, 0, 0] });
+  }
+  body.capsule(mats.darkSteelMat, 0.13, 0.6, {
+    pos: [-0.5, 0.56, -0.6],
+    rot: [0, 0, Math.PI / 2],
+  }, 12);
+  body.strut(mats.darkSteelMat, new Vector3(0.35, 0.6, -4.7), new Vector3(0.85, 0.48, -5.05), 0.1, 10);
+  body.cyl(mats.chromeMat, 0.22, 0.115, { pos: [0.88, 0.46, -5.12], rot: [Math.PI / 2 - 0.25, 0, 0] }, 12);
+
+  // Underfloor luggage bays (deformable doors) + seams, hinges, handles
   for (const side of [-1, 1]) {
     for (let b = 0; b < 3; b++) {
-      const bayDoor = CreateBox(
-        `${prefix}-luggage-bay-${side}-${b}`,
-        { width: 0.08, height: 0.54, depth: 1.18 },
-        scene,
-      );
-      bayDoor.parent = bodyRoot;
-      bayDoor.position.set(side * 1.2, 0.72, -1.25 + b * 1.25);
-      trackAccent(bayDoor);
-      registerDeformableMesh(
-        bayDoor,
+      const bayZ = -1.25 + b * 1.25;
+      addDeformable(
+        beveled(0.08, 0.56, 1.18, 0.025),
         `luggage-${side}-${b}`,
         'chassis',
-        deformableParts,
+        mats.accentMat,
+        [side * 1.2, 0.72, bayZ],
         0.35,
       );
-
-      const handle = CreateBox(
-        `${prefix}-bay-handle-${side}-${b}`,
-        { width: 0.04, height: 0.04, depth: 0.14 },
-        scene,
-      );
-      handle.parent = bodyRoot;
-      handle.position.set(side * 1.25, 0.62, -1.25 + b * 1.25);
-      handle.material = mats.chromeMat;
-      allMeshes.push(handle);
+      body.box(mats.panelGapMat, 0.02, 0.5, 0.025, { pos: [side * 1.245, 0.72, bayZ - 0.56] }, 0.006);
+      body.box(mats.panelGapMat, 0.02, 0.025, 1.12, { pos: [side * 1.245, 0.97, bayZ] }, 0.006);
+      body.box(mats.chromeMat, 0.04, 0.045, 0.16, { pos: [side * 1.26, 0.6, bayZ] }, 0.012);
+      body.cyl(mats.chromeMat, 0.03, 0.04, {
+        pos: [side * 1.25, 0.82, bayZ + 0.3],
+        rot: [0, 0, Math.PI / 2],
+      }, 8);
+      for (const hz of [-0.42, 0.42]) {
+        body.box(mats.darkSteelMat, 0.04, 0.07, 0.09, { pos: [side * 1.25, 0.95, bayZ + hz] }, 0.01);
+      }
     }
+    body.box(mats.accentMat, 0.08, 0.5, 1.32, { pos: [side * 1.2, 0.8, 4.32] }, 0.03);
+    body.box(mats.accentMat, 0.08, 0.52, 1.32, { pos: [side * 1.2, 0.82, -4.32] }, 0.03);
+    body.box(mats.panelGapMat, 0.03, 0.04, 9.7, { pos: [side * 1.23, 0.46, 0] }, 0.01);
+    mud.plane(mats.mudMat, 4.6, 0.62, {
+      pos: [side * 1.255, 0.68, -0.4],
+      rot: [0, (side * Math.PI) / 2, 0],
+    });
+  }
+  // Fuel flap + caps on the right flank
+  body.disc(mats.accentMat, 0.11, { pos: [1.25, 1.28, 1.95], rot: [0, Math.PI / 2, 0] }, 16);
+  body.disc(mats.panelGapMat, 0.055, { pos: [1.26, 1.28, 1.95], rot: [0, Math.PI / 2, 0] }, 12);
 
-    // Lower body skirt ahead of front axle & behind rear axle
-    const frontSkirt = CreateBox(
-      `${prefix}-front-skirt-${side}`,
-      { width: 0.08, height: 0.48, depth: 1.35 },
-      scene,
-    );
-    frontSkirt.parent = bodyRoot;
-    frontSkirt.position.set(side * 1.2, 0.8, 4.35);
-    trackAccent(frontSkirt);
-
-    const rearSkirt = CreateBox(
-      `${prefix}-rear-skirt-${side}`,
-      { width: 0.08, height: 0.5, depth: 1.35 },
-      scene,
-    );
-    rearSkirt.parent = bodyRoot;
-    rearSkirt.position.set(side * 1.2, 0.82, -4.35);
-    trackAccent(rearSkirt);
+  addDeformable(beveled(2.44, 0.34, 0.22, 0.07), 'front-bumper', 'chassis', mats.accentMat, [0, 0.68, 5.02], 0.45);
+  addDeformable(beveled(2.44, 0.32, 0.2, 0.07), 'rear-bumper', 'chassis', mats.accentMat, [0, 0.7, -5.02], 0.45);
+  body.box(mats.panelGapMat, 2.26, 0.05, 0.18, { pos: [0, 0.88, 5.02] }, 0.015);
+  for (const side of [-1, 1]) {
+    body.cyl(mats.panelGapMat, 0.07, 0.16, {
+      pos: [side * 0.98, 0.68, 5.12],
+      rot: [Math.PI / 2, 0, 0],
+    }, 14);
+    body.disc(mats.headlightMat, 0.064, { pos: [side * 0.98, 0.68, 5.16] }, 14);
   }
 
-  // Front & Rear Mountain Bumpers
-  const frontBumper = CreateBox(
-    `${prefix}-front-bumper`,
-    { width: 2.44, height: 0.32, depth: 0.2 },
-    scene,
-  );
-  frontBumper.parent = bodyRoot;
-  frontBumper.position.set(0, 0.68, 5.02);
-  trackAccent(frontBumper);
-  registerDeformableMesh(frontBumper, 'front-bumper', 'chassis', deformableParts, 0.45);
+  /* ---------------- Front + rear fascia ---------------------------- */
+  addDeformable(beveled(2.42, 0.9, 0.22, 0.09), 'front-fascia', 'chassis', mats.primaryMat, [0, 1.34, 4.95], 0.4);
+  body.box(mats.creamMat, 2.3, 0.14, 0.06, { pos: [0, 1.72, 5.04] }, 0.025);
+  body.box(mats.grilleMat, 1.3, 0.34, 0.06, { pos: [0, 1.12, 5.05] }, 0.025);
+  for (let s = 0; s < 4; s++) {
+    body.box(mats.chromeMat, 1.3, 0.03, 0.03, { pos: [0, 1.0 + s * 0.085, 5.09] }, 0.01);
+  }
+  body.cyl(mats.creamMat, 0.04, 0.15, { pos: [0, 1.5, 5.07], rot: [Math.PI / 2, 0, 0] }, 18);
+  body.cyl(mats.accentMat, 0.045, 0.095, { pos: [0, 1.5, 5.075], rot: [Math.PI / 2, 0, 0] }, 18);
+  for (const side of [-1, 1]) {
+    body.cyl(mats.primaryMat, 1.9, 0.17, { pos: [side * 1.17, 1.95, 4.88] }, 14);
+    addHeadlightUnit(body, mats, side * 0.92, 1.18, 5.03, side, side < 0 ? mats.leftSignalMat : mats.rightSignalMat);
+    headlightSpots.push(
+      createHeadlightSpotlight(scene, `${prefix}-hl-spot-${side}`, bodyRoot, new Vector3(side * 0.92, 1.18, 5.15)),
+    );
+  }
+  addDeformable(beveled(2.42, 1.08, 0.18, 0.07), 'rear-wall', 'engine', mats.primaryMat, [0, 1.44, -4.95], 0.38);
+  body.box(mats.primaryMat, 2.42, 0.26, 0.18, { pos: [0, 2.94, -4.94] }, 0.05);
+  body.box(mats.glassMat, 2.0, 0.86, 0.035, { pos: [0, 2.38, -4.985] }, 0.015);
+  body.box(mats.creamMat, 2.3, 0.14, 0.05, { pos: [0, 1.86, -5.03] }, 0.02);
+  // Rear engine louvers
+  body.box(mats.grilleMat, 1.5, 0.52, 0.05, { pos: [0, 1.32, -5.05] }, 0.02);
+  for (let l = 0; l < 6; l++) {
+    body.box(mats.panelGapMat, 1.5, 0.035, 0.03, {
+      pos: [0, 1.12 + l * 0.082, -5.08],
+      rot: [0.4, 0, 0],
+    }, 0.01);
+  }
+  for (const side of [-1, 1]) {
+    body.cyl(mats.primaryMat, 1.9, 0.17, { pos: [side * 1.17, 1.95, -4.88] }, 14);
+    addTailLightCluster(body, mats, side * 0.84, 1.02, -5.06, side < 0 ? mats.leftSignalMat : mats.rightSignalMat);
+    body.box(side < 0 ? mats.leftSignalMat : mats.rightSignalMat, 0.09, 0.42, 0.05, {
+      pos: [side * 1.14, 1.55, -5.04],
+    }, 0.02);
+  }
+  mud.plane(mats.mudMat, 2.25, 0.85, { pos: [0, 0.95, -5.14], rot: [0, Math.PI, 0] });
 
-  const rearBumper = CreateBox(
-    `${prefix}-rear-bumper`,
-    { width: 2.44, height: 0.3, depth: 0.18 },
-    scene,
-  );
-  rearBumper.parent = bodyRoot;
-  rearBumper.position.set(0, 0.7, -5.02);
-  trackAccent(rearBumper);
-  registerDeformableMesh(rearBumper, 'rear-bumper', 'chassis', deformableParts, 0.45);
-
-  // 2. Coach Lower Side Panels, Front Fascia, Rear Engine Bay & Pillars
-  const frontFascia = CreateBox(
-    `${prefix}-front-fascia`,
-    { width: 2.4, height: 0.88, depth: 0.2 },
-    scene,
-  );
-  frontFascia.parent = bodyRoot;
-  frontFascia.position.set(0, 1.32, 4.96);
-  trackPrimary(frontFascia);
-  registerDeformableMesh(frontFascia, 'front-fascia', 'chassis', deformableParts, 0.4);
-
-  const frontGrille = CreateBox(
-    `${prefix}-front-grille`,
-    { width: 1.48, height: 0.36, depth: 0.06 },
-    scene,
-  );
-  frontGrille.parent = bodyRoot;
-  frontGrille.position.set(0, 1.15, 5.05);
-  frontGrille.material = mats.darkSteelMat;
-  allMeshes.push(frontGrille);
-
-  const rearWall = CreateBox(
-    `${prefix}-rear-wall`,
-    { width: 2.4, height: 1.05, depth: 0.16 },
-    scene,
-  );
-  rearWall.parent = bodyRoot;
-  rearWall.position.set(0, 1.44, -4.96);
-  trackPrimary(rearWall);
-  registerDeformableMesh(rearWall, 'rear-wall', 'engine', deformableParts, 0.38);
-
-  const rearUpperHeader = CreateBox(
-    `${prefix}-rear-header`,
-    { width: 2.4, height: 0.24, depth: 0.16 },
-    scene,
-  );
-  rearUpperHeader.parent = bodyRoot;
-  rearUpperHeader.position.set(0, 2.94, -4.95);
-  trackPrimary(rearUpperHeader);
-
-  const rearWindow = CreateBox(
-    `${prefix}-rear-window`,
-    { width: 2.02, height: 0.88, depth: 0.04 },
-    scene,
-  );
-  rearWindow.parent = bodyRoot;
-  rearWindow.position.set(0, 2.38, -4.96);
-  rearWindow.material = mats.glassMat;
-  allMeshes.push(rearWindow);
-
-  // Right side solid beltline + panoramic windows (left side leaves door gap at z = +3.35..+4.35)
-  const rightSideBelt = CreateBox(
-    `${prefix}-side-belt-r`,
-    { width: 0.08, height: 0.72, depth: 9.85 },
-    scene,
-  );
-  rightSideBelt.parent = bodyRoot;
-  rightSideBelt.position.set(1.2, 1.46, 0);
-  trackPrimary(rightSideBelt);
-  registerDeformableMesh(rightSideBelt, 'side-belt-r', 'chassis', deformableParts, 0.35);
-
-  const leftSideBeltMain = CreateBox(
-    `${prefix}-side-belt-l-main`,
-    { width: 0.08, height: 0.72, depth: 8.3 },
-    scene,
-  );
-  leftSideBeltMain.parent = bodyRoot;
-  leftSideBeltMain.position.set(-1.2, 1.46, -0.78);
-  trackPrimary(leftSideBeltMain);
-  registerDeformableMesh(leftSideBeltMain, 'side-belt-l', 'chassis', deformableParts, 0.35);
-
-  const leftSideBeltFront = CreateBox(
-    `${prefix}-side-belt-l-front`,
-    { width: 0.08, height: 0.72, depth: 0.65 },
-    scene,
-  );
-  leftSideBeltFront.parent = bodyRoot;
-  leftSideBeltFront.position.set(-1.2, 1.46, 4.68);
-  trackPrimary(leftSideBeltFront);
-
-  // Structural window pillars + panoramic tinted windows
+  /* ---------------- Sides: belt, stripe, pillars, windows ---------- */
+  addDeformable(beveled(0.09, 0.74, 9.85, 0.03), 'side-belt-r', 'chassis', mats.primaryMat, [1.2, 1.46, 0], 0.35);
+  addDeformable(beveled(0.09, 0.74, 8.3, 0.03), 'side-belt-l', 'chassis', mats.primaryMat, [-1.2, 1.46, -0.78], 0.35);
+  body.box(mats.primaryMat, 0.09, 0.74, 0.68, { pos: [-1.2, 1.46, 4.66] }, 0.03);
   const pillarZs = [-4.9, -3.55, -2.2, -0.85, 0.5, 1.85, 3.25, 4.38, 4.92];
   for (const side of [-1, 1]) {
-    for (let p = 0; p < pillarZs.length; p++) {
-      const z = pillarZs[p];
-      const pillar = CreateBox(
-        `${prefix}-pillar-${side}-${p}`,
-        { width: 0.09, height: 1.18, depth: 0.14 },
-        scene,
-      );
-      pillar.parent = bodyRoot;
-      pillar.position.set(side * 1.19, 2.38, z);
-      trackAccent(pillar);
+    // Two-tone cream waist stripe + chrome rub rail + panel seams
+    const stripeLen = side < 0 ? 8.3 : 9.85;
+    const stripeZ = side < 0 ? -0.78 : 0;
+    body.box(mats.creamMat, 0.04, 0.17, stripeLen, { pos: [side * 1.245, 1.78, stripeZ] }, 0.015);
+    body.box(mats.chromeMat, 0.035, 0.045, stripeLen, { pos: [side * 1.25, 1.14, stripeZ] }, 0.01);
+    body.box(mats.accentMat, 0.035, 0.1, stripeLen, { pos: [side * 1.245, 1.02, stripeZ] }, 0.012);
+    for (const pz of pillarZs) {
+      body.box(mats.panelGapMat, 0.02, 0.72, 0.025, { pos: [side * 1.25, 1.46, pz] }, 0.006);
+      body.box(mats.accentMat, 0.1, 1.2, 0.15, { pos: [side * 1.19, 2.38, pz] }, 0.03);
     }
-
-    // Window strip along coach sides
-    const winStartIdx = side < 0 ? 0 : 0;
-    for (let w = winStartIdx; w < pillarZs.length - 1; w++) {
-      // Skip left door bay between 3.25 and 4.38
+    // Window band: seal, glass, sliding split, interior curtain header
+    for (let w = 0; w < pillarZs.length - 1; w++) {
       if (side < 0 && w === 6) continue;
       const zA = pillarZs[w];
       const zB = pillarZs[w + 1];
-      const span = zB - zA - 0.12;
-      const win = CreateBox(
-        `${prefix}-win-${side}-${w}`,
-        { width: 0.03, height: 1.02, depth: span },
-        scene,
-      );
-      win.parent = bodyRoot;
-      win.position.set(side * 1.19, 2.38, (zA + zB) * 0.5);
-      win.material = mats.glassMat;
-      allMeshes.push(win);
+      const span = zB - zA - 0.13;
+      const zc = (zA + zB) * 0.5;
+      body.box(mats.glassMat, 0.032, 1.02, span, { pos: [side * 1.195, 2.38, zc] }, 0.01);
+      body.box(mats.panelGapMat, 0.045, 0.04, span, { pos: [side * 1.2, 2.62, zc] }, 0.01);
+      body.box(mats.panelGapMat, 0.045, 1.02, 0.035, { pos: [side * 1.2, 2.38, zc + span * 0.18] }, 0.008);
+      if (w % 2 === 0) {
+        body.box(mats.tarpMat, 0.03, 0.3, span * 0.92, { pos: [side * 1.13, 2.72, zc] }, 0.01);
+      }
     }
+    // Side indicator + reflector
+    body.box(side < 0 ? mats.leftSignalMat : mats.rightSignalMat, 0.03, 0.07, 0.16, {
+      pos: [side * 1.26, 1.3, 3.55],
+    }, 0.012);
+    body.box(mats.brakeMat, 0.03, 0.07, 0.16, { pos: [side * 1.26, 1.3, -3.9] }, 0.012);
+  }
+  // Cantrail above windows
+  for (const side of [-1, 1]) {
+    body.box(mats.primaryMat, 0.1, 0.18, 9.9, { pos: [side * 1.19, 2.97, 0] }, 0.04);
+    body.box(mats.creamMat, 0.04, 0.07, 9.9, { pos: [side * 1.24, 2.9, 0] }, 0.012);
   }
 
-  // 3. Animated Folding Passenger Door (Front-Left Curbside Bay z = 3.35..4.30)
-  const doorHeader = CreateBox(
-    `${prefix}-door-header`,
-    { width: 0.12, height: 0.2, depth: 1.08 },
-    scene,
-  );
-  doorHeader.parent = bodyRoot;
-  doorHeader.position.set(-1.2, 2.86, 3.82);
-  trackPrimary(doorHeader);
-
+  /* ---------------- Folding passenger door ------------------------- */
+  body.box(mats.primaryMat, 0.13, 0.22, 1.1, { pos: [-1.2, 2.86, 3.82] }, 0.04);
+  body.box(mats.markerMat, 0.04, 0.05, 0.9, { pos: [-1.27, 2.72, 3.82] }, 0.012);
   const frontLeafPivot = new TransformNode(`${prefix}-door-front-piv`, scene);
   frontLeafPivot.parent = bodyRoot;
   frontLeafPivot.position.set(-1.2, 1.92, 4.32);
-
   const rearLeafPivot = new TransformNode(`${prefix}-door-rear-piv`, scene);
   rearLeafPivot.parent = bodyRoot;
   rearLeafPivot.position.set(-1.2, 1.92, 3.32);
-
   const doorMeshes: Mesh[] = [];
   for (const [leafIdx, piv, dir] of [
     [0, frontLeafPivot, -1],
     [1, rearLeafPivot, 1],
   ] as const) {
-    const leafFrame = CreateBox(
-      `${prefix}-door-leaf-${leafIdx}`,
-      { width: 0.06, height: 1.66, depth: 0.46 },
-      scene,
-    );
+    const leafFrame = beveled(0.07, 1.7, 0.48, 0.025);
+    leafFrame.name = `${prefix}-door-leaf-${leafIdx}`;
     leafFrame.parent = piv;
-    leafFrame.position.set(0, 0, dir * 0.24);
-    trackAccent(leafFrame);
+    leafFrame.position.set(0, 0, dir * 0.25);
+    leafFrame.material = mats.accentMat;
+    leafFrame.receiveShadows = true;
+    leafFrame.isPickable = false;
+    accentMeshes.push(leafFrame);
     doorMeshes.push(leafFrame);
-
-    const leafGlass = CreateBox(
-      `${prefix}-door-glass-${leafIdx}`,
-      { width: 0.03, height: 0.96, depth: 0.34 },
-      scene,
-    );
+    allMeshes.push(leafFrame);
+    const leafGlass = CreateBox(`${prefix}-door-glass-${leafIdx}`, { width: 0.035, height: 0.98, depth: 0.36 }, scene);
     leafGlass.parent = piv;
-    leafGlass.position.set(0, 0.26, dir * 0.24);
+    leafGlass.position.set(-0.012, 0.27, dir * 0.25);
     leafGlass.material = mats.glassMat;
+    leafGlass.isPickable = false;
     doorMeshes.push(leafGlass);
     allMeshes.push(leafGlass);
+    const leafDetail = new MeshBatch(scene, `${prefix}-door-leaf-detail-${leafIdx}`);
+    leafDetail.box(mats.panelGapMat, 0.03, 1.06, 0.42, { pos: [0.012, 0.27, dir * 0.25] }, 0.01);
+    leafDetail.box(mats.creamMat, 0.03, 0.12, 0.44, { pos: [-0.035, -0.18, dir * 0.25] }, 0.01);
+    leafDetail.box(mats.rubberMat, 0.04, 0.3, 0.44, { pos: [-0.03, -0.68, dir * 0.25] }, 0.012);
+    leafDetail.cyl(mats.chromeMat, 0.5, 0.028, { pos: [0.07, -0.1, dir * 0.44] }, 8);
+    leafDetail.build(piv, allMeshes);
   }
-
-  const busDoors: BusDoorUnit = {
-    frontLeafPivot,
-    rearLeafPivot,
-    doorMeshes,
-  };
-
-  // Entry stairs & grab rail inside door
-  for (let s = 0; s < 2; s++) {
-    const step = CreateBox(
-      `${prefix}-entry-step-${s}`,
-      { width: 0.42, height: 0.06, depth: 0.96 },
-      scene,
-    );
-    step.parent = bodyRoot;
-    step.position.set(-0.98 + s * 0.16, 0.62 + s * 0.22, 3.82);
-    step.material = mats.darkSteelMat;
-    allMeshes.push(step);
+  const busDoors: BusDoorUnit = { frontLeafPivot, rearLeafPivot, doorMeshes };
+  // Entry steps with edge lighting + grab rails
+  for (let s = 0; s < 3; s++) {
+    body.box(mats.darkSteelMat, 0.44, 0.055, 0.98, {
+      pos: [-1.02 + s * 0.17, 0.5 + s * 0.24, 3.82],
+    }, 0.012);
+    body.box(mats.markerMat, 0.03, 0.02, 0.94, {
+      pos: [-1.23 + s * 0.17, 0.53 + s * 0.24, 3.82],
+    }, 0.006);
   }
+  body.tube(mats.chromeMat, [
+    new Vector3(-1.05, 1.0, 4.28),
+    new Vector3(-1.02, 1.7, 4.3),
+    new Vector3(-0.95, 2.25, 4.28),
+  ], 0.024, undefined, 8);
+  body.tube(mats.chromeMat, [
+    new Vector3(-1.05, 1.0, 3.36),
+    new Vector3(-1.02, 1.7, 3.34),
+    new Vector3(-0.95, 2.25, 3.36),
+  ], 0.024, undefined, 8);
 
-  // 4. Panoramic Front Windshield + Crack Overlay + Dual Wipers + Roof Shell
-  const windshield = CreateBox(
-    `${prefix}-windshield`,
-    { width: 2.22, height: 1.16, depth: 0.03 },
-    scene,
-  );
-  windshield.parent = bodyRoot;
-  windshield.position.set(0, 2.34, 4.95);
-  windshield.rotation.x = -0.09;
-  windshield.material = mats.glassMat;
-  allMeshes.push(windshield);
-
+  /* ---------------- Windshield, destination, roof ------------------ */
+  // (window seal is the surrounding frame/pillars; a solid seal panel would block the cab view)
+  body.box(mats.glassMat, 2.22, 1.16, 0.035, { pos: [0, 2.34, 4.955], rot: [-0.09, 0, 0] }, 0.015);
+  body.box(mats.panelGapMat, 0.04, 1.16, 0.05, { pos: [0, 2.34, 4.96], rot: [-0.09, 0, 0] }, 0.01);
   const windshieldOverlay = createWindshieldCrackOverlay(
     scene,
     prefix,
     bodyRoot,
     2.18,
     1.08,
-    new Vector3(0, 2.34, 4.975),
+    new Vector3(0, 2.34, 4.985),
     -0.09,
     allMeshes,
   );
-
   const wipers: WiperUnit[] = [];
   for (const wx of [-0.56, 0.46]) {
     const piv = new TransformNode(`${prefix}-wiper-piv-${wx}`, scene);
     piv.parent = bodyRoot;
     piv.position.set(wx, 1.78, 5.02);
     piv.rotation.x = -0.09;
-
-    const blade = CreateBox(
-      `${prefix}-wiper-blade-${wx}`,
-      { width: 0.028, height: 0.78, depth: 0.022 },
-      scene,
-    );
+    const armBatch = new MeshBatch(scene, `${prefix}-wiper-${wx}`);
+    armBatch.strut(mats.darkSteelMat, new Vector3(0, 0, 0), new Vector3(0, 0.4, 0.012), 0.02, 6);
+    armBatch.cyl(mats.panelGapMat, 0.035, 0.055, { pos: [0, 0, 0], rot: [Math.PI / 2, 0, 0] }, 10);
+    armBatch.build(piv, allMeshes);
+    const blade = CreateBox(`${prefix}-wiper-blade-${wx}`, { width: 0.03, height: 0.8, depth: 0.024 }, scene);
     blade.parent = piv;
-    blade.position.set(0, 0.38, 0);
+    blade.position.set(0, 0.4, 0.016);
     blade.material = mats.rubberMat;
+    blade.isPickable = false;
     allMeshes.push(blade);
-
     const restAngleRad = -0.82;
     piv.rotation.z = restAngleRad;
-    wipers.push({
-      pivot: piv,
-      bladeMesh: blade,
-      restAngleRad,
-      sweepAngleRad: 1.44,
-    });
+    wipers.push({ pivot: piv, bladeMesh: blade, restAngleRad, sweepAngleRad: 1.44 });
   }
-
-  const roofPanel = CreateBox(
-    `${prefix}-roof`,
-    { width: 2.42, height: 0.12, depth: 10.0 },
-    scene,
-  );
-  roofPanel.parent = bodyRoot;
-  roofPanel.position.set(0, 3.01, 0);
-  trackPrimary(roofPanel);
-  registerDeformableMesh(roofPanel, 'roof', 'chassis', deformableParts, 0.25);
-
-  const frontDestinationHeader = CreateBox(
-    `${prefix}-dest-board`,
-    { width: 1.56, height: 0.18, depth: 0.08 },
-    scene,
-  );
-  frontDestinationHeader.parent = bodyRoot;
-  frontDestinationHeader.position.set(0, 2.98, 4.98);
-  frontDestinationHeader.material = mats.darkSteelMat;
-  allMeshes.push(frontDestinationHeader);
-
-  // Amber LED destination board (original fictional route), flush on the header.
-  const destBoard = createTextPlate(
-    scene,
-    prefix,
-    'dest-board-face',
-    1.5,
-    0.16,
-    (ctx, w, h) => {
-      ctx.fillStyle = '#0a0805';
-      ctx.fillRect(0, 0, w, h);
-      ctx.fillStyle = '#ffb02e';
-      ctx.textAlign = 'center';
-      ctx.font = `bold ${Math.round(h * 0.58)}px monospace`;
-      ctx.fillText('BALTAL - KEYLONG', w / 2, h * 0.7);
-    },
-    true,
-  );
+  body.box(mats.darkSteelMat, 1.62, 0.22, 0.1, { pos: [0, 2.99, 4.97] }, 0.04);
+  const destBoard = createTextPlate(scene, prefix, 'dest-board-face', 1.52, 0.17, (ctx, w, h) => {
+    ctx.fillStyle = '#0a0805';
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#ffb02e';
+    ctx.textAlign = 'center';
+    ctx.font = `bold ${Math.round(h * 0.58)}px monospace`;
+    ctx.fillText('BALTAL - KEYLONG', w / 2, h * 0.7);
+  }, true);
   destBoard.parent = bodyRoot;
-  destBoard.position.set(0, 2.98, 5.025);
+  destBoard.position.set(0, 2.99, 5.03);
   allMeshes.push(destBoard);
+  for (const mx of [-0.95, 0, 0.95]) {
+    body.box(mats.markerMat, 0.12, 0.06, 0.07, { pos: [mx, 3.1, 4.9] }, 0.018);
+    body.box(mats.brakeMat, 0.12, 0.06, 0.07, { pos: [mx, 3.1, -4.9] }, 0.018);
+  }
 
-  // 5. Roof Luggage Rack, Spare Tire & Toggleable Roof Crates
-  const rackBaseZ = -1.6;
-  const rackLen = 5.4;
+  addDeformable(beveled(2.42, 0.13, 10.0, 0.05), 'roof', 'chassis', mats.primaryMat, [0, 3.02, 0], 0.25);
+  // Crowned cream roof cap (arc profile prism rotated to run lengthwise)
+  const roofProfile: Array<readonly [number, number]> = [];
+  for (let i = 0; i <= 10; i++) {
+    const x = -1.22 + (i / 10) * 2.44;
+    roofProfile.push([x, 3.05 + 0.17 * (1 - (x / 1.22) * (x / 1.22))]);
+  }
+  roofProfile.push([1.22, 2.99], [-1.22, 2.99]);
+  body.prism(mats.creamMat, roofProfile, 9.9, { rot: [0, Math.PI / 2, 0] });
+  // AC pod with fan grilles + roof hatch
+  body.box(mats.creamMat, 1.35, 0.2, 2.5, { pos: [0, 3.28, 2.9] }, 0.07);
+  for (const fz of [2.25, 2.9, 3.55]) {
+    body.disc(mats.grilleMat, 0.26, { pos: [0, 3.39, fz], rot: [-Math.PI / 2, 0, 0] }, 20);
+    body.torus(mats.darkSteelMat, 0.54, 0.03, { pos: [0, 3.39, fz] });
+  }
+  body.box(mats.accentMat, 0.7, 0.06, 0.7, { pos: [0, 3.24, 0.6] }, 0.02);
+
+  // Roof luggage rack: rails, cross bars, spare tyre, toggleable cargo
+  const rackBaseZ = -1.9;
+  const rackLen = 5.2;
   for (const side of [-1, 1]) {
-    const sideRail = CreateCylinder(
-      `${prefix}-rack-rail-${side}`,
-      { height: rackLen, diameter: 0.045, tessellation: 8 },
-      scene,
-    );
-    sideRail.parent = bodyRoot;
-    sideRail.rotation.x = Math.PI / 2;
-    sideRail.position.set(side * 1.06, 3.22, rackBaseZ);
-    sideRail.material = mats.darkSteelMat;
-    allMeshes.push(sideRail);
+    body.tube(mats.darkSteelMat, [
+      new Vector3(side * 1.04, 3.14, rackBaseZ - rackLen / 2),
+      new Vector3(side * 1.06, 3.34, rackBaseZ - rackLen / 2 + 0.25),
+      new Vector3(side * 1.06, 3.36, rackBaseZ + rackLen / 2 - 0.25),
+      new Vector3(side * 1.04, 3.14, rackBaseZ + rackLen / 2),
+    ], 0.028, undefined, 8);
+    for (let post = 0; post < 5; post++) {
+      body.strut(
+        mats.darkSteelMat,
+        new Vector3(side * 1.05, 3.12, rackBaseZ - rackLen / 2 + 0.3 + post * 1.15),
+        new Vector3(side * 1.06, 3.35, rackBaseZ - rackLen / 2 + 0.3 + post * 1.15),
+        0.035,
+        8,
+      );
+    }
   }
-  for (const rz of [rackBaseZ - rackLen * 0.5, rackBaseZ + rackLen * 0.5]) {
-    const endRail = CreateCylinder(
-      `${prefix}-rack-end-${rz}`,
-      { height: 2.12, diameter: 0.045, tessellation: 8 },
-      scene,
+  for (let bar = 0; bar < 6; bar++) {
+    body.strut(
+      mats.darkSteelMat,
+      new Vector3(-1.05, 3.15, rackBaseZ - rackLen / 2 + 0.25 + bar * 0.95),
+      new Vector3(1.05, 3.15, rackBaseZ - rackLen / 2 + 0.25 + bar * 0.95),
+      0.04,
+      8,
     );
-    endRail.parent = bodyRoot;
-    endRail.rotation.z = Math.PI / 2;
-    endRail.position.set(0, 3.22, rz);
-    endRail.material = mats.darkSteelMat;
-    allMeshes.push(endRail);
   }
-
-  // Spare tire on roof rack
-  const spareTire = CreateCylinder(
-    `${prefix}-roof-spare`,
-    { height: 0.3, diameter: 0.96, tessellation: 16 },
-    scene,
-  );
-  spareTire.parent = bodyRoot;
-  spareTire.position.set(-0.48, 3.22, -3.55);
-  spareTire.material = mats.rubberMat;
-  allMeshes.push(spareTire);
-
+  body.torus(mats.tyreMat, 0.78, 0.27, { pos: [-0.52, 3.3, -3.95] });
+  body.disc(mats.alloyRimMat, 0.26, { pos: [-0.52, 3.42, -3.95], rot: [-Math.PI / 2, 0, 0] }, 20);
   const roofCrates: Mesh[] = [];
+  const roofVariants = ['crate', 'tarp', 'barrels', 'crate'] as const;
   for (let rc = 0; rc < 4; rc++) {
-    const crate = CreateBox(
-      `${prefix}-roof-crate-${rc}`,
-      { width: 0.85, height: 0.38, depth: 0.92 },
-      scene,
-    );
+    const crate = createCargoCrate(scene, prefix, `roof-${rc}`, 0.85, 0.42, 0.95, roofVariants[rc], mats, allMeshes);
     crate.parent = bodyRoot;
-    crate.position.set(rc % 2 === 0 ? 0.52 : -0.46, 3.28, -2.2 + Math.floor(rc / 2) * 1.25);
-    crate.material = mats.crateWoodMat;
+    crate.position.set(rc % 2 === 0 ? 0.52 : -0.48, 3.38, -2.5 + Math.floor(rc / 2) * 1.35);
+    crate.isVisible = true;
     roofCrates.push(crate);
-    allMeshes.push(crate);
   }
 
-  // 6. Modeled Interior Cabin: Aisle, Passenger Seats & 34 Seated Passenger Meshes
-  const aisleStrip = CreateBox(
-    `${prefix}-aisle`,
-    { width: 0.46, height: 0.02, depth: 7.4 },
-    scene,
-  );
-  aisleStrip.parent = bodyRoot;
-  aisleStrip.position.set(0, 1.15, -0.7);
-  aisleStrip.material = mats.darkSteelMat;
-  allMeshes.push(aisleStrip);
-
-  // Driver modesty partition
-  const partition = CreateBox(
-    `${prefix}-driver-partition`,
-    { width: 0.85, height: 1.05, depth: 0.05 },
-    scene,
-  );
+  /* ---------------- Interior: seats, passengers, racks ------------- */
+  body.box(mats.panelGapMat, 0.48, 0.025, 7.6, { pos: [0, 1.155, -0.7] }, 0.01);
+  body.box(mats.headlinerMat, 2.2, 0.05, 9.6, { pos: [0, 2.94, 0] }, 0.02);
+  for (const side of [-1, 1]) {
+    body.box(mats.creamMat, 0.16, 0.035, 8.6, { pos: [side * 0.55, 2.9, -0.4] }, 0.012);
+    // Overhead luggage rack + rail + stowed bags
+    body.box(mats.interiorTrimMat, 0.42, 0.04, 7.6, { pos: [side * 0.94, 2.72, -0.7] }, 0.012);
+    body.strut(mats.chromeMat, new Vector3(side * 0.74, 2.86, -4.4), new Vector3(side * 0.74, 2.86, 3.0), 0.03, 8);
+    for (let bag = 0; bag < 5; bag++) {
+      if ((bag + (side > 0 ? 1 : 0)) % 2 === 1) continue;
+      body.capsule(bag % 3 === 0 ? mats.tarpMat : mats.seatFabricMat, 0.13, 0.42, {
+        pos: [side * 0.94, 2.86, -3.6 + bag * 1.45],
+        rot: [Math.PI / 2, 0, 0],
+        scale: [1, 1, 0.8],
+      }, 10);
+    }
+    // Aisle stanchions
+    for (const pz of [2.9, 0.6, -1.7, -4.0]) {
+      body.cyl(mats.chromeMat, 1.72, 0.035, { pos: [side * 0.28, 2.0, pz] }, 10);
+    }
+  }
+  const partition = beveled(0.88, 1.1, 0.06, 0.025);
+  partition.name = `${prefix}-driver-partition`;
   partition.parent = bodyRoot;
-  partition.position.set(0.66, 1.66, 3.25);
+  partition.position.set(0.66, 1.68, 3.25);
   partition.material = mats.interiorTrimMat;
+  partition.isPickable = false;
   allMeshes.push(partition);
+  const partitionGlass = CreateBox(`${prefix}-partition-glass`, { width: 0.7, height: 0.42, depth: 0.03 }, scene);
+  partitionGlass.parent = partition;
+  partitionGlass.position.set(0, 0.74, 0);
+  partitionGlass.material = mats.glassMat;
+  partitionGlass.isPickable = false;
+  allMeshes.push(partitionGlass);
 
   const passengerShirtMats = [
-    createPbrMaterial(scene, `${prefix}-pax-mat-0`, '#b45309', 0.0, 0.92),
-    createPbrMaterial(scene, `${prefix}-pax-mat-1`, '#1d4ed8', 0.0, 0.92),
-    createPbrMaterial(scene, `${prefix}-pax-mat-2`, '#047857', 0.0, 0.92),
-    createPbrMaterial(scene, `${prefix}-pax-mat-3`, '#7c2d12', 0.0, 0.92),
+    createPbrMaterial(scene, `${prefix}-pax-mat-0`, '#9a4a16', 0.0, 0.92),
+    createPbrMaterial(scene, `${prefix}-pax-mat-1`, '#274b73', 0.0, 0.92),
+    createPbrMaterial(scene, `${prefix}-pax-mat-2`, '#2e5d4b', 0.0, 0.92),
+    createPbrMaterial(scene, `${prefix}-pax-mat-3`, '#6e2f22', 0.0, 0.92),
+    createPbrMaterial(scene, `${prefix}-pax-mat-4`, '#5b4a68', 0.0, 0.92),
   ];
-  const skinMat = createPbrMaterial(scene, `${prefix}-pax-skin`, '#c6865c', 0.0, 0.62);
+  const skinMat = createPbrMaterial(scene, `${prefix}-pax-skin`, '#b57a52', 0.0, 0.62);
   skinMat.specularIntensity = 0.45;
+  const hairMat = createPbrMaterial(scene, `${prefix}-pax-hair`, '#1c1712', 0.0, 0.85);
+  const trouserMat = createPbrMaterial(scene, `${prefix}-pax-trouser`, '#33383f', 0.0, 0.92);
 
   const passengerMeshes: Mesh[] = [];
-  // 9 rows x 4 seats = 36 seat spots (first 34 occupied up to passengerCapacity=34)
   const seatXs = [-0.9, -0.46, 0.46, 0.9];
   for (let row = 0; row < 9; row++) {
     const z = 2.6 - row * 0.86;
     for (let col = 0; col < seatXs.length; col++) {
       const sx = seatXs[col];
-      const seatBase = CreateBox(
-        `${prefix}-pseat-c-${row}-${col}`,
-        { width: 0.38, height: 0.1, depth: 0.4 },
-        scene,
-      );
-      seatBase.parent = bodyRoot;
-      seatBase.position.set(sx, 1.44, z);
-      seatBase.material = mats.seatFabricMat;
-      allMeshes.push(seatBase);
-
-      const seatBack = CreateBox(
-        `${prefix}-pseat-b-${row}-${col}`,
-        { width: 0.38, height: 0.56, depth: 0.08 },
-        scene,
-      );
-      seatBack.parent = bodyRoot;
-      seatBack.position.set(sx, 1.74, z - 0.17);
-      seatBack.material = mats.seatFabricMat;
-      allMeshes.push(seatBack);
-
+      // Coach seat: cushion, bolsters, reclined back, headrest, armrest, legs
+      body.box(mats.seatFabricMat, 0.4, 0.11, 0.42, { pos: [sx, 1.45, z] }, 0.045);
+      body.capsule(mats.seatFabricMat, 0.05, 0.3, {
+        pos: [sx, 1.47, z + 0.21],
+        rot: [0, 0, Math.PI / 2],
+      }, 10);
+      body.box(mats.seatFabricMat, 0.4, 0.6, 0.1, {
+        pos: [sx, 1.78, z - 0.19],
+        rot: [-0.12, 0, 0],
+      }, 0.045);
+      body.box(mats.interiorTrimMat, 0.42, 0.62, 0.04, {
+        pos: [sx, 1.78, z - 0.25],
+        rot: [-0.12, 0, 0],
+      }, 0.015);
+      body.box(mats.seatFabricMat, 0.24, 0.15, 0.08, {
+        pos: [sx, 2.14, z - 0.24],
+        rot: [-0.12, 0, 0],
+      }, 0.035);
+      body.box(mats.interiorTrimMat, 0.3, 0.16, 0.03, {
+        pos: [sx, 1.72, z - 0.285],
+        rot: [-0.12, 0, 0],
+      }, 0.01);
+      const aisleSide = sx < 0 ? 1 : -1;
+      body.box(mats.interiorTrimMat, 0.05, 0.04, 0.3, {
+        pos: [sx + aisleSide * 0.22, 1.68, z],
+      }, 0.015);
+      for (const lx of [-0.14, 0.14]) {
+        body.box(mats.darkSteelMat, 0.045, 0.32, 0.045, { pos: [sx + lx, 1.27, z + 0.1] }, 0.01);
+      }
       if (passengerMeshes.length < spec.passengerCapacity) {
         const idx = passengerMeshes.length;
-        const torso = CreateBox(
-          `${prefix}-pax-torso-${idx}`,
-          { width: 0.3, height: 0.44, depth: 0.2 },
-          scene,
-        );
+        const shirt = passengerShirtMats[idx % passengerShirtMats.length];
+        const torsoBatch = new MeshBatch(scene, `${prefix}-pax-${idx}`);
+        torsoBatch.capsule(shirt, 0.155, 0.3, { pos: [0, 0.02, 0], scale: [1.15, 1, 0.78] }, 12);
+        for (const armSide of [-1, 1]) {
+          torsoBatch.capsule(shirt, 0.048, 0.3, {
+            pos: [armSide * 0.19, -0.02, 0.05],
+            rot: [0.5, 0, armSide * 0.25],
+          }, 8);
+          torsoBatch.sphere(skinMat, 0.07, { pos: [armSide * 0.13, -0.2, 0.2] }, 8);
+          torsoBatch.capsule(trouserMat, 0.065, 0.3, {
+            pos: [armSide * 0.09, -0.28, 0.17],
+            rot: [Math.PI / 2 - 0.15, 0, 0],
+          }, 8);
+        }
+        torsoBatch.torus(idx % 3 === 0 ? mats.tarpMat : shirt, 0.17, 0.055, {
+          pos: [0, 0.27, 0.01],
+          rot: [0.25, 0, 0],
+        });
+        const holder = new TransformNode(`${prefix}-pax-holder-${idx}`, scene);
+        const torsoParts = torsoBatch.build(holder, allMeshes);
+        const torso = torsoParts[0];
+        torso.name = `${prefix}-pax-torso-${idx}`;
+        for (let i = 1; i < torsoParts.length; i++) torsoParts[i].parent = torso;
         torso.parent = bodyRoot;
-        torso.position.set(sx, 1.72, z);
-        torso.material = passengerShirtMats[idx % passengerShirtMats.length];
+        torso.position.set(sx, 1.74, z);
+        holder.dispose();
+        const headBatch = new MeshBatch(scene, `${prefix}-pax-head-${idx}`);
+        headBatch.sphere(skinMat, 0.19, { pos: [0, 0.42, 0.02], scale: [0.92, 1.08, 0.98] }, 14);
+        headBatch.sphere(hairMat, 0.195, {
+          pos: [0, 0.465, -0.018],
+          scale: [0.95, 0.92, 1.0],
+        }, 14);
+        if (idx % 4 === 1) {
+          headBatch.cyl(mats.tarpMat, 0.07, 0.21, { pos: [0, 0.5, 0.01] }, 14);
+        }
+        headBatch.build(torso, allMeshes);
         torso.isVisible = false;
-
-        const head = CreateSphere(
-          `${prefix}-pax-head-${idx}`,
-          { diameter: 0.19, segments: 8 },
-          scene,
-        );
-        head.parent = torso;
-        head.position.set(0, 0.33, 0.02);
-        head.material = skinMat;
-        head.isVisible = false;
-
+        for (const child of torso.getChildMeshes()) child.isVisible = false;
         passengerMeshes.push(torso);
-        allMeshes.push(torso, head);
       }
     }
   }
 
-  // 7. Driver Cockpit & LHD/RHD Dynamic Rig
-  const dashFull = CreateBox(
-    `${prefix}-dash-full`,
-    { width: 2.2, height: 0.34, depth: 0.45 },
-    scene,
-  );
-  dashFull.parent = bodyRoot;
-  dashFull.position.set(0, 1.66, 4.68);
-  dashFull.material = mats.interiorTrimMat;
-  allMeshes.push(dashFull);
+  /* ---------------- Driver cockpit --------------------------------- */
+  body.box(mats.interiorTrimMat, 2.24, 0.36, 0.48, { pos: [0, 1.66, 4.68] }, 0.07);
+  body.box(mats.panelGapMat, 2.26, 0.06, 0.52, { pos: [0, 1.86, 4.66] }, 0.02);
+  body.box(mats.interiorTrimMat, 0.42, 0.55, 0.8, { pos: [0, 1.42, 4.35] }, 0.06);
+  body.strut(mats.chromeMat, new Vector3(0, 1.66, 4.42), new Vector3(0.04, 1.98, 4.34), 0.03, 8);
+  body.sphere(mats.panelGapMat, 0.075, { pos: [0.04, 2.0, 4.33] }, 12);
+  // Ticket machine + fare box by the door
+  body.box(mats.darkSteelMat, 0.3, 0.42, 0.22, { pos: [-0.78, 1.62, 3.55] }, 0.04);
+  body.box(mats.glassMat, 0.22, 0.16, 0.03, { pos: [-0.78, 1.74, 3.43], rot: [0.3, 0, 0] }, 0.01);
+  body.cyl(mats.chromeMat, 0.5, 0.16, { pos: [-0.78, 1.18, 3.55] }, 12);
 
   const lhdXOffset = -0.66;
   const rhdXOffset = 0.66;
   const driverBaseY = 1.14;
   const driverBaseZ = 4.02;
-
   const seatGroup = new TransformNode(`${prefix}-driver-seat-grp`, scene);
   seatGroup.parent = bodyRoot;
   createDriverSeatAssembly(scene, prefix, seatGroup, mats, allMeshes);
-
   const dashClusterPivot = new TransformNode(`${prefix}-dash-cluster-piv`, scene);
   dashClusterPivot.parent = bodyRoot;
-  const gauges = createDashboardWithNeedles(
-    scene,
-    prefix,
-    dashClusterPivot,
-    100,
-    spec.redlineRpm,
-    mats,
-    allMeshes,
-  );
-
+  const gauges = createDashboardWithNeedles(scene, prefix, dashClusterPivot, 100, spec.redlineRpm, mats, allMeshes);
   const steeringColumnPivot = new TransformNode(`${prefix}-steer-col-piv`, scene);
   steeringColumnPivot.parent = bodyRoot;
   steeringColumnPivot.rotation.x = 0.58;
-
   const steeringWheelPivot = new TransformNode(`${prefix}-steer-wheel-piv`, scene);
   steeringWheelPivot.parent = steeringColumnPivot;
   steeringWheelPivot.position.set(0, 0.06, 0);
   createSteeringWheelAssembly(scene, prefix, steeringColumnPivot, steeringWheelPivot, mats, allMeshes);
-
   const pedalsPivot = new TransformNode(`${prefix}-pedals-piv`, scene);
   pedalsPivot.parent = bodyRoot;
+  const pedalBatch = new MeshBatch(scene, `${prefix}-pedals`);
   for (const px of [-0.14, 0, 0.14]) {
-    const pedal = CreateBox(
-      `${prefix}-pedal-${px}`,
-      { width: 0.07, height: 0.14, depth: 0.03 },
-      scene,
-    );
-    pedal.parent = pedalsPivot;
-    pedal.position.set(px, 0.08, 0);
-    pedal.rotation.x = -0.42;
-    pedal.material = mats.darkSteelMat;
-    allMeshes.push(pedal);
+    pedalBatch.strut(mats.darkSteelMat, new Vector3(px, 0.22, 0.06), new Vector3(px, 0.08, 0), 0.025, 6);
+    pedalBatch.box(mats.rubberMat, 0.075, 0.15, 0.03, {
+      pos: [px, 0.07, -0.01],
+      rot: [-0.42, 0, 0],
+    }, 0.01);
   }
+  pedalBatch.build(pedalsPivot, allMeshes);
 
   const cabCameraAnchor = new TransformNode(`${prefix}-cam-cab`, scene);
   cabCameraAnchor.parent = bodyRoot;
   const cabLookTarget = new TransformNode(`${prefix}-cam-cab-look`, scene);
   cabLookTarget.parent = bodyRoot;
-
   const driverRig: DriverRigAnchors = {
     lhdXOffset,
     rhdXOffset,
@@ -630,146 +632,19 @@ export function buildHimachalBusBundle(
     cabLookTarget,
   };
 
-  // 8. Long-Arm Coach Side Mirrors & Interior Mirror
   const mirrors: MirrorUnit[] = [
-    createMirrorUnit(
-      scene,
-      prefix,
-      'left',
-      bodyRoot,
-      new Vector3(-1.38, 2.22, 4.92),
-      -0.22,
-      0.2,
-      0.42,
-      true,
-      mats,
-      allMeshes,
-    ),
-    createMirrorUnit(
-      scene,
-      prefix,
-      'right',
-      bodyRoot,
-      new Vector3(1.38, 2.22, 4.92),
-      0.22,
-      0.2,
-      0.42,
-      true,
-      mats,
-      allMeshes,
-    ),
-    createMirrorUnit(
-      scene,
-      prefix,
-      'interior',
-      bodyRoot,
-      new Vector3(0, 2.74, 4.78),
-      0,
-      0.28,
-      0.09,
-      false,
-      mats,
-      allMeshes,
-    ),
+    createMirrorUnit(scene, prefix, 'left', bodyRoot, new Vector3(-1.4, 2.24, 4.92), -0.22, 0.2, 0.44, true, mats, allMeshes),
+    createMirrorUnit(scene, prefix, 'right', bodyRoot, new Vector3(1.4, 2.24, 4.92), 0.22, 0.2, 0.44, true, mats, allMeshes),
+    createMirrorUnit(scene, prefix, 'interior', bodyRoot, new Vector3(0, 2.74, 4.78), 0, 0.3, 0.09, false, mats, allMeshes),
   ];
-
   for (const m of mirrors) {
     if (m.id !== 'interior') {
       registerDeformableMesh(m.mesh, `mirror-${m.id}`, 'chassis', deformableParts, 0.65);
     }
   }
 
-  // 9. Lights
-  const headlightEmissiveMeshes: Mesh[] = [];
-  const headlightSpots: SpotLight[] = [];
-  const leftSignalMeshes: Mesh[] = [];
-  const rightSignalMeshes: Mesh[] = [];
-  const tailBrakeMeshes: Mesh[] = [];
-  const reverseLightMeshes: Mesh[] = [];
-  const markerLightMeshes: Mesh[] = [];
-
-  for (const side of [-1, 1]) {
-    const hl = CreateBox(
-      `${prefix}-hl-${side}`,
-      { width: 0.28, height: 0.16, depth: 0.08 },
-      scene,
-    );
-    hl.parent = bodyRoot;
-    hl.position.set(side * 0.9, 1.08, 5.05);
-    hl.material = mats.headlightMat;
-    headlightEmissiveMeshes.push(hl);
-    allMeshes.push(hl);
-
-    const spot = createHeadlightSpotlight(
-      scene,
-      `${prefix}-hl-spot-${side}`,
-      bodyRoot,
-      new Vector3(side * 0.9, 1.08, 5.14),
-    );
-    headlightSpots.push(spot);
-
-    const fSig = CreateBox(
-      `${prefix}-fsig-${side}`,
-      { width: 0.14, height: 0.1, depth: 0.08 },
-      scene,
-    );
-    fSig.parent = bodyRoot;
-    fSig.position.set(side * 1.1, 1.08, 5.04);
-    fSig.material = side < 0 ? mats.leftSignalMat : mats.rightSignalMat;
-    if (side < 0) leftSignalMeshes.push(fSig);
-    else rightSignalMeshes.push(fSig);
-    allMeshes.push(fSig);
-
-    const tail = CreateBox(
-      `${prefix}-tail-${side}`,
-      { width: 0.24, height: 0.14, depth: 0.06 },
-      scene,
-    );
-    tail.parent = bodyRoot;
-    tail.position.set(side * 0.96, 1.12, -5.04);
-    tail.material = mats.brakeMat;
-    tailBrakeMeshes.push(tail);
-    allMeshes.push(tail);
-
-    const rev = CreateBox(
-      `${prefix}-rev-${side}`,
-      { width: 0.14, height: 0.11, depth: 0.06 },
-      scene,
-    );
-    rev.parent = bodyRoot;
-    rev.position.set(side * 0.72, 1.12, -5.04);
-    rev.material = mats.reverseMat;
-    reverseLightMeshes.push(rev);
-    allMeshes.push(rev);
-
-    const rSig = CreateBox(
-      `${prefix}-rsig-${side}`,
-      { width: 0.14, height: 0.14, depth: 0.06 },
-      scene,
-    );
-    rSig.parent = bodyRoot;
-    rSig.position.set(side * 1.14, 1.12, -5.04);
-    rSig.material = side < 0 ? mats.leftSignalMat : mats.rightSignalMat;
-    if (side < 0) leftSignalMeshes.push(rSig);
-    else rightSignalMeshes.push(rSig);
-    allMeshes.push(rSig);
-  }
-
-  for (const mx of [-0.95, 0, 0.95]) {
-    const marker = CreateBox(
-      `${prefix}-marker-${mx}`,
-      { width: 0.12, height: 0.06, depth: 0.08 },
-      scene,
-    );
-    marker.parent = bodyRoot;
-    marker.position.set(mx, 3.06, 4.96);
-    marker.material = mats.markerMat;
-    markerLightMeshes.push(marker);
-    allMeshes.push(marker);
-  }
-
-  // Rear registration plate (fictional, original), flush on the rear bumper.
-  const rearPlate = createTextPlate(scene, prefix, 'plate-rear', 0.46, 0.12, (ctx, w, h) => {
+  // Plates + fleet lettering + side route board (fictional, original)
+  const drawPlate = (text: string) => (ctx: CanvasRenderingContext2D, w: number, h: number) => {
     ctx.fillStyle = '#e8e6df';
     ctx.fillRect(0, 0, w, h);
     ctx.strokeStyle = '#1c2430';
@@ -778,67 +653,80 @@ export function buildHimachalBusBundle(
     ctx.fillStyle = '#1c2430';
     ctx.textAlign = 'center';
     ctx.font = `bold ${Math.round(h * 0.52)}px monospace`;
-    ctx.fillText('DR · 3410', w / 2, h * 0.62);
+    ctx.fillText(text, w / 2, h * 0.62);
     ctx.font = `bold ${Math.round(h * 0.2)}px monospace`;
     ctx.fillText('KAILASH COACHWORKS', w / 2, h * 0.88);
-  });
+  };
+  const rearPlate = createTextPlate(scene, prefix, 'plate-rear', 0.46, 0.12, drawPlate('DR · 3410'));
   rearPlate.parent = bodyRoot;
-  rearPlate.position.set(0, 0.7, -5.115);
+  rearPlate.position.set(0, 0.7, -5.13);
   rearPlate.rotation.y = Math.PI;
   allMeshes.push(rearPlate);
+  const frontPlate = createTextPlate(scene, prefix, 'plate-front', 0.46, 0.12, drawPlate('DR · 3410'));
+  frontPlate.parent = bodyRoot;
+  frontPlate.position.set(0, 0.68, 5.14);
+  allMeshes.push(frontPlate);
+  for (const side of [-1, 1]) {
+    const lettering = createTextPlate(scene, prefix, `fleet-lettering-${side}`, 1.7, 0.26, (ctx, w, h) => {
+      ctx.fillStyle = '#e6dcc4';
+      ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = '#2a2f38';
+      ctx.lineWidth = 5;
+      ctx.strokeRect(3, 3, w - 6, h - 6);
+      ctx.fillStyle = '#2a2f38';
+      ctx.textAlign = 'center';
+      ctx.font = `bold ${Math.round(h * 0.44)}px sans-serif`;
+      ctx.fillText('KAILASH COACHWORKS', w / 2, h * 0.48);
+      ctx.font = `bold ${Math.round(h * 0.3)}px sans-serif`;
+      ctx.fillText('HIMACHAL SHERPA 420', w / 2, h * 0.84);
+    });
+    lettering.parent = bodyRoot;
+    lettering.position.set(side * 1.27, 1.46, side < 0 ? -0.6 : 0.2);
+    lettering.rotation.y = (side * Math.PI) / 2;
+    allMeshes.push(lettering);
+  }
+  const routeBoard = createTextPlate(scene, prefix, 'route-board-side', 0.85, 0.22, (ctx, w, h) => {
+    ctx.fillStyle = '#0a0805';
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#ffb02e';
+    ctx.textAlign = 'center';
+    ctx.font = `bold ${Math.round(h * 0.5)}px monospace`;
+    ctx.fillText('KEYLONG', w / 2, h * 0.66);
+  }, true);
+  routeBoard.parent = bodyRoot;
+  routeBoard.position.set(1.26, 2.05, 3.8);
+  routeBoard.rotation.y = Math.PI / 2;
+  allMeshes.push(routeBoard);
 
-  // 10. 2-Axle 4x4 Wheel & Suspension Assemblies
+  body.build(bodyRoot, allMeshes, { onMesh: routeBatchMesh });
+  mud.build(bodyRoot, allMeshes, { receiveShadows: false, trackInAllMeshes: false });
+
   const wheels: WheelAssembly[] = [];
   for (let a = 0; a < spec.axles.length; a++) {
-    wheels.push(
-      createDetailedWheelAssembly(
-        scene,
-        prefix,
-        a,
-        spec.axles[a],
-        'left',
-        chassisRoot,
-        mats,
-        allMeshes,
-      ),
-    );
-    wheels.push(
-      createDetailedWheelAssembly(
-        scene,
-        prefix,
-        a,
-        spec.axles[a],
-        'right',
-        chassisRoot,
-        mats,
-        allMeshes,
-      ),
-    );
+    wheels.push(createDetailedWheelAssembly(scene, prefix, a, spec.axles[a], 'left', chassisRoot, mats, allMeshes));
+    wheels.push(createDetailedWheelAssembly(scene, prefix, a, spec.axles[a], 'right', chassisRoot, mats, allMeshes));
   }
 
-  // 11. Camera Anchors
   const makeAnchor = (name: string, pos: Vector3): TransformNode => {
     const node = new TransformNode(name, scene);
     node.parent = bodyRoot;
     node.position.copyFrom(pos);
     return node;
   };
-
   const cameraAnchors: Record<CameraMode, TransformNode> = {
     chase: makeAnchor(`${prefix}-cam-chase`, new Vector3(1.25, 7.2, -14.5)),
     cab: cabCameraAnchor,
     hood: makeAnchor(`${prefix}-cam-hood`, new Vector3(0, 2.05, 5.12)),
-    passenger: makeAnchor(prefix + '-cam-passenger', new Vector3(0, 2.1, -2.5)),
-    wheel: makeAnchor(prefix + '-cam-wheel', new Vector3(2.15, 0.95, spec.axles[0].zOffsetM - 1.5)),
+    passenger: makeAnchor(`${prefix}-cam-passenger`, new Vector3(0, 2.1, -2.5)),
+    wheel: makeAnchor(`${prefix}-cam-wheel`, new Vector3(2.15, 0.95, spec.axles[0].zOffsetM - 1.5)),
     orbit: makeAnchor(`${prefix}-cam-orbit`, new Vector3(6.2, 3.4, -6.5)),
   };
-
   const cameraLookTargets: Record<CameraMode, TransformNode> = {
     chase: makeAnchor(`${prefix}-look-chase`, new Vector3(0, 1.6, 5.0)),
     cab: cabLookTarget,
     hood: makeAnchor(`${prefix}-look-hood`, new Vector3(0, 1.5, 20.0)),
-    passenger: makeAnchor(prefix + '-look-passenger', new Vector3(0.18, 1.85, 3)),
-    wheel: makeAnchor(prefix + '-look-wheel', new Vector3(1, 0.58, spec.axles[0].zOffsetM)),
+    passenger: makeAnchor(`${prefix}-look-passenger`, new Vector3(0.18, 1.85, 3)),
+    wheel: makeAnchor(`${prefix}-look-wheel`, new Vector3(1, 0.58, spec.axles[0].zOffsetM)),
     orbit: makeAnchor(`${prefix}-look-orbit`, new Vector3(0, 1.6, 0)),
   };
 
@@ -860,26 +748,24 @@ export function buildHimachalBusBundle(
     );
     partition.position.x = x;
   };
-
   setDriveHand(initialDriveHand);
 
   const setCargoLoadRatio = (ratio: number): void => {
     const clamped = Math.max(0, Math.min(1, ratio));
     const visible = clamped <= 0.01 ? 0 : Math.ceil(clamped * roofCrates.length);
     for (let i = 0; i < roofCrates.length; i++) {
-      roofCrates[i].isVisible = i < visible;
+      const vis = i < visible;
+      roofCrates[i].isVisible = vis;
+      for (const child of roofCrates[i].getChildMeshes()) child.isVisible = vis;
     }
   };
-
   const setPassengerCount = (count: number): void => {
     const clamped = Math.max(0, Math.min(passengerMeshes.length, Math.round(count)));
     for (let i = 0; i < passengerMeshes.length; i++) {
       const torso = passengerMeshes[i];
       const vis = i < clamped;
       torso.isVisible = vis;
-      for (const child of torso.getChildMeshes()) {
-        child.isVisible = vis;
-      }
+      for (const child of torso.getChildMeshes()) child.isVisible = vis;
     }
   };
 
@@ -934,9 +820,7 @@ export function buildHimachalBusBundle(
         m.reflectiveMaterial.dispose();
         m.rttMaterial.dispose();
       }
-      for (const s of headlightSpots) {
-        s.dispose();
-      }
+      for (const s of headlightSpots) s.dispose();
       gauges.dashFaceTexture.dispose();
       windshieldOverlay.texture.dispose();
       chassisRoot.dispose(false, true);

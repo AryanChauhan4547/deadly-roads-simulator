@@ -5,12 +5,18 @@ import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
-import { Vector3 } from '@babylonjs/core/Maths/math.vector';
+import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
+import { CreateCapsule } from '@babylonjs/core/Meshes/Builders/capsuleBuilder';
 import { CreateCylinder } from '@babylonjs/core/Meshes/Builders/cylinderBuilder';
+import { CreateDisc } from '@babylonjs/core/Meshes/Builders/discBuilder';
+import { CreateLathe } from '@babylonjs/core/Meshes/Builders/latheBuilder';
 import { CreatePlane } from '@babylonjs/core/Meshes/Builders/planeBuilder';
+import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder';
 import { CreateTorus } from '@babylonjs/core/Meshes/Builders/torusBuilder';
-import type { Mesh } from '@babylonjs/core/Meshes/mesh';
+import type { Material } from '@babylonjs/core/Materials/material';
+import { Mesh } from '@babylonjs/core/Meshes/mesh';
+import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
 import type { AxleSpec, DamageComponentId } from '../schemas/index.ts';
@@ -36,6 +42,24 @@ export interface SharedVehicleMaterials {
   interiorTrimMat: PBRMaterial;
   seatFabricMat: PBRMaterial;
   crateWoodMat: PBRMaterial;
+  /** Warm off-white two-tone paint (roof cap / coach stripe), dust-washed. */
+  creamMat: PBRMaterial;
+  /** Near-black panel-gap / rubber-seal material for seams and outlines. */
+  panelGapMat: PBRMaterial;
+  /** Transparent mud-splatter decal material (alpha texture, depth-write off). */
+  mudMat: PBRMaterial;
+  /** Olive canvas tarpaulin for covered cargo. */
+  tarpMat: PBRMaterial;
+  /** Dark webbing cargo straps. */
+  strapMat: PBRMaterial;
+  /** Perforated dark mesh for grilles / radiator / engine louvers. */
+  grilleMat: PBRMaterial;
+  /** Perforated heat-shield steel for exhaust stacks. */
+  heatShieldMat: PBRMaterial;
+  /** Pale headliner / ceiling panel material. */
+  headlinerMat: PBRMaterial;
+  /** Reflector bowl material behind headlight lenses. */
+  reflectorMat: PBRMaterial;
   headlightMat: StandardMaterial;
   brakeMat: StandardMaterial;
   reverseMat: StandardMaterial;
@@ -52,6 +76,18 @@ export function hexToColor3(hex: string, fallback = new Color3(0.85, 0.47, 0.02)
   const b = Number.parseInt(clean.slice(4, 6), 16);
   if (Number.isNaN(r) || Number.isNaN(g) || Number.isNaN(b)) return fallback;
   return new Color3(r / 255, g / 255, b / 255);
+}
+
+/** Weathered fleet-paint tone: desaturate toward warm grey-brown. Shared by
+ * initial build and garage re-paint so colors match. */
+export function mutedPaintColor(hex: string, mixAmt: number, darken: number): Color3 {
+  const c = hexToColor3(hex);
+  const grey = (c.r + c.g + c.b) / 3;
+  return new Color3(
+    (c.r + (grey * 0.96 - c.r) * mixAmt) * darken,
+    (c.g + (grey * 0.9 - c.g) * mixAmt) * darken,
+    (c.b + (grey * 0.8 - c.b) * mixAmt) * darken,
+  );
 }
 
 export function createPbrMaterial(
@@ -329,6 +365,292 @@ function createCrateMaps(
   return { albedo, normal };
 }
 
+/**
+ * Near-white dust wash multiplied over paint albedo (albedoColor carries the
+ * actual paint hue, so this dirties any customization color): tan/grey
+ * blotches, rain streaks and stone-chip speckle. This is what stops large
+ * flat panels reading as toy plastic under a raking Himalayan sun.
+ */
+function createPaintDustTexture(scene: Scene, prefix: string): DynamicTexture {
+  const size = 256;
+  const rng = seededRng(0xd057);
+  return makeCanvasTexture(scene, `${prefix}-paint-dust`, size, (ctx) => {
+    ctx.fillStyle = '#f4f1ec';
+    ctx.fillRect(0, 0, size, size);
+    for (let i = 0; i < 110; i++) {
+      const x = rng() * size;
+      const y = rng() * size;
+      const r = 10 + rng() * 58;
+      const warm = rng() > 0.4;
+      for (const ox of [-size, 0, size]) {
+        for (const oy of [-size, 0, size]) {
+          const grad = ctx.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, r);
+          const tone = warm ? '168,138,102' : '128,130,134';
+          grad.addColorStop(0, `rgba(${tone},${0.05 + rng() * 0.13})`);
+          grad.addColorStop(1, `rgba(${tone},0)`);
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(x + ox, y + oy, r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+    // Vertical rain/dust streaks
+    for (let i = 0; i < 46; i++) {
+      const x = rng() * size;
+      const y = rng() * size;
+      const len = 24 + rng() * 90;
+      ctx.strokeStyle = `rgba(110,92,70,${0.05 + rng() * 0.12})`;
+      ctx.lineWidth = 1 + rng() * 3;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + (rng() - 0.5) * 4, y + len);
+      ctx.stroke();
+    }
+    // Stone chips
+    for (let i = 0; i < 260; i++) {
+      ctx.fillStyle = `rgba(70,64,58,${0.15 + rng() * 0.35})`;
+      ctx.beginPath();
+      ctx.arc(rng() * size, rng() * size, 0.5 + rng() * 1.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  });
+}
+
+/**
+ * Tyre albedo+bump designed for the lathe tyre UVs: U wraps the circumference
+ * (repeated), V runs bead -> sidewall -> shoulder -> tread band -> shoulder
+ * -> sidewall -> bead. Chevron tread blocks live only in the central V band;
+ * sidewalls get raised rings, wear bars and dust-caked lettering-like ticks.
+ */
+function createTyreMaps(
+  scene: Scene,
+  prefix: string,
+): { albedo: DynamicTexture; normal: DynamicTexture } {
+  const size = 256;
+  const draw = (ctx: CanvasRenderingContext2D, heightOnly: boolean) => {
+    const rng = seededRng(0x7e12);
+    ctx.fillStyle = heightOnly ? 'rgb(120,120,120)' : '#26231f';
+    ctx.fillRect(0, 0, size, size);
+    // V bands (canvas y is flipped vs V, but the profile is symmetric)
+    const treadTop = size * 0.3;
+    const treadBot = size * 0.7;
+    // Sidewall rings + ticks
+    for (const bandY of [size * 0.1, size * 0.2, size * 0.8, size * 0.9]) {
+      ctx.fillStyle = heightOnly ? 'rgb(175,175,175)' : '#2e2b26';
+      ctx.fillRect(0, bandY, size, 3);
+    }
+    ctx.fillStyle = heightOnly ? 'rgb(185,185,185)' : '#3a362f';
+    for (let i = 0; i < 16; i++) {
+      const x = (i / 16) * size;
+      ctx.fillRect(x, size * 0.13, 7, size * 0.045);
+      ctx.fillRect(x, size * 0.825, 7, size * 0.045);
+    }
+    // Chevron tread blocks: two angled rows meeting at the center rib
+    const blockW = size / 4;
+    for (let i = -1; i < 5; i++) {
+      const x = i * blockW;
+      for (const flip of [0, 1]) {
+        const y0 = flip === 0 ? treadTop : size / 2;
+        const y1 = flip === 0 ? size / 2 : treadBot;
+        ctx.fillStyle = heightOnly ? 'rgb(215,215,215)' : '#322e28';
+        ctx.beginPath();
+        ctx.moveTo(x + 3, flip === 0 ? y1 - 4 : y0 + 4);
+        ctx.lineTo(x + blockW * 0.55, flip === 0 ? y0 + 5 : y1 - 5);
+        ctx.lineTo(x + blockW - 3, flip === 0 ? y0 + 5 : y1 - 5);
+        ctx.lineTo(x + blockW * 0.45, flip === 0 ? y1 - 4 : y0 + 4);
+        ctx.closePath();
+        ctx.fill();
+        // Sipes
+        ctx.strokeStyle = heightOnly ? 'rgb(70,70,70)' : '#171512';
+        ctx.lineWidth = 2;
+        for (let sLine = 1; sLine <= 2; sLine++) {
+          const t = sLine / 3;
+          ctx.beginPath();
+          ctx.moveTo(x + blockW * (0.15 + t * 0.3), flip === 0 ? y1 - 6 : y0 + 6);
+          ctx.lineTo(x + blockW * (0.45 + t * 0.3), flip === 0 ? y0 + 7 : y1 - 7);
+          ctx.stroke();
+        }
+      }
+    }
+    // Center rib + shoulder grooves
+    ctx.fillStyle = heightOnly ? 'rgb(60,60,60)' : '#14120f';
+    ctx.fillRect(0, size / 2 - 2, size, 4);
+    ctx.fillRect(0, treadTop - 2, size, 4);
+    ctx.fillRect(0, treadBot - 2, size, 4);
+    if (!heightOnly) {
+      // Pale road dust caked into tread and sidewall
+      for (let i = 0; i < 900; i++) {
+        ctx.fillStyle = `rgba(154,128,96,${0.05 + rng() * 0.22})`;
+        ctx.beginPath();
+        ctx.arc(rng() * size, rng() * size, 0.6 + rng() * 3.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  };
+  const albedo = makeCanvasTexture(scene, `${prefix}-tyre-albedo`, size, (ctx) => draw(ctx, false), 7);
+  albedo.vScale = 1;
+  const normal = makeCanvasTexture(scene, `${prefix}-tyre-normal`, size, (ctx) => draw(ctx, true), 7);
+  normal.vScale = 1;
+  heightTextureToNormal(normal, size, 90);
+  return { albedo, normal };
+}
+
+/** Mud splatter decal: dense at the bottom edge, thrown droplets above. */
+function createMudSplatterTexture(scene: Scene, prefix: string): DynamicTexture {
+  const size = 256;
+  const rng = seededRng(0x9d15);
+  const tex = makeCanvasTexture(scene, `${prefix}-mud-splatter`, size, (ctx) => {
+    ctx.clearRect(0, 0, size, size);
+    for (let i = 0; i < 1500; i++) {
+      // Bias toward the bottom (canvas bottom = decal bottom)
+      const yNorm = Math.pow(rng(), 0.45);
+      const x = rng() * size;
+      const y = size - yNorm * size;
+      const r = (1 - yNorm) * 7 + rng() * 3;
+      const tone = 52 + Math.floor(rng() * 40);
+      ctx.fillStyle = `rgba(${tone + 18},${tone},${Math.floor(tone * 0.62)},${0.25 + (1 - yNorm) * 0.65})`;
+      ctx.beginPath();
+      ctx.ellipse(x, y, r * (0.7 + rng() * 0.9), r * (0.45 + rng() * 0.6), rng() * 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Thrown streaks arcing upward
+    for (let i = 0; i < 60; i++) {
+      const x = rng() * size;
+      const y = size - rng() * size * 0.55;
+      ctx.strokeStyle = `rgba(74,56,38,${0.25 + rng() * 0.4})`;
+      ctx.lineWidth = 1 + rng() * 2.4;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.quadraticCurveTo(x + (rng() - 0.5) * 30, y - 18 - rng() * 30, x + (rng() - 0.5) * 55, y - 34 - rng() * 44);
+      ctx.stroke();
+    }
+  });
+  tex.hasAlpha = true;
+  tex.wrapU = Texture.CLAMP_ADDRESSMODE;
+  tex.wrapV = Texture.CLAMP_ADDRESSMODE;
+  return tex;
+}
+
+/** Perforated mesh / heat-shield: dark holes in a staggered grid + bump. */
+function createPerforatedMaps(
+  scene: Scene,
+  prefix: string,
+  id: string,
+  base: string,
+  hole: string,
+  pitch: number,
+  holeR: number,
+): { albedo: DynamicTexture; normal: DynamicTexture } {
+  const size = 256;
+  const draw = (ctx: CanvasRenderingContext2D, heightOnly: boolean) => {
+    ctx.fillStyle = heightOnly ? 'rgb(165,165,165)' : base;
+    ctx.fillRect(0, 0, size, size);
+    ctx.fillStyle = heightOnly ? 'rgb(25,25,25)' : hole;
+    let row = 0;
+    for (let y = pitch / 2; y < size + pitch; y += pitch, row++) {
+      for (let x = pitch / 2 + (row % 2) * pitch * 0.5; x < size + pitch; x += pitch) {
+        ctx.beginPath();
+        ctx.arc(x % size, y % size, holeR, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    if (!heightOnly) {
+      const rng = seededRng(0x9e47);
+      for (let i = 0; i < 320; i++) {
+        ctx.fillStyle = `rgba(140,116,86,${0.04 + rng() * 0.14})`;
+        ctx.beginPath();
+        ctx.arc(rng() * size, rng() * size, 1 + rng() * 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  };
+  const albedo = makeCanvasTexture(scene, `${prefix}-${id}`, size, (ctx) => draw(ctx, false), 3);
+  const normal = makeCanvasTexture(scene, `${prefix}-${id}-normal`, size, (ctx) => draw(ctx, true), 3);
+  heightTextureToNormal(normal, size, 80);
+  return { albedo, normal };
+}
+
+/** Coach seat fabric: woven diamond pattern in muted teal/rust. */
+function createSeatFabricTexture(scene: Scene, prefix: string): DynamicTexture {
+  const size = 256;
+  return makeCanvasTexture(scene, `${prefix}-seat-fabric`, size, (ctx) => {
+    ctx.fillStyle = '#33404f';
+    ctx.fillRect(0, 0, size, size);
+    const step = 32;
+    for (let y = 0; y < size / step; y++) {
+      for (let x = 0; x < size / step; x++) {
+        const cx = x * step + step / 2;
+        const cy = y * step + step / 2;
+        ctx.strokeStyle = (x + y) % 2 === 0 ? 'rgba(176,116,72,0.55)' : 'rgba(120,150,168,0.5)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - step * 0.38);
+        ctx.lineTo(cx + step * 0.38, cy);
+        ctx.lineTo(cx, cy + step * 0.38);
+        ctx.lineTo(cx - step * 0.38, cy);
+        ctx.closePath();
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(210,190,160,0.35)';
+        ctx.beginPath();
+        ctx.arc(cx, cy, 2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    const rng = seededRng(0x5ea7);
+    for (let i = 0; i < 2600; i++) {
+      ctx.fillStyle = `rgba(0,0,0,${0.04 + rng() * 0.1})`;
+      ctx.fillRect(rng() * size, rng() * size, 1.6, 1);
+    }
+  }, 2);
+}
+
+/** Olive tarpaulin canvas with seams, patches and dust. */
+function createTarpTexture(scene: Scene, prefix: string): DynamicTexture {
+  const size = 256;
+  const rng = seededRng(0x7a99);
+  return makeCanvasTexture(scene, `${prefix}-tarp`, size, (ctx) => {
+    ctx.fillStyle = '#5c6148';
+    ctx.fillRect(0, 0, size, size);
+    for (let i = 0; i < 90; i++) {
+      ctx.fillStyle = `rgba(${86 + rng() * 40},${90 + rng() * 36},${62 + rng() * 26},${0.1 + rng() * 0.2})`;
+      ctx.beginPath();
+      ctx.ellipse(rng() * size, rng() * size, 14 + rng() * 46, 8 + rng() * 26, rng() * 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Stitched seams
+    ctx.strokeStyle = 'rgba(38,40,28,0.75)';
+    ctx.lineWidth = 2;
+    for (const p of [0, size / 3, (2 * size) / 3]) {
+      ctx.beginPath();
+      ctx.moveTo(p, 0);
+      ctx.lineTo(p, size);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(0, p);
+      ctx.lineTo(size, p);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = 'rgba(196,188,158,0.5)';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([5, 4]);
+    for (const p of [4, size / 3 + 4, (2 * size) / 3 + 4]) {
+      ctx.beginPath();
+      ctx.moveTo(p, 0);
+      ctx.lineTo(p, size);
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+    // Dust wash
+    for (let i = 0; i < 500; i++) {
+      ctx.fillStyle = `rgba(158,132,98,${0.04 + rng() * 0.16})`;
+      ctx.beginPath();
+      ctx.arc(rng() * size, rng() * size, 1 + rng() * 5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  });
+}
+
 export function createSharedVehicleMaterials(
   scene: Scene,
   prefix: string,
@@ -338,6 +660,17 @@ export function createSharedVehicleMaterials(
   const grime = createGrimeMaps(scene, prefix);
   const rim = createRimFaceMaps(scene, prefix);
   const crate = createCrateMaps(scene, prefix);
+  const paintDust = createPaintDustTexture(scene, prefix);
+  const tyre = createTyreMaps(scene, prefix);
+  const grilleMaps = createPerforatedMaps(scene, prefix, 'grille-mesh', '#23272e', '#05070a', 14, 4.6);
+  const shieldMaps = createPerforatedMaps(scene, prefix, 'heat-shield', '#6d7278', '#191c20', 22, 5.2);
+
+  // Art-directed paint tone: the schema colors (#d97706 truck / #f59e0b bus)
+  // render as flat toy-yellow at full saturation. Mixing toward warm grey-
+  // brown and darkening slightly gives weathered Himalayan fleet paint;
+  // the cream two-tone panels + dark accent band do the rest. (A later
+  // customization re-paint uses the same mutedPaintColor via the animation controller.)
+  const mutedPaint = mutedPaintColor;
 
   // Automotive paint is a dielectric with a clearcoat layer, NOT a metal.
   // The old metallic 0.35/0.28 with no environment texture rendered dark and
@@ -346,6 +679,8 @@ export function createSharedVehicleMaterials(
   // Paint color itself is swapped via albedoColor by the animation controller,
   // which composes correctly with the clearcoat and grime maps.
   const primaryMat = createPbrMaterial(scene, `${prefix}-primary`, primaryHex, 0.08, 0.42);
+  primaryMat.albedoColor = mutedPaint(primaryHex, 0.3, 0.9);
+  primaryMat.albedoTexture = paintDust;
   primaryMat.clearCoat.isEnabled = true;
   primaryMat.clearCoat.intensity = 0.85;
   primaryMat.clearCoat.roughness = 0.14;
@@ -355,6 +690,8 @@ export function createSharedVehicleMaterials(
   // Accent panels (bumpers, bed, pillars) are painted steel: more worn,
   // weaker clearcoat, stronger grime bump.
   const accentMat = createPbrMaterial(scene, `${prefix}-accent`, accentHex, 0.12, 0.56);
+  accentMat.albedoColor = mutedPaint(accentHex, 0.12, 1.12);
+  accentMat.albedoTexture = paintDust;
   accentMat.clearCoat.isEnabled = true;
   accentMat.clearCoat.intensity = 0.45;
   accentMat.clearCoat.roughness = 0.3;
@@ -381,9 +718,13 @@ export function createSharedVehicleMaterials(
 
   // Tyres pick up pale road dust in the tread; a lighter, browner rubber with
   // stronger bump reads as used off-road rubber instead of fresh showroom black.
-  const tyreMat = createPbrMaterial(scene, `${prefix}-tyre`, '#23211e', 0.0, 0.96);
+  const tyreMat = createPbrMaterial(scene, `${prefix}-tyre`, '#ffffff', 0.0, 0.96);
+  tyreMat.albedoTexture = tyre.albedo;
   tyreMat.specularIntensity = 0.28;
   applyGrime(tyreMat, grime);
+  // Keep the tread/sidewall normal instead of the shared grime bump.
+  tyreMat.bumpTexture = tyre.normal;
+  tyreMat.bumpTexture.level = 0.85;
 
   const alloyRimMat = createPbrMaterial(scene, `${prefix}-rim`, '#e8edf2', 0.55, 0.46);
   alloyRimMat.albedoTexture = rim.albedo;
@@ -409,7 +750,8 @@ export function createSharedVehicleMaterials(
   interiorTrimMat.specularIntensity = 0.35;
   applyGrime(interiorTrimMat, grime);
 
-  const seatFabricMat = createPbrMaterial(scene, `${prefix}-seat`, '#2e3542', 0.0, 0.94);
+  const seatFabricMat = createPbrMaterial(scene, `${prefix}-seat`, '#ffffff', 0.0, 0.94);
+  seatFabricMat.albedoTexture = createSeatFabricTexture(scene, prefix);
   seatFabricMat.specularIntensity = 0.25;
   seatFabricMat.sheen.isEnabled = true;
   seatFabricMat.sheen.intensity = 0.4;
@@ -422,6 +764,55 @@ export function createSharedVehicleMaterials(
   crateWoodMat.bumpTexture = crate.normal;
   crateWoodMat.bumpTexture.level = 0.5;
   crateWoodMat.specularIntensity = 0.3;
+
+  // Two-tone cream: roof caps and the coach waist stripe. Dust-washed like
+  // the primary paint so it reads as aged fleet livery, not fresh plastic.
+  const creamMat = createPbrMaterial(scene, `${prefix}-cream`, '#ddd3bc', 0.06, 0.5);
+  creamMat.albedoTexture = paintDust;
+  creamMat.clearCoat.isEnabled = true;
+  creamMat.clearCoat.intensity = 0.55;
+  creamMat.clearCoat.roughness = 0.22;
+  applyGrime(creamMat, grime);
+
+  const panelGapMat = createPbrMaterial(scene, `${prefix}-panel-gap`, '#0c0e11', 0.0, 0.9);
+  panelGapMat.specularIntensity = 0.2;
+
+  const mudMat = createPbrMaterial(scene, `${prefix}-mud`, '#ffffff', 0.0, 0.98);
+  mudMat.albedoTexture = createMudSplatterTexture(scene, prefix);
+  mudMat.transparencyMode = PBRMaterial.PBRMATERIAL_ALPHABLEND;
+  mudMat.useAlphaFromAlbedoTexture = true;
+  mudMat.specularIntensity = 0.12;
+  mudMat.backFaceCulling = false;
+  mudMat.disableDepthWrite = true;
+
+  const tarpMat = createPbrMaterial(scene, `${prefix}-tarp-mat`, '#ffffff', 0.0, 0.92);
+  tarpMat.albedoTexture = createTarpTexture(scene, prefix);
+  tarpMat.specularIntensity = 0.22;
+  applyGrime(tarpMat, grime);
+
+  const strapMat = createPbrMaterial(scene, `${prefix}-strap`, '#2b2f26', 0.0, 0.88);
+  strapMat.specularIntensity = 0.25;
+  applyGrime(strapMat, grime);
+
+  const grilleMat = createPbrMaterial(scene, `${prefix}-grille-mat`, '#ffffff', 0.35, 0.62);
+  grilleMat.albedoTexture = grilleMaps.albedo;
+  grilleMat.bumpTexture = grilleMaps.normal;
+  grilleMat.bumpTexture.level = 0.6;
+  grilleMat.specularIntensity = 0.5;
+
+  const heatShieldMat = createPbrMaterial(scene, `${prefix}-shield-mat`, '#ffffff', 0.72, 0.48);
+  heatShieldMat.albedoTexture = shieldMaps.albedo;
+  heatShieldMat.bumpTexture = shieldMaps.normal;
+  heatShieldMat.bumpTexture.level = 0.55;
+  heatShieldMat.specularIntensity = 0.75;
+
+  const headlinerMat = createPbrMaterial(scene, `${prefix}-headliner`, '#8f8a7c', 0.0, 0.94);
+  headlinerMat.specularIntensity = 0.2;
+  applyGrime(headlinerMat, grime);
+
+  const reflectorMat = createPbrMaterial(scene, `${prefix}-reflector`, '#e9eef4', 0.95, 0.1);
+  reflectorMat.specularIntensity = 1.2;
+  reflectorMat.environmentIntensity = 1.0;
 
   return {
     primaryMat,
@@ -436,6 +827,15 @@ export function createSharedVehicleMaterials(
     interiorTrimMat,
     seatFabricMat,
     crateWoodMat,
+    creamMat,
+    panelGapMat,
+    mudMat,
+    tarpMat,
+    strapMat,
+    grilleMat,
+    heatShieldMat,
+    headlinerMat,
+    reflectorMat,
     headlightMat: createEmissiveMaterial(
       scene,
       `${prefix}-headlight`,
@@ -473,6 +873,776 @@ export function createSharedVehicleMaterials(
       new Color3(0.55, 0.32, 0.04),
     ),
   };
+}
+
+/* ------------------------------------------------------------------ */
+/* Procedural geometry kit + material batching (Milestone 2)           */
+/*                                                                     */
+/* High-fidelity detail is only affordable if hundreds of small parts  */
+/* merge into one mesh per material. MeshBatch collects transformed   */
+/* parts (beveled boxes, profile prisms, tubes, lathes, capsules...)  */
+/* and merges them per material, so a detailed truck body costs ~10   */
+/* draw calls instead of ~200. Parts that must move or deform         */
+/* individually (wheels' spin pivots, doors, wipers, deformable       */
+/* panels, cargo toggles) stay outside the static body batch.         */
+/* ------------------------------------------------------------------ */
+
+export type Vec3Tuple = readonly [number, number, number];
+
+export interface PartTransform {
+  pos?: Vec3Tuple;
+  rot?: Vec3Tuple;
+  quat?: Quaternion;
+  scale?: Vec3Tuple;
+}
+
+function applyPartTransform(mesh: Mesh, t?: PartTransform): void {
+  if (!t) return;
+  if (t.pos) mesh.position.set(t.pos[0], t.pos[1], t.pos[2]);
+  if (t.quat) mesh.rotationQuaternion = t.quat;
+  else if (t.rot) mesh.rotation.set(t.rot[0], t.rot[1], t.rot[2]);
+  if (t.scale) mesh.scaling.set(t.scale[0], t.scale[1], t.scale[2]);
+}
+
+function signedVolume(positions: number[], indices: number[]): number {
+  let volume = 0;
+  for (let i = 0; i < indices.length; i += 3) {
+    const a = indices[i] * 3;
+    const b = indices[i + 1] * 3;
+    const c = indices[i + 2] * 3;
+    const ax = positions[a];
+    const ay = positions[a + 1];
+    const az = positions[a + 2];
+    const bx = positions[b];
+    const by = positions[b + 1];
+    const bz = positions[b + 2];
+    const cx = positions[c];
+    const cy = positions[c + 1];
+    const cz = positions[c + 2];
+    volume +=
+      ax * (by * cz - bz * cy) - ay * (bx * cz - bz * cx) + az * (bx * cy - by * cx);
+  }
+  return volume / 6;
+}
+
+function finalizeCustomGeometry(
+  name: string,
+  scene: Scene,
+  positions: number[],
+  indices: number[],
+  uvs: number[],
+  closedSolid: boolean,
+): Mesh {
+  if (closedSolid && signedVolume(positions, indices) < 0) {
+    for (let i = 0; i < indices.length; i += 3) {
+      const tmp = indices[i + 1];
+      indices[i + 1] = indices[i + 2];
+      indices[i + 2] = tmp;
+    }
+  }
+  const normals: number[] = [];
+  VertexData.ComputeNormals(positions, indices, normals);
+  const vd = new VertexData();
+  vd.positions = positions;
+  vd.indices = indices;
+  vd.normals = normals;
+  vd.uvs = uvs;
+  const mesh = new Mesh(name, scene);
+  vd.applyToMesh(mesh);
+  return mesh;
+}
+
+/**
+ * Chamfered box: every edge and corner is cut, so panels catch a highlight
+ * line instead of reading as CG primitives. Flat-shaded faces, metre-scale
+ * projected UVs so dust/grime textures tile at a consistent world size.
+ */
+export function createBeveledBoxMesh(
+  name: string,
+  scene: Scene,
+  width: number,
+  height: number,
+  depth: number,
+  bevel: number,
+): Mesh {
+  const half = [width / 2, height / 2, depth / 2];
+  const b = Math.max(0.001, Math.min(bevel, Math.min(width, height, depth) * 0.49));
+  const positions: number[] = [];
+  const indices: number[] = [];
+  const uvs: number[] = [];
+
+  const cornerPoint = (signs: readonly number[], fullAxis: number): number[] => {
+    const p = [0, 0, 0];
+    for (let axis = 0; axis < 3; axis++) {
+      p[axis] = signs[axis] * (axis === fullAxis ? half[axis] : half[axis] - b);
+    }
+    return p;
+  };
+  const addFace = (points: number[][], uvAxes: readonly [number, number]): void => {
+    const base = positions.length / 3;
+    for (const p of points) {
+      positions.push(p[0], p[1], p[2]);
+      uvs.push(p[uvAxes[0]] * 0.55, p[uvAxes[1]] * 0.55);
+    }
+    for (let i = 1; i < points.length - 1; i++) {
+      indices.push(base, base + i, base + i + 1);
+    }
+  };
+
+  const cyclic: ReadonlyArray<readonly [number, number, number]> = [
+    [0, 1, 2],
+    [1, 2, 0],
+    [2, 0, 1],
+  ];
+  // Six main faces
+  for (const [axis, axisB, axisC] of cyclic) {
+    for (const sign of [1, -1]) {
+      const corners: Array<readonly [number, number]> = [
+        [1, 1],
+        [-1, 1],
+        [-1, -1],
+        [1, -1],
+      ];
+      const points = corners.map(([sb, sc]) => {
+        const signs = [0, 0, 0];
+        signs[axis] = sign;
+        signs[axisB] = sb;
+        signs[axisC] = sc;
+        return cornerPoint(signs, axis);
+      });
+      if (sign < 0) points.reverse();
+      addFace(points, [axisB, axisC]);
+    }
+  }
+  // Twelve edge chamfers
+  for (const [axis, axisB, axisC] of cyclic) {
+    for (const sb of [1, -1]) {
+      for (const sc of [1, -1]) {
+        const mk = (sa: number, fullAxis: number): number[] => {
+          const signs = [0, 0, 0];
+          signs[axis] = sa;
+          signs[axisB] = sb;
+          signs[axisC] = sc;
+          return cornerPoint(signs, fullAxis);
+        };
+        const points = [mk(1, axisB), mk(-1, axisB), mk(-1, axisC), mk(1, axisC)];
+        if (sb * sc < 0) points.reverse();
+        addFace(points, [axis, axisB]);
+      }
+    }
+  }
+  // Eight corner triangles
+  for (const sx of [1, -1]) {
+    for (const sy of [1, -1]) {
+      for (const sz of [1, -1]) {
+        const signs = [sx, sy, sz];
+        const points = [cornerPoint(signs, 0), cornerPoint(signs, 1), cornerPoint(signs, 2)];
+        if (sx * sy * sz < 0) points.reverse();
+        addFace(points, [2, 1]);
+      }
+    }
+  }
+  return finalizeCustomGeometry(name, scene, positions, indices, uvs, true);
+}
+
+/** Ear-clipping triangulation for a simple (possibly concave) 2D polygon. */
+function triangulatePolygon(points: ReadonlyArray<readonly [number, number]>): number[] {
+  const n = points.length;
+  const indices: number[] = [];
+  if (n < 3) return indices;
+  let area = 0;
+  for (let i = 0; i < n; i++) {
+    const [x1, y1] = points[i];
+    const [x2, y2] = points[(i + 1) % n];
+    area += x1 * y2 - x2 * y1;
+  }
+  const order = points.map((_, i) => i);
+  if (area < 0) order.reverse();
+  const cross = (
+    a: readonly [number, number],
+    b: readonly [number, number],
+    c: readonly [number, number],
+  ): number => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+  const inTriangle = (
+    p: readonly [number, number],
+    a: readonly [number, number],
+    b: readonly [number, number],
+    c: readonly [number, number],
+  ): boolean => cross(a, b, p) >= 0 && cross(b, c, p) >= 0 && cross(c, a, p) >= 0;
+
+  let guard = n * n * 4;
+  while (order.length > 3 && guard-- > 0) {
+    let clipped = false;
+    for (let i = 0; i < order.length; i++) {
+      const prev = order[(i + order.length - 1) % order.length];
+      const curr = order[i];
+      const next = order[(i + 1) % order.length];
+      const a = points[prev];
+      const b = points[curr];
+      const c = points[next];
+      if (cross(a, b, c) <= 0) continue;
+      let ear = true;
+      for (const idx of order) {
+        if (idx === prev || idx === curr || idx === next) continue;
+        if (inTriangle(points[idx], a, b, c)) {
+          ear = false;
+          break;
+        }
+      }
+      if (!ear) continue;
+      indices.push(prev, curr, next);
+      order.splice(i, 1);
+      clipped = true;
+      break;
+    }
+    if (!clipped) break;
+  }
+  if (order.length === 3) indices.push(order[0], order[1], order[2]);
+  return indices;
+}
+
+/**
+ * Extrudes a side profile (list of [z, y] points, concave allowed — e.g. a
+ * fender with a wheel-arch cutout) across a width on X. This is the workhorse
+ * for tapered hoods, cab shells and coach sides that must not look like boxes.
+ */
+export function createProfilePrismMesh(
+  name: string,
+  scene: Scene,
+  profile: ReadonlyArray<readonly [number, number]>,
+  width: number,
+): Mesh {
+  const positions: number[] = [];
+  const indices: number[] = [];
+  const uvs: number[] = [];
+  const hx = width / 2;
+  const addVertex = (x: number, y: number, z: number, u: number, v: number): number => {
+    positions.push(x, y, z);
+    uvs.push(u, v);
+    return positions.length / 3 - 1;
+  };
+  // Caps (triangulated profile at x = ±hx)
+  const capTris = triangulatePolygon(profile);
+  for (const sideSign of [1, -1]) {
+    const base = positions.length / 3;
+    for (const [z, y] of profile) {
+      addVertex(sideSign * hx, y, z, z * 0.55, y * 0.55);
+    }
+    for (let i = 0; i < capTris.length; i += 3) {
+      if (sideSign > 0) indices.push(base + capTris[i], base + capTris[i + 2], base + capTris[i + 1]);
+      else indices.push(base + capTris[i], base + capTris[i + 1], base + capTris[i + 2]);
+    }
+  }
+  // Side walls along each profile edge
+  let perimeter = 0;
+  for (let i = 0; i < profile.length; i++) {
+    const [z1, y1] = profile[i];
+    const [z2, y2] = profile[(i + 1) % profile.length];
+    const edgeLen = Math.hypot(z2 - z1, y2 - y1);
+    const a = addVertex(-hx, y1, z1, perimeter * 0.55, -hx * 0.55);
+    const bIdx = addVertex(-hx, y2, z2, (perimeter + edgeLen) * 0.55, -hx * 0.55);
+    const c = addVertex(hx, y2, z2, (perimeter + edgeLen) * 0.55, hx * 0.55);
+    const d = addVertex(hx, y1, z1, perimeter * 0.55, hx * 0.55);
+    indices.push(a, c, bIdx, a, d, c);
+    perimeter += edgeLen;
+  }
+  return finalizeCustomGeometry(name, scene, positions, indices, uvs, true);
+}
+
+/** Tube swept along a polyline (arches, springs, handles, rails, bullbars). */
+export function createTubeMesh(
+  name: string,
+  scene: Scene,
+  points: readonly Vector3[],
+  radius: number,
+  radialSegs = 8,
+): Mesh {
+  const positions: number[] = [];
+  const indices: number[] = [];
+  const uvs: number[] = [];
+  let normal = new Vector3(0, 0, 1);
+  let lengthSoFar = 0;
+  for (let i = 0; i < points.length; i++) {
+    const p = points[i];
+    const prev = points[Math.max(0, i - 1)];
+    const next = points[Math.min(points.length - 1, i + 1)];
+    const tangent = next.subtract(prev).normalize();
+    if (Math.abs(Vector3.Dot(tangent, normal)) > 0.9) normal = new Vector3(0, 1, 0);
+    // Parallel-transport-ish: project previous normal perpendicular to tangent
+    normal = normal.subtract(tangent.scale(Vector3.Dot(normal, tangent))).normalize();
+    const binormal = Vector3.Cross(tangent, normal);
+    if (i > 0) lengthSoFar += Vector3.Distance(p, points[i - 1]);
+    for (let s = 0; s <= radialSegs; s++) {
+      const a = (s / radialSegs) * Math.PI * 2;
+      const dir = normal.scale(Math.cos(a)).add(binormal.scale(Math.sin(a)));
+      const v = p.add(dir.scale(radius));
+      positions.push(v.x, v.y, v.z);
+      uvs.push(s / radialSegs, lengthSoFar * 0.55);
+    }
+  }
+  const ring = radialSegs + 1;
+  for (let i = 0; i < points.length - 1; i++) {
+    for (let s = 0; s < radialSegs; s++) {
+      const a = i * ring + s;
+      const b = a + ring;
+      indices.push(a, b, a + 1, a + 1, b, b + 1);
+    }
+  }
+  // End caps
+  const addCap = (center: Vector3, ringStart: number, flip: boolean): void => {
+    positions.push(center.x, center.y, center.z);
+    uvs.push(0.5, 0.5);
+    const centerIdx = positions.length / 3 - 1;
+    for (let s = 0; s < radialSegs; s++) {
+      if (flip) indices.push(centerIdx, ringStart + s + 1, ringStart + s);
+      else indices.push(centerIdx, ringStart + s, ringStart + s + 1);
+    }
+  };
+  addCap(points[0], 0, true);
+  addCap(points[points.length - 1], (points.length - 1) * ring, false);
+  return finalizeCustomGeometry(name, scene, positions, indices, uvs, true);
+}
+
+export interface MeshBatchBuildOptions {
+  receiveShadows?: boolean;
+  /** Set false for transparent decals so they don't cast rectangular shadows. */
+  trackInAllMeshes?: boolean;
+  onMesh?: (mesh: Mesh, material: Material) => void;
+}
+
+/**
+ * Collects transformed parts grouped by material and merges each group into
+ * a single mesh on build(). Coordinates are in the target parent's space.
+ */
+export class MeshBatch {
+  private readonly groups = new Map<Material, Mesh[]>();
+  private counter = 0;
+
+  public constructor(
+    private readonly scene: Scene,
+    private readonly namePrefix: string,
+  ) {}
+
+  private nextName(kind: string): string {
+    return `${this.namePrefix}-${kind}-${this.counter++}`;
+  }
+
+  public add(material: Material, mesh: Mesh, transform?: PartTransform): this {
+    applyPartTransform(mesh, transform);
+    const group = this.groups.get(material);
+    if (group) group.push(mesh);
+    else this.groups.set(material, [mesh]);
+    return this;
+  }
+
+  /** Beveled box by default — plain boxes are the toy-model tell. */
+  public box(
+    material: Material,
+    width: number,
+    height: number,
+    depth: number,
+    transform?: PartTransform,
+    bevel = 0.02,
+  ): this {
+    const mesh =
+      bevel > 0
+        ? createBeveledBoxMesh(this.nextName('bbox'), this.scene, width, height, depth, bevel)
+        : CreateBox(this.nextName('box'), { width, height, depth }, this.scene);
+    return this.add(material, mesh, transform);
+  }
+
+  public cyl(
+    material: Material,
+    height: number,
+    diameter: number,
+    transform?: PartTransform,
+    tessellation = 14,
+    diameterTop?: number,
+  ): this {
+    const mesh = CreateCylinder(
+      this.nextName('cyl'),
+      { height, diameter, diameterTop: diameterTop ?? diameter, tessellation },
+      this.scene,
+    );
+    return this.add(material, mesh, transform);
+  }
+
+  public sphere(material: Material, diameter: number, transform?: PartTransform, segments = 14): this {
+    const mesh = CreateSphere(this.nextName('sph'), { diameter, segments }, this.scene);
+    return this.add(material, mesh, transform);
+  }
+
+  public capsule(
+    material: Material,
+    radius: number,
+    height: number,
+    transform?: PartTransform,
+    tessellation = 12,
+  ): this {
+    const mesh = CreateCapsule(
+      this.nextName('cap'),
+      { radius, height, tessellation, capSubdivisions: 4, subdivisions: 2 },
+      this.scene,
+    );
+    return this.add(material, mesh, transform);
+  }
+
+  public torus(material: Material, diameter: number, thickness: number, transform?: PartTransform): this {
+    const mesh = CreateTorus(
+      this.nextName('tor'),
+      { diameter, thickness, tessellation: 28 },
+      this.scene,
+    );
+    return this.add(material, mesh, transform);
+  }
+
+  public disc(material: Material, radius: number, transform?: PartTransform, tessellation = 28): this {
+    const mesh = CreateDisc(this.nextName('disc'), { radius, tessellation }, this.scene);
+    return this.add(material, mesh, transform);
+  }
+
+  public plane(material: Material, width: number, height: number, transform?: PartTransform): this {
+    const mesh = CreatePlane(this.nextName('plane'), { width, height }, this.scene);
+    return this.add(material, mesh, transform);
+  }
+
+  public prism(
+    material: Material,
+    profile: ReadonlyArray<readonly [number, number]>,
+    width: number,
+    transform?: PartTransform,
+  ): this {
+    const mesh = createProfilePrismMesh(this.nextName('prism'), this.scene, profile, width);
+    return this.add(material, mesh, transform);
+  }
+
+  public tube(
+    material: Material,
+    points: readonly Vector3[],
+    radius: number,
+    transform?: PartTransform,
+    radialSegs = 8,
+  ): this {
+    const mesh = createTubeMesh(this.nextName('tube'), this.scene, points, radius, radialSegs);
+    return this.add(material, mesh, transform);
+  }
+
+  /** Cylinder strut between two points (arms, rails, linkages, handles). */
+  public strut(
+    material: Material,
+    from: Vector3,
+    to: Vector3,
+    diameter: number,
+    tessellation = 10,
+  ): this {
+    const dir = to.subtract(from);
+    const length = dir.length();
+    if (length < 0.001) return this;
+    const dirNorm = dir.scale(1 / length);
+    const up = new Vector3(0, 1, 0);
+    const dot = Math.max(-1, Math.min(1, Vector3.Dot(up, dirNorm)));
+    let quat: Quaternion;
+    if (dot > 0.9999) quat = Quaternion.Identity();
+    else if (dot < -0.9999) quat = Quaternion.RotationAxis(new Vector3(1, 0, 0), Math.PI);
+    else {
+      const axis = Vector3.Cross(up, dirNorm).normalize();
+      quat = Quaternion.RotationAxis(axis, Math.acos(dot));
+    }
+    const mid = from.add(to).scale(0.5);
+    return this.cyl(material, length, diameter, {
+      pos: [mid.x, mid.y, mid.z],
+      quat,
+    }, tessellation);
+  }
+
+  public build(
+    parent: TransformNode,
+    allMeshes: Mesh[],
+    options: MeshBatchBuildOptions = {},
+  ): Mesh[] {
+    const built: Mesh[] = [];
+    let groupIndex = 0;
+    for (const [material, parts] of this.groups) {
+      let mesh: Mesh | null = null;
+      if (parts.length === 1) {
+        mesh = parts[0];
+      } else {
+        for (const part of parts) part.bakeCurrentTransformIntoVertices();
+        mesh = Mesh.MergeMeshes(parts, true, true);
+      }
+      if (!mesh) continue;
+      mesh.name = `${this.namePrefix}-merged-${groupIndex++}`;
+      mesh.material = material;
+      mesh.parent = parent;
+      mesh.receiveShadows = options.receiveShadows ?? true;
+      mesh.isPickable = false;
+      if (options.trackInAllMeshes ?? true) allMeshes.push(mesh);
+      built.push(mesh);
+      options.onMesh?.(mesh, material);
+    }
+    this.groups.clear();
+    return built;
+  }
+}
+
+/** Upper-half wheel-arch trim tube in the YZ plane at a fixed X. */
+export function addWheelArchTrim(
+  batch: MeshBatch,
+  material: Material,
+  x: number,
+  centerY: number,
+  centerZ: number,
+  radius: number,
+  tubeRadius = 0.045,
+): void {
+  const points: Vector3[] = [];
+  const segs = 14;
+  for (let i = 0; i <= segs; i++) {
+    const a = (i / segs) * Math.PI;
+    points.push(new Vector3(x, centerY + Math.sin(a) * radius, centerZ + Math.cos(a) * radius));
+  }
+  batch.tube(material, points, tubeRadius, undefined, 8);
+}
+
+/**
+ * Dark inner-arch disc + mud splatter behind a wheel: gives the wheel well
+ * depth and the thrown-mud fan every SnowRunner-style truck carries.
+ * `sideSign` -1 = left (-X face), +1 = right.
+ */
+export function addWheelWellDetail(
+  batch: MeshBatch,
+  mats: SharedVehicleMaterials,
+  sideSign: number,
+  outerX: number,
+  wheelY: number,
+  wheelZ: number,
+  wheelRadius: number,
+  mudBatch: MeshBatch,
+): void {
+  batch.disc(mats.panelGapMat, wheelRadius * 1.14, {
+    pos: [outerX - sideSign * 0.16, wheelY, wheelZ],
+    rot: [0, (sideSign * Math.PI) / 2, 0],
+  });
+  mudBatch.plane(mats.mudMat, wheelRadius * 2.5, wheelRadius * 1.5, {
+    pos: [outerX + sideSign * 0.012, wheelY + wheelRadius * 0.32, wheelZ - wheelRadius * 0.55],
+    rot: [0, (sideSign * Math.PI) / 2, 0],
+  });
+}
+
+/** Leaf-spring pack: three stacked arched leaves with rolled eyes. */
+export function addLeafSpring(
+  batch: MeshBatch,
+  mats: SharedVehicleMaterials,
+  x: number,
+  y: number,
+  z: number,
+  length: number,
+): void {
+  for (let leaf = 0; leaf < 3; leaf++) {
+    const leafLen = length * (1 - leaf * 0.14);
+    const points: Vector3[] = [];
+    const segs = 10;
+    for (let i = 0; i <= segs; i++) {
+      const t = i / segs;
+      const zz = (t - 0.5) * leafLen;
+      const yy = Math.sin(t * Math.PI) * 0.09 - leaf * 0.028;
+      points.push(new Vector3(0, yy, zz));
+    }
+    batch.tube(mats.darkSteelMat, points, 0.026, {
+      pos: [x, y, z],
+      scale: [1.9, 0.5, 1],
+    }, 6);
+  }
+  // Shackles + U-bolts
+  for (const endSign of [-1, 1]) {
+    batch.box(mats.chassisSteelMat, 0.05, 0.16, 0.05, {
+      pos: [x, y + 0.05, z + endSign * length * 0.5],
+      rot: [endSign * 0.3, 0, 0],
+    }, 0.01);
+  }
+  for (const dx of [-0.055, 0.055]) {
+    batch.cyl(mats.chromeMat, 0.2, 0.022, { pos: [x + dx, y - 0.02, z] }, 6);
+  }
+}
+
+/** Coil spring helix around a shock absorber axis (local +Y, base at origin). */
+export function addCoilSpring(
+  batch: MeshBatch,
+  material: Material,
+  radius: number,
+  height: number,
+  transform: PartTransform,
+): void {
+  const points: Vector3[] = [];
+  const turns = 5;
+  const segs = 44;
+  for (let i = 0; i <= segs; i++) {
+    const t = i / segs;
+    const a = t * turns * Math.PI * 2;
+    points.push(new Vector3(Math.cos(a) * radius, t * height, Math.sin(a) * radius));
+  }
+  batch.tube(material, points, 0.016, transform, 6);
+}
+
+/**
+ * Detailed headlight unit: beveled housing, twin reflector bowls, fluted
+ * lens discs (emissive material, merged with the other side by the batch),
+ * indicator strip. Facing +Z (front) or -Z via `facing`.
+ */
+export function addHeadlightUnit(
+  batch: MeshBatch,
+  mats: SharedVehicleMaterials,
+  x: number,
+  y: number,
+  z: number,
+  sideSign: number,
+  signalMat: Material,
+  facing = 1,
+): void {
+  const f = facing;
+  batch.box(mats.panelGapMat, 0.44, 0.24, 0.1, { pos: [x, y, z] }, 0.035);
+  for (const dx of [-0.11, 0.11]) {
+    batch.cyl(mats.reflectorMat, 0.07, 0.17, {
+      pos: [x + dx, y + 0.01, z + f * 0.035],
+      rot: [Math.PI / 2, 0, 0],
+    }, 18, 0.1);
+    batch.disc(mats.headlightMat, 0.078, {
+      pos: [x + dx, y + 0.01, z + f * 0.072],
+      rot: f > 0 ? [0, 0, 0] : [0, Math.PI, 0],
+    }, 18);
+    // Lens fluting ring
+    batch.torus(mats.chromeMat, 0.16, 0.014, {
+      pos: [x + dx, y + 0.01, z + f * 0.07],
+      rot: [Math.PI / 2, 0, 0],
+    });
+  }
+  batch.box(signalMat, 0.4, 0.05, 0.05, { pos: [x, y - 0.085, z + f * 0.045] }, 0.015);
+  void sideSign;
+}
+
+/** Rear light cluster: housing + brake / reverse / indicator lens blocks. */
+export function addTailLightCluster(
+  batch: MeshBatch,
+  mats: SharedVehicleMaterials,
+  x: number,
+  y: number,
+  z: number,
+  signalMat: Material,
+): void {
+  batch.box(mats.panelGapMat, 0.46, 0.2, 0.07, { pos: [x, y, z] }, 0.03);
+  batch.box(mats.brakeMat, 0.2, 0.13, 0.045, { pos: [x - 0.11, y, z - 0.035] }, 0.02);
+  batch.box(mats.reverseMat, 0.1, 0.13, 0.045, { pos: [x + 0.045, y, z - 0.035] }, 0.02);
+  batch.box(signalMat, 0.1, 0.13, 0.045, { pos: [x + 0.155, y, z - 0.035] }, 0.02);
+  for (let r = 0; r < 3; r++) {
+    batch.box(mats.panelGapMat, 0.19, 0.012, 0.012, {
+      pos: [x - 0.11, y - 0.04 + r * 0.04, z - 0.06],
+    }, 0.004);
+  }
+}
+
+/**
+ * Cargo crate with real construction: plank body, corner posts, frame
+ * battens, diagonal braces, lid planks and webbing straps — or a tarpaulin
+ * covered variant. Root mesh is the toggleable cargo mesh; detail parts are
+ * children (callers toggle children visibility alongside the root).
+ */
+export function createCargoCrate(
+  scene: Scene,
+  prefix: string,
+  id: string,
+  width: number,
+  height: number,
+  depth: number,
+  variant: 'crate' | 'tarp' | 'barrels',
+  mats: SharedVehicleMaterials,
+  allMeshes: Mesh[],
+): Mesh {
+  const rootBatch = new MeshBatch(scene, `${prefix}-cargo-${id}`);
+  if (variant === 'barrels') {
+    for (const dx of [-width * 0.26, width * 0.26]) {
+      for (const dz of [-depth * 0.26, depth * 0.26]) {
+        rootBatch.cyl(mats.accentMat, height * 0.94, width * 0.46, {
+          pos: [dx, 0, dz],
+        }, 16);
+        rootBatch.torus(mats.darkSteelMat, width * 0.47, 0.025, {
+          pos: [dx, height * 0.22, dz],
+        });
+        rootBatch.torus(mats.darkSteelMat, width * 0.47, 0.025, {
+          pos: [dx, -height * 0.22, dz],
+        });
+      }
+    }
+    rootBatch.box(mats.crateWoodMat, width, 0.06, depth, { pos: [0, -height / 2 + 0.03, 0] }, 0.015);
+  } else if (variant === 'tarp') {
+    rootBatch.box(mats.tarpMat, width, height * 0.82, depth, { pos: [0, -height * 0.08, 0] }, 0.09);
+    rootBatch.capsule(mats.tarpMat, width * 0.34, depth * 0.62, {
+      pos: [0, height * 0.34, 0],
+      rot: [Math.PI / 2, 0, 0],
+      scale: [1.25, 1, 0.55],
+    });
+    rootBatch.box(mats.crateWoodMat, width, 0.07, depth, { pos: [0, -height / 2 + 0.035, 0] }, 0.015);
+  } else {
+    rootBatch.box(mats.crateWoodMat, width, height, depth, undefined, 0.025);
+  }
+  const holder = new TransformNode(`${prefix}-cargo-holder-${id}`, scene);
+  const rootParts = rootBatch.build(holder, allMeshes);
+  const root = rootParts[0];
+  root.name = `${prefix}-cargo-crate-${id}`;
+  for (let i = 1; i < rootParts.length; i++) rootParts[i].parent = root;
+  root.parent = null;
+  holder.dispose();
+
+  const detail = new MeshBatch(scene, `${prefix}-cargo-${id}-detail`);
+  if (variant === 'crate') {
+    const batten = mats.crateWoodMat;
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        detail.box(batten, 0.09, height * 1.01, 0.09, {
+          pos: [sx * (width / 2 - 0.02), 0, sz * (depth / 2 - 0.02)],
+        }, 0.012);
+      }
+      // Horizontal frame battens on both long sides
+      for (const fy of [-0.42, 0, 0.42]) {
+        detail.box(batten, 0.05, 0.11, depth * 1.005, {
+          pos: [sx * (width / 2 + 0.008), fy * height, 0],
+        }, 0.01);
+      }
+      // Diagonal brace
+      detail.box(batten, 0.045, 0.12, Math.hypot(depth, height) * 0.92, {
+        pos: [sx * (width / 2 + 0.01), 0, 0],
+        rot: [Math.atan2(height, depth) * (sx > 0 ? 1 : -1), 0, 0],
+      }, 0.01);
+    }
+    for (const sz of [-1, 1]) {
+      for (const fy of [-0.42, 0.42]) {
+        detail.box(batten, width * 1.005, 0.11, 0.05, {
+          pos: [0, fy * height, sz * (depth / 2 + 0.008)],
+        }, 0.01);
+      }
+    }
+    // Lid planks
+    for (let p = 0; p < 3; p++) {
+      detail.box(batten, width * 0.98, 0.045, depth * 0.3, {
+        pos: [0, height / 2 + 0.02, (p - 1) * depth * 0.33],
+      }, 0.01);
+    }
+  }
+  // Webbing straps over the top (all variants)
+  for (const dz of [-depth * 0.28, depth * 0.28]) {
+    detail.box(mats.strapMat, width * 1.03, 0.035, 0.07, {
+      pos: [0, height / 2 + (variant === 'crate' ? 0.055 : 0.1), dz],
+    }, 0.008);
+    for (const sx of [-1, 1]) {
+      detail.box(mats.strapMat, 0.035, height * 0.96, 0.07, {
+        pos: [sx * (width / 2 + 0.015), 0, dz],
+      }, 0.008);
+    }
+    detail.box(mats.chromeMat, 0.09, 0.07, 0.03, {
+      pos: [width / 2 + 0.03, height * 0.18, dz],
+    }, 0.01);
+  }
+  detail.build(root, allMeshes);
+  return root;
 }
 
 export function registerDeformableMesh(
@@ -516,28 +1686,57 @@ export function createDetailedWheelAssembly(
   suspensionArmPivot.parent = chassisRoot;
   suspensionArmPivot.position.set(sideSign * (halfTrack - 0.32), hubY + 0.24, axle.zOffsetM);
 
-  // Suspension strut & control arm
-  const arm = CreateBox(
-    `${prefix}-susp-arm-a${axleIndex}-${side}`,
-    { width: 0.34, height: 0.07, depth: 0.1 },
-    scene,
+  // Suspension: control arm, radius rod, coil-over shock (body + chrome rod
+  // + helix spring), brake chamber. Merged per material under the animated
+  // suspension pivot (position/rotation hooks unchanged).
+  const suspBatch = new MeshBatch(scene, `${prefix}-susp-a${axleIndex}-${side}`);
+  suspBatch.box(mats.darkSteelMat, 0.36, 0.07, 0.12, {
+    pos: [sideSign * 0.16, -0.14, 0],
+    rot: [0, 0, sideSign * -0.28],
+  }, 0.02);
+  suspBatch.strut(
+    mats.darkSteelMat,
+    new Vector3(sideSign * 0.02, -0.2, 0.34),
+    new Vector3(sideSign * 0.3, -0.22, 0.02),
+    0.045,
   );
-  arm.parent = suspensionArmPivot;
-  arm.position.set(sideSign * 0.16, -0.14, 0);
-  arm.rotation.z = sideSign * -0.28;
-  arm.material = mats.darkSteelMat;
-  allMeshes.push(arm);
-
-  const shock = CreateCylinder(
-    `${prefix}-shock-a${axleIndex}-${side}`,
-    { height: axle.suspensionRestLengthM * 0.95, diameter: 0.085, tessellation: 10 },
-    scene,
+  suspBatch.strut(
+    mats.darkSteelMat,
+    new Vector3(sideSign * 0.02, -0.2, -0.34),
+    new Vector3(sideSign * 0.3, -0.22, -0.02),
+    0.045,
   );
-  shock.parent = suspensionArmPivot;
-  shock.position.set(sideSign * 0.08, 0.02, 0.09);
-  shock.rotation.z = sideSign * 0.14;
-  shock.material = mats.accentMat;
-  allMeshes.push(shock);
+  const shockBase = new Vector3(sideSign * 0.24, -0.24, 0.1);
+  const shockTop = new Vector3(
+    sideSign * 0.05,
+    -0.24 + axle.suspensionRestLengthM * 1.05,
+    0.1,
+  );
+  suspBatch.strut(mats.accentMat, shockBase, shockBase.add(shockTop.subtract(shockBase).scale(0.55)), 0.095, 12);
+  suspBatch.strut(
+    mats.chromeMat,
+    shockBase.add(shockTop.subtract(shockBase).scale(0.5)),
+    shockTop,
+    0.042,
+    10,
+  );
+  addCoilSpring(suspBatch, mats.darkSteelMat, 0.075, axle.suspensionRestLengthM * 0.92, {
+    pos: [shockBase.x, shockBase.y + 0.03, shockBase.z],
+    rot: [0, 0, sideSign * 0.42],
+  });
+  // Air brake chamber + slack adjuster behind the hub
+  suspBatch.capsule(mats.chassisSteelMat, 0.085, 0.1, {
+    pos: [sideSign * 0.18, -0.1, -0.2],
+    rot: [0, 0, Math.PI / 2],
+  });
+  suspBatch.strut(
+    mats.chromeMat,
+    new Vector3(sideSign * 0.18, -0.16, -0.2),
+    new Vector3(sideSign * 0.3, -0.24, -0.05),
+    0.025,
+    6,
+  );
+  suspBatch.build(suspensionArmPivot, allMeshes);
 
   const steerPivot = new TransformNode(`${prefix}-steer-a${axleIndex}-${side}`, scene);
   steerPivot.parent = chassisRoot;
@@ -546,142 +1745,144 @@ export function createDetailedWheelAssembly(
   const wheelSpinPivot = new TransformNode(`${prefix}-spin-a${axleIndex}-${side}`, scene);
   wheelSpinPivot.parent = steerPivot;
 
-  const wheelMeshes: Mesh[] = [];
   const tireCount = axle.dualTires ? 2 : 1;
   const singleTireWidth = axle.dualTires ? axle.wheelWidthM * 0.46 : axle.wheelWidthM;
   const dualGap = axle.dualTires ? singleTireWidth * 0.56 : 0;
+  const R = axle.wheelRadiusM;
+  const rimRadius = R * 0.56;
 
-  // Brake drum
-  const drum = CreateCylinder(
-    `${prefix}-drum-a${axleIndex}-${side}`,
-    {
-      height: singleTireWidth * 0.65,
-      diameter: axle.wheelRadiusM * 1.05,
-      tessellation: 14,
-    },
-    scene,
-  );
-  drum.parent = wheelSpinPivot;
-  drum.rotation.z = Math.PI / 2;
-  drum.position.x = -sideSign * (singleTireWidth * 0.28);
-  drum.material = mats.darkSteelMat;
-  wheelMeshes.push(drum);
-  allMeshes.push(drum);
+  // Everything that spins merges into one mesh per material (tyre rubber,
+  // rim alloy, steel) regardless of lug/bolt count.
+  const spinBatch = new MeshBatch(scene, `${prefix}-wheel-a${axleIndex}-${side}`);
+
+  // Brake drum + hub barrel behind the rim face
+  spinBatch.cyl(mats.darkSteelMat, singleTireWidth * 0.7, R * 1.02, {
+    pos: [-sideSign * singleTireWidth * 0.3, 0, 0],
+    rot: [0, 0, Math.PI / 2],
+  }, 18);
 
   for (let t = 0; t < tireCount; t++) {
     const xOff =
       tireCount === 1 ? 0 : sideSign * (t === 0 ? -dualGap : dualGap);
+    const w = singleTireWidth;
 
-    const tire = CreateCylinder(
-      `${prefix}-tire-a${axleIndex}-${side}-${t}`,
-      {
-        height: singleTireWidth,
-        diameter: axle.wheelRadiusM * 1.94,
-        tessellation: 20,
-      },
+    // Lathe-profile tyre: bead -> bulged sidewall -> rounded shoulder ->
+    // flat tread band. UV V follows the profile so the tread/sidewall
+    // texture lands in the right bands (see createTyreMaps).
+    const profile: Vector3[] = [
+      new Vector3(rimRadius * 0.94, -w * 0.4, 0),
+      new Vector3(R * 0.76, -w * 0.5, 0),
+      new Vector3(R * 0.9, -w * 0.485, 0),
+      new Vector3(R * 0.982, -w * 0.35, 0),
+      new Vector3(R * 0.998, -w * 0.18, 0),
+      new Vector3(R * 0.998, w * 0.18, 0),
+      new Vector3(R * 0.982, w * 0.35, 0),
+      new Vector3(R * 0.9, w * 0.485, 0),
+      new Vector3(R * 0.76, w * 0.5, 0),
+      new Vector3(rimRadius * 0.94, w * 0.4, 0),
+    ];
+    const tyreMesh = CreateLathe(
+      `${prefix}-tyre-a${axleIndex}-${side}-${t}`,
+      { shape: profile, tessellation: 40, cap: Mesh.NO_CAP },
       scene,
     );
-    tire.parent = wheelSpinPivot;
-    tire.rotation.z = Math.PI / 2;
-    tire.position.x = xOff;
-    tire.material = mats.tyreMat;
-    wheelMeshes.push(tire);
-    allMeshes.push(tire);
+    spinBatch.add(mats.tyreMat, tyreMesh, {
+      pos: [xOff, 0, 0],
+      rot: [0, 0, Math.PI / 2],
+    });
 
-    // Sculpted deep-lug off-road tread blocks around circumference
-    const lugCount = 12;
-    for (let l = 0; l < lugCount; l++) {
-      const ang = (l / lugCount) * Math.PI * 2;
-      const tread = CreateBox(
-        `${prefix}-tread-a${axleIndex}-${side}-${t}-${l}`,
-        {
-          width: singleTireWidth * 0.88,
-          height: 0.045,
-          depth: 0.11,
-        },
-        scene,
+    // Geometric chevron tread lugs: two angled blocks per station plus
+    // alternating shoulder lugs. Outer face stays within the wheel radius
+    // envelope (+5 mm) so ground contact visuals are unchanged.
+    const stations = 18;
+    for (let l = 0; l < stations; l++) {
+      const ang = (l / stations) * Math.PI * 2;
+      const radial = R - 0.024;
+      const cy = Math.cos(ang) * radial;
+      const cz = Math.sin(ang) * radial;
+      for (const halfSign of [-1, 1]) {
+        const quat = Quaternion.RotationAxis(new Vector3(1, 0, 0), -ang).multiply(
+          Quaternion.RotationAxis(new Vector3(0, 1, 0), halfSign * 0.52),
+        );
+        spinBatch.box(mats.tyreMat, w * 0.44, 0.058, R * 0.26, {
+          pos: [xOff + halfSign * w * 0.23, cy, cz],
+          quat,
+        }, 0.012);
+      }
+      // Shoulder lugs, alternating sides
+      const shoulderSign = l % 2 === 0 ? 1 : -1;
+      const shoulderQuat = Quaternion.RotationAxis(new Vector3(1, 0, 0), -ang).multiply(
+        Quaternion.RotationAxis(new Vector3(0, 1, 0), shoulderSign * 0.3),
       );
-      tread.parent = wheelSpinPivot;
-      tread.position.set(
-        xOff,
-        Math.cos(ang) * (axle.wheelRadiusM - 0.015),
-        Math.sin(ang) * (axle.wheelRadiusM - 0.015),
-      );
-      tread.rotation.x = -ang;
-      tread.material = mats.tyreMat;
-      wheelMeshes.push(tread);
-      allMeshes.push(tread);
+      spinBatch.box(mats.tyreMat, w * 0.2, 0.05, R * 0.2, {
+        pos: [xOff + shoulderSign * w * 0.42, Math.cos(ang) * (R - 0.045), Math.sin(ang) * (R - 0.045)],
+        quat: shoulderQuat,
+      }, 0.01);
     }
 
-    // Rim + hubcap on outer tire
+    // Dished steel rim + hub + lug nuts on the outer tyre
     if (t === tireCount - 1) {
-      // Raised sidewall ring: catches a highlight line that separates tyre
-      // from rim at distance (visual only, inside the existing tyre envelope).
-      const sidewallRing = CreateTorus(
-        `${prefix}-sidewall-ring-a${axleIndex}-${side}`,
-        { diameter: axle.wheelRadiusM * 1.62, thickness: 0.022, tessellation: 28 },
-        scene,
-      );
-      sidewallRing.parent = wheelSpinPivot;
-      sidewallRing.rotation.y = Math.PI / 2;
-      sidewallRing.position.x = xOff + sideSign * (singleTireWidth * 0.5 - 0.012);
-      sidewallRing.material = mats.rubberMat;
-      wheelMeshes.push(sidewallRing);
-      allMeshes.push(sidewallRing);
-
-      const rim = CreateCylinder(
-        `${prefix}-rim-a${axleIndex}-${side}`,
-        {
-          height: singleTireWidth * 0.55,
-          diameter: axle.wheelRadiusM * 1.12,
-          tessellation: 16,
-        },
-        scene,
-      );
-      rim.parent = wheelSpinPivot;
-      rim.rotation.z = Math.PI / 2;
-      rim.position.x = xOff + sideSign * (singleTireWidth * 0.25);
-      rim.material = mats.alloyRimMat;
-      wheelMeshes.push(rim);
-      allMeshes.push(rim);
-
-      const hub = CreateCylinder(
-        `${prefix}-hub-a${axleIndex}-${side}`,
-        {
-          height: 0.09,
-          diameter: axle.wheelRadiusM * 0.42,
-          tessellation: 12,
-        },
-        scene,
-      );
-      hub.parent = wheelSpinPivot;
-      hub.rotation.z = Math.PI / 2;
-      hub.position.x = xOff + sideSign * (singleTireWidth * 0.48);
-      hub.material = mats.chromeMat;
-      wheelMeshes.push(hub);
-      allMeshes.push(hub);
-
+      const faceX = xOff + sideSign * (w * 0.5 - 0.035);
+      // Raised sidewall rings catch a highlight separating tyre from rim
+      spinBatch.torus(mats.rubberMat, R * 1.58, 0.02, {
+        pos: [xOff + sideSign * (w * 0.5 - 0.014), 0, 0],
+        rot: [0, Math.PI / 2, 0],
+      });
+      spinBatch.torus(mats.rubberMat, R * 1.3, 0.014, {
+        pos: [xOff + sideSign * (w * 0.5 - 0.02), 0, 0],
+        rot: [0, Math.PI / 2, 0],
+      });
+      // Rim barrel + dished face (vent-hole texture on the cap) + lip ring
+      spinBatch.cyl(mats.darkSteelMat, w * 0.82, rimRadius * 2, {
+        pos: [xOff, 0, 0],
+        rot: [0, 0, Math.PI / 2],
+      }, 24);
+      spinBatch.cyl(mats.alloyRimMat, 0.055, rimRadius * 1.98, {
+        pos: [faceX - sideSign * 0.02, 0, 0],
+        rot: [0, 0, Math.PI / 2],
+      }, 28);
+      spinBatch.torus(mats.alloyRimMat, rimRadius * 1.96, 0.028, {
+        pos: [faceX + sideSign * 0.008, 0, 0],
+        rot: [0, Math.PI / 2, 0],
+      });
+      // Hub barrel, center cap, axle flange bolts
+      spinBatch.cyl(mats.darkSteelMat, 0.11, R * 0.44, {
+        pos: [faceX + sideSign * 0.02, 0, 0],
+        rot: [0, 0, Math.PI / 2],
+      }, 16);
+      spinBatch.cyl(mats.accentMat, 0.035, R * 0.3, {
+        pos: [faceX + sideSign * 0.075, 0, 0],
+        rot: [0, 0, Math.PI / 2],
+      }, 16);
       const lugBoltCount = 8;
       for (let b = 0; b < lugBoltCount; b++) {
         const bAng = (b / lugBoltCount) * Math.PI * 2;
-        const lug = CreateCylinder(
-          `${prefix}-lug-a${axleIndex}-${side}-${b}`,
-          { height: 0.04, diameter: 0.032, tessellation: 6 },
-          scene,
-        );
-        lug.parent = wheelSpinPivot;
-        lug.rotation.z = Math.PI / 2;
-        lug.position.set(
-          xOff + sideSign * (singleTireWidth * 0.49),
-          Math.cos(bAng) * (axle.wheelRadiusM * 0.36),
-          Math.sin(bAng) * (axle.wheelRadiusM * 0.36),
-        );
-        lug.material = mats.chromeMat;
-        wheelMeshes.push(lug);
-        allMeshes.push(lug);
+        spinBatch.cyl(mats.chromeMat, 0.045, 0.038, {
+          pos: [
+            faceX + sideSign * 0.035,
+            Math.cos(bAng) * R * 0.34,
+            Math.sin(bAng) * R * 0.34,
+          ],
+          rot: [0, 0, Math.PI / 2],
+        }, 6);
+        // Wheel stud shadow ring seat
+        spinBatch.cyl(mats.darkSteelMat, 0.02, 0.055, {
+          pos: [
+            faceX + sideSign * 0.012,
+            Math.cos(bAng) * R * 0.34,
+            Math.sin(bAng) * R * 0.34,
+          ],
+          rot: [0, 0, Math.PI / 2],
+        }, 10);
       }
+      // Valve stem
+      spinBatch.cyl(mats.rubberMat, 0.07, 0.018, {
+        pos: [faceX, R * 0.48, 0],
+        rot: [0, 0, sideSign * 0.5],
+      }, 6);
     }
   }
+  const wheelMeshes = spinBatch.build(wheelSpinPivot, allMeshes);
 
   return {
     axleIndex,
@@ -708,25 +1909,34 @@ export function createDashboardWithNeedles(
   mats: SharedVehicleMaterials,
   allMeshes: Mesh[],
 ): DashboardGauges {
-  const binnacle = CreateBox(
-    `${prefix}-dash-binnacle`,
-    { width: 0.68, height: 0.22, depth: 0.22 },
-    scene,
-  );
-  binnacle.parent = parent;
-  binnacle.position.set(0, 0.02, 0.06);
-  binnacle.material = mats.interiorTrimMat;
-  allMeshes.push(binnacle);
-
-  const visor = CreateBox(
-    `${prefix}-dash-visor`,
-    { width: 0.7, height: 0.03, depth: 0.26 },
-    scene,
-  );
-  visor.parent = parent;
-  visor.position.set(0, 0.135, 0.04);
-  visor.material = mats.interiorTrimMat;
-  allMeshes.push(visor);
+  const dashBatch = new MeshBatch(scene, `${prefix}-dash-detail`);
+  dashBatch.box(mats.interiorTrimMat, 0.68, 0.22, 0.22, { pos: [0, 0.02, 0.06] }, 0.045);
+  dashBatch.box(mats.interiorTrimMat, 0.72, 0.035, 0.3, {
+    pos: [0, 0.14, 0.03],
+    rot: [0.1, 0, 0],
+  }, 0.015);
+  // Air vents either side of the cluster + rotary knobs + switch row
+  for (const vx of [-0.42, 0.42]) {
+    dashBatch.box(mats.panelGapMat, 0.16, 0.07, 0.03, { pos: [vx, 0.05, -0.02] }, 0.012);
+    for (let sLine = 0; sLine < 3; sLine++) {
+      dashBatch.box(mats.darkSteelMat, 0.14, 0.008, 0.012, {
+        pos: [vx, 0.028 + sLine * 0.022, -0.038],
+      }, 0.003);
+    }
+  }
+  for (let k = 0; k < 3; k++) {
+    dashBatch.cyl(mats.darkSteelMat, 0.03, 0.038, {
+      pos: [-0.09 + k * 0.09, -0.115, -0.03],
+      rot: [Math.PI / 2, 0, 0],
+    }, 12);
+  }
+  for (let sw = 0; sw < 5; sw++) {
+    dashBatch.box(sw === 2 ? mats.brakeMat : mats.panelGapMat, 0.032, 0.045, 0.02, {
+      pos: [0.2 + sw * 0.05, -0.115, -0.03],
+      rot: [0.18, 0, 0],
+    }, 0.006);
+  }
+  dashBatch.build(parent, allMeshes);
 
   const dashFaceTexture = new DynamicTexture(
     `${prefix}-dash-tex`,
@@ -874,48 +2084,34 @@ export function createSteeringWheelAssembly(
   mats: SharedVehicleMaterials,
   allMeshes: Mesh[],
 ): void {
-  const column = CreateCylinder(
-    `${prefix}-steer-col`,
-    { height: 0.46, diameter: 0.065, tessellation: 10 },
-    scene,
-  );
-  column.parent = columnPivot;
-  column.position.set(0, -0.18, 0);
-  column.material = mats.darkSteelMat;
-  allMeshes.push(column);
+  const columnBatch = new MeshBatch(scene, `${prefix}-steer-column`);
+  columnBatch.cyl(mats.darkSteelMat, 0.46, 0.065, { pos: [0, -0.18, 0] }, 10);
+  // Column shroud + indicator/wiper stalks
+  columnBatch.box(mats.interiorTrimMat, 0.13, 0.2, 0.13, { pos: [0, -0.06, 0] }, 0.035);
+  columnBatch.strut(mats.panelGapMat, new Vector3(-0.05, -0.02, 0), new Vector3(-0.19, 0.03, 0.02), 0.022, 8);
+  columnBatch.strut(mats.panelGapMat, new Vector3(0.05, -0.02, 0), new Vector3(0.19, 0.01, 0.02), 0.022, 8);
+  columnBatch.build(columnPivot, allMeshes);
 
-  const rim = CreateTorus(
-    `${prefix}-steer-rim`,
-    { diameter: 0.42, thickness: 0.034, tessellation: 20 },
-    scene,
-  );
-  rim.parent = wheelPivot;
-  rim.material = mats.rubberMat;
-  allMeshes.push(rim);
-
-  const hub = CreateCylinder(
-    `${prefix}-steer-hub`,
-    { height: 0.05, diameter: 0.11, tessellation: 12 },
-    scene,
-  );
-  hub.parent = wheelPivot;
-  hub.material = mats.interiorTrimMat;
-  allMeshes.push(hub);
-
-  const spokeAngles = [Math.PI * 0.5, Math.PI * 1.18, Math.PI * 1.82];
-  for (let i = 0; i < spokeAngles.length; i++) {
-    const a = spokeAngles[i];
-    const spoke = CreateBox(
-      `${prefix}-steer-spoke-${i}`,
-      { width: 0.03, height: 0.022, depth: 0.19 },
-      scene,
-    );
-    spoke.parent = wheelPivot;
-    spoke.position.set(Math.cos(a) * 0.1, 0, Math.sin(a) * 0.1);
-    spoke.rotation.y = -a + Math.PI / 2;
-    spoke.material = mats.accentMat;
-    allMeshes.push(spoke);
+  const wheelBatch = new MeshBatch(scene, `${prefix}-steer-wheel`);
+  wheelBatch.torus(mats.rubberMat, 0.44, 0.04);
+  // Grip wraps at 10-and-2
+  for (const gripA of [0.7, Math.PI - 0.7]) {
+    wheelBatch.sphere(mats.panelGapMat, 0.085, {
+      pos: [Math.cos(gripA) * 0.22, 0, Math.sin(gripA) * 0.22],
+      scale: [1.5, 0.75, 0.75],
+      rot: [0, -gripA, 0],
+    }, 10);
   }
+  wheelBatch.capsule(mats.interiorTrimMat, 0.062, 0.05, { scale: [1.5, 0.7, 1] });
+  wheelBatch.cyl(mats.accentMat, 0.02, 0.055, { pos: [0, 0.045, 0] }, 14);
+  const spokeAngles = [Math.PI * 0.5, Math.PI * 1.18, Math.PI * 1.82];
+  for (const a of spokeAngles) {
+    wheelBatch.box(mats.darkSteelMat, 0.04, 0.024, 0.2, {
+      pos: [Math.cos(a) * 0.11, -0.01, Math.sin(a) * 0.11],
+      rot: [0, -a + Math.PI / 2, 0],
+    }, 0.01);
+  }
+  wheelBatch.build(wheelPivot, allMeshes);
 }
 
 export function createDriverSeatAssembly(
@@ -925,30 +2121,60 @@ export function createDriverSeatAssembly(
   mats: SharedVehicleMaterials,
   allMeshes: Mesh[],
 ): void {
-  const ped = CreateBox(`${prefix}-seat-ped`, { width: 0.34, height: 0.24, depth: 0.36 }, scene);
-  ped.parent = parent;
-  ped.position.set(0, 0.12, 0);
-  ped.material = mats.darkSteelMat;
-  allMeshes.push(ped);
-
-  const cushion = CreateBox(`${prefix}-seat-cush`, { width: 0.48, height: 0.11, depth: 0.48 }, scene);
-  cushion.parent = parent;
-  cushion.position.set(0, 0.28, 0.02);
-  cushion.material = mats.seatFabricMat;
-  allMeshes.push(cushion);
-
-  const back = CreateBox(`${prefix}-seat-back`, { width: 0.46, height: 0.62, depth: 0.1 }, scene);
-  back.parent = parent;
-  back.position.set(0, 0.6, -0.2);
-  back.rotation.x = -0.14;
-  back.material = mats.seatFabricMat;
-  allMeshes.push(back);
-
-  const headrest = CreateBox(`${prefix}-seat-head`, { width: 0.24, height: 0.18, depth: 0.08 }, scene);
-  headrest.parent = parent;
-  headrest.position.set(0, 0.96, -0.25);
-  headrest.material = mats.seatFabricMat;
-  allMeshes.push(headrest);
+  const batch = new MeshBatch(scene, `${prefix}-driver-seat`);
+  // Air-suspension pedestal: rails, scissor base, rubber bellows
+  for (const rx of [-0.16, 0.16]) {
+    batch.box(mats.darkSteelMat, 0.05, 0.035, 0.44, { pos: [rx, 0.02, 0] }, 0.01);
+  }
+  batch.box(mats.darkSteelMat, 0.36, 0.05, 0.38, { pos: [0, 0.07, 0] }, 0.015);
+  for (let bIdx = 0; bIdx < 3; bIdx++) {
+    batch.box(mats.rubberMat, 0.3 - bIdx * 0.02, 0.045, 0.32 - bIdx * 0.02, {
+      pos: [0, 0.12 + bIdx * 0.05, 0],
+    }, 0.02);
+  }
+  // Cushion with side bolsters and waterfall front edge
+  batch.box(mats.seatFabricMat, 0.5, 0.13, 0.5, { pos: [0, 0.3, 0.02] }, 0.055);
+  for (const bx of [-0.24, 0.24]) {
+    batch.capsule(mats.seatFabricMat, 0.055, 0.34, {
+      pos: [bx, 0.36, 0.02],
+      rot: [Math.PI / 2, 0, 0],
+    });
+  }
+  batch.capsule(mats.seatFabricMat, 0.06, 0.36, {
+    pos: [0, 0.31, 0.27],
+    rot: [0, 0, Math.PI / 2],
+  });
+  // Backrest: shell, cushion, bolsters, lumbar pad, headrest on stalks
+  batch.box(mats.interiorTrimMat, 0.48, 0.66, 0.05, {
+    pos: [0, 0.66, -0.27],
+    rot: [-0.14, 0, 0],
+  }, 0.02);
+  batch.box(mats.seatFabricMat, 0.46, 0.64, 0.11, {
+    pos: [0, 0.66, -0.21],
+    rot: [-0.14, 0, 0],
+  }, 0.05);
+  for (const bx of [-0.23, 0.23]) {
+    batch.capsule(mats.seatFabricMat, 0.05, 0.44, {
+      pos: [bx, 0.68, -0.18],
+      rot: [-0.14, 0, 0],
+    });
+  }
+  batch.box(mats.seatFabricMat, 0.3, 0.16, 0.06, {
+    pos: [0, 0.5, -0.14],
+    rot: [-0.14, 0, 0],
+  }, 0.03);
+  for (const hx of [-0.08, 0.08]) {
+    batch.cyl(mats.chromeMat, 0.14, 0.02, { pos: [hx, 1.02, -0.3], rot: [-0.14, 0, 0] }, 8);
+  }
+  batch.box(mats.seatFabricMat, 0.26, 0.19, 0.09, {
+    pos: [0, 1.13, -0.32],
+    rot: [-0.14, 0, 0],
+  }, 0.04);
+  // Armrest + seatbelt buckle stalk
+  batch.box(mats.interiorTrimMat, 0.07, 0.045, 0.34, { pos: [0.31, 0.56, -0.02] }, 0.02);
+  batch.strut(mats.darkSteelMat, new Vector3(0.31, 0.54, -0.16), new Vector3(0.27, 0.36, -0.2), 0.03, 8);
+  batch.box(mats.brakeMat, 0.045, 0.07, 0.03, { pos: [-0.29, 0.42, 0.08], rot: [0, 0, 0.3] }, 0.01);
+  batch.build(parent, allMeshes);
 }
 
 export function createMirrorUnit(
@@ -969,28 +2195,47 @@ export function createMirrorUnit(
   pivot.position.copyFrom(pos);
   pivot.rotation.y = yawRad;
 
+  const housingBatch = new MeshBatch(scene, `${prefix}-mirror-${id}`);
   if (withBracket) {
     const sideSign = id === 'left' ? 1 : -1;
-    const arm = CreateCylinder(
-      `${prefix}-mirror-arm-${id}`,
-      { height: 0.26, diameter: 0.026, tessellation: 8 },
-      scene,
+    // Twin-arm truck mirror bracket reaching back to the A-pillar, with
+    // mounting foot and a lower wide-angle convex mirror.
+    housingBatch.strut(
+      mats.darkSteelMat,
+      new Vector3(sideSign * 0.3, 0.24, 0.1),
+      new Vector3(0, height * 0.42, 0.01),
+      0.03,
+      8,
     );
-    arm.parent = pivot;
-    arm.rotation.z = Math.PI / 2;
-    arm.position.set(sideSign * 0.12, 0.05, 0.02);
-    arm.material = mats.darkSteelMat;
-    allMeshes.push(arm);
+    housingBatch.strut(
+      mats.darkSteelMat,
+      new Vector3(sideSign * 0.3, -0.3, 0.1),
+      new Vector3(0, -height * 0.42, 0.01),
+      0.03,
+      8,
+    );
+    housingBatch.box(mats.panelGapMat, 0.05, 0.62, 0.09, {
+      pos: [sideSign * 0.31, -0.03, 0.11],
+    }, 0.015);
+    housingBatch.box(mats.darkSteelMat, width * 0.92, 0.13, 0.05, {
+      pos: [0, -height / 2 - 0.1, 0],
+    }, 0.02);
+    housingBatch.disc(mats.reflectorMat, 0.055, {
+      pos: [0, -height / 2 - 0.1, -0.028],
+      rot: [0, Math.PI, 0],
+    }, 16);
+    // Indicator repeater on the housing back
+    housingBatch.box(id === 'left' ? mats.leftSignalMat : mats.rightSignalMat, 0.035, 0.16, 0.02, {
+      pos: [-sideSign * (width / 2 + 0.005), 0, 0.02],
+    }, 0.008);
+  } else {
+    housingBatch.strut(mats.panelGapMat, new Vector3(0, 0.16, 0.05), new Vector3(0, 0.03, 0), 0.025, 8);
   }
-
-  const housing = CreateBox(
-    `${prefix}-mirror-housing-${id}`,
-    { width: width + 0.03, height: height + 0.03, depth: 0.045 },
-    scene,
-  );
-  housing.parent = pivot;
-  housing.material = mats.darkSteelMat;
-  allMeshes.push(housing);
+  housingBatch.box(mats.darkSteelMat, width + 0.035, height + 0.035, 0.055, undefined, 0.025);
+  housingBatch.box(mats.panelGapMat, width + 0.012, height + 0.012, 0.02, {
+    pos: [0, 0, -0.022],
+  }, 0.01);
+  housingBatch.build(pivot, allMeshes);
 
   // Fallback when RTT mirrors are off: near-mirror metal goes black without an
   // environment texture, so keep albedo bright enough to read as glass.
