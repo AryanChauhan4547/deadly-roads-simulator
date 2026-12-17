@@ -26,6 +26,19 @@ export class ChunkStreamer {
   private readonly vistaRadiusM: number;
   private vegetationDensity: number;
   private cachedVertexCount = 0;
+  private pendingTask?: ReturnType<typeof setTimeout>;
+  private settledAt?: Vec3;
+
+  // Keep geometry construction outside the 120 Hz vehicle tick. The loaded
+  // physics radius leaves ample margin for small movements between scans.
+  public requestAround(pos: Vec3): void {
+    if (this.pendingTask !== undefined) return;
+    if (this.settledAt && Math.hypot(pos.x-this.settledAt.x,pos.z-this.settledAt.z) < 12) return;
+    this.pendingTask = setTimeout(() => {
+      this.pendingTask = undefined;
+      this.update(pos,1);
+    },0);
+  }
 
   constructor(builder: TerrainChunkBuilder, options: ChunkStreamerOptions = {}) {
     this.builder = builder;
@@ -160,6 +173,7 @@ export class ChunkStreamer {
 
     const budget = Math.max(1, maxBuildsPerFrame);
     const count = Math.min(budget, pending.length);
+    this.settledAt = count === pending.length ? {...playerWorldPos} : undefined;
     for (let i = 0; i < count; i++) {
       const item = pending[i];
       const existing = this.chunks.get(item.id);
@@ -178,6 +192,9 @@ export class ChunkStreamer {
   }
 
   public clearAll(): void {
+    clearTimeout(this.pendingTask);
+    this.pendingTask = undefined;
+    this.settledAt = undefined;
     for (const chunk of this.chunks.values()) {
       chunk.dispose();
     }

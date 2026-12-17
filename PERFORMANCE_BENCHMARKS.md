@@ -57,3 +57,7 @@ Captured via `npm run test:e2e` (`2026-12-17T03:13Z–03:16Z`, Chromium SwiftSha
 - **Physics Step Budget:** Even with Havok WASM + 6-wheel raycast suspension + Living World AI + `WeatherAndDisasterSystem`, `physicsStepMs` measured **`1.9–4.0 ms`**, well within a 60 FPS (`16.67 ms`) budget on desktop/mobile CPUs.
 - **Preset Scalability Verified:** Switching `Low -> High -> Ultra` cleanly scales `drawCalls` (`940 -> 1,593 -> 1,919` desktop; `918 -> 1,571 -> 1,897` mobile) and `hardwareScaling` (`1.5 -> 1.0`) while holding `JS Heap` flat at **`54.2 MB`**.
 - **Headless Caveat:** CPU SwiftShader rasterization limits visual frame rate to `4.6–7.3 FPS` (`137–219 ms`); hardware GPU WebGPU/WebGL2 runs are required to certify 60/120 FPS rendering on physical hardware.
+
+## Repair branch scheduling
+
+During driving, defer one chunk per task and skip rescans within 12 m when the queue is empty. Startup preload stays synchronous. Mirror camera updates run once per frame with a 220 m far plane. No physical GPU performance certification.

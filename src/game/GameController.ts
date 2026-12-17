@@ -404,7 +404,7 @@ export class GameController {
     const localPos = this.vehiclePhysics.getLocalPosition();
 
     // Always keep chunks & sky updated even while menu/paused
-    this.chunkStreamer.update(worldPos, 3);
+    this.chunkStreamer.requestAround(worldPos);
     this.materials.updateWaterAnimation(dt);
 
     const weatherState = this.weatherSystem.getWeatherState();

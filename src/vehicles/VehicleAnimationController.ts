@@ -36,7 +36,7 @@ export class VehicleAnimationController {
   private wiperPhase = 0;
   private wiperCurrentNorm = 0;
   private doorOpenAlpha = 0;
-  private mirrorStaggerCursor = 0;
+  private lastMirrorFrame = -1;
   private activeDriveHand: DriveHand;
   private currentPrimaryHex: string;
   private currentAccentHex: string;
@@ -240,7 +240,10 @@ export class VehicleAnimationController {
       : new Color3(0.06, 0.03, 0.0);
 
     // 7. Mirror RTT Management (ONLY in 'cab' camera AND preset >= Medium)
-    this.updateMirrors(cameraMode, preset);
+    if (this.scene.getFrameId() !== this.lastMirrorFrame) {
+      this.lastMirrorFrame = this.scene.getFrameId();
+      this.updateMirrors(cameraMode, preset);
+    }
   }
 
   private updateMirrors(cameraMode: CameraMode, preset: GraphicsPreset): void {
@@ -284,6 +287,7 @@ export class VehicleAnimationController {
         rtt.renderParticles = false;
         rtt.renderSprites = false;
         rtt.refreshRate = RenderTargetTexture.REFRESHRATE_RENDER_ONEVERYFRAME;
+        camera.maxZ = 220;
         rtt.renderListPredicate = (mesh) => !this.ownMeshSet.has(mesh);
         unit.renderTarget = rtt;
         unit.currentWidth = targetW;
@@ -304,8 +308,8 @@ export class VehicleAnimationController {
 
     // Staggered 1-mirror-per-frame on Medium, all mirrors per frame on High+
     if (profile.mirrorStaggered && this.mirrorRuntimes.length > 0) {
-      const activeIdx = this.mirrorStaggerCursor % this.mirrorRuntimes.length;
-      this.mirrorStaggerCursor++;
+      const activeIdx = this.lastMirrorFrame % this.mirrorRuntimes.length;
+
       for (let i = 0; i < this.mirrorRuntimes.length; i++) {
         const rtt = this.mirrorRuntimes[i].unit.renderTarget;
         if (!rtt) continue;
