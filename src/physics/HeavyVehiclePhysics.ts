@@ -348,7 +348,10 @@ export class HeavyVehiclePhysics {
       this.physicsBody.setMassProperties({
         mass: totalMass,
         centerOfMass: new Vector3(centerOfMass.x, centerOfMass.y, centerOfMass.z),
-        inertia: new Vector3(inertia.x, inertia.y, inertia.z),
+        // Havok scales unit-mass moments by body mass. Keep kg·m² for the
+        // torque calculations and analytical integrator above this boundary.
+        inertia: new Vector3(inertia.x / totalMass, inertia.y / totalMass, inertia.z / totalMass),
+        inertiaOrientation: Quaternion.Identity(),
       });
     }
 

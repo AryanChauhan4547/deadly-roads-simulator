@@ -72,3 +72,7 @@ The shipped client is browser-native. `BabylonEngineManager` currently selects W
 ## Driving overlay on draft #7
 
 Road shows conditions, More opens settings and recovery, Systems exposes gauges and vehicle switches. Keep App's touch callback stable across telemetry updates because changing it releases held inputs. Production headed Chromium at 390×844 and 1280×720 passed Systems → 4L → Escape → More → Settings. The small viewport used a mouse pointer on the touch steering button and reached >0.25 rad then <0.03 rad after release. Physical touch and chassis trajectory still need verification. The Vite dev session intermittently detached the 4L control. Investigate remounts separately. Compare docs/gameplay/drive-hud-*.jpg with milestone-2b-cargo-road.jpg. Run the full browser suite after integrating the More menu steps.
+
+## Havok steering regression for #1
+
+Run npm run build, start npm run preview on 4173, then run node scripts/turn-audit.mjs. Headed Chromium uses W with 1.2 seconds of deterministic advancement followed by A or D with 0.75 seconds of advancement. Live frames may also occur between input events. On d259f3c both vehicles slid about 0.53–0.56 m sideways with only about 0.000022 rad of heading change. Passing unit mass moments to Havok with chassis-aligned axes produced about ±0.177 rad for cargo and ±0.129 rad for passenger. All four checks and 31 unit/integration tests passed locally. Recheck pitch, roll, braking, collisions and full routes because all rotational axes changed. Keep mass-scaled moments in the analytical integrator.
