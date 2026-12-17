@@ -783,7 +783,7 @@ export function buildHimachalBusBundle(
   };
 
   const cameraAnchors: Record<CameraMode, TransformNode> = {
-    chase: makeAnchor(`${prefix}-cam-chase`, new Vector3(0, 4.35, -11.4)),
+    chase: makeAnchor(`${prefix}-cam-chase`, new Vector3(1.25, 7.2, -14.5)),
     cab: cabCameraAnchor,
     hood: makeAnchor(`${prefix}-cam-hood`, new Vector3(0, 2.05, 5.12)),
     orbit: makeAnchor(`${prefix}-cam-orbit`, new Vector3(6.2, 3.4, -6.5)),

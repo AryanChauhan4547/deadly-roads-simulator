@@ -86,6 +86,7 @@ export function computeUpgradeModifiers(
 export interface HeavyVehiclePhysicsOptions {
   scene?: Scene;
   chassisNode?: TransformNode;
+  managedOrigin?: boolean;
   eventBus?: EventBus;
   damageSystem?: ComponentDamageSystem;
   initialCargoKg?: number;
@@ -243,7 +244,7 @@ export class HeavyVehiclePhysics {
 
     this.recomputeMassAndCG();
 
-    if (this.eventBus) {
+    if (this.eventBus && !options.managedOrigin) {
       this.originUnsubscribe = this.eventBus.on('origin:rebase', ({ shiftDelta, newOriginOffset }) => {
         this.handleOriginRebase(shiftDelta, newOriginOffset);
       });

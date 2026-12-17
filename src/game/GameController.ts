@@ -10,6 +10,7 @@ import {
   BabylonEngineManager,
   CAMERA_ORDER,
   EventBus,
+  FIXED_DT,
   FixedTimestepLoop,
   GraphicsPresetManager,
   InputManager,
@@ -177,6 +178,8 @@ export class GameController {
       scene.enablePhysics(new Vector3(0, -9.81, 0), havokPlugin);
       // Step Havok in 1:1 lockstep inside stepSimulation(dt) so fixed-timestep forces
       // and headless deterministic test steps never desync from render frame delta.
+      // Havok converts forces and torque to impulses using its configured step.
+      havokPlugin.setTimeStep(FIXED_DT);
       scene.physicsEnabled = false;
 
       this.roadGraph = createHimalayanRoadGraphSampler();
@@ -350,6 +353,7 @@ export class GameController {
     this.vehiclePhysics = new HeavyVehiclePhysics(spec, {
       scene,
       chassisNode: this.vehicleBundle.chassisRoot,
+      managedOrigin: true,
       eventBus: this.eventBus,
       initialCargoKg,
       initialPassengers: initialPax,
@@ -470,10 +474,10 @@ export class GameController {
       this.vehiclePhysics.lastRoadSample ?? this.roadGraph.findClosestSample(newWorldPos);
 
     // 3. Floating origin rebase check
-    this.originManager.checkAndRebase(newLocalPos);
+    if (this.originManager.checkAndRebase(newLocalPos)) this.camSmoothedReady = false;
 
     // 4. Weather & rockfall simulation
-    this.weatherSystem.update(dt, newWorldPos, newLocalPos, true);
+    this.weatherSystem.update(dt, newWorldPos, this.vehiclePhysics.getLocalPosition(), true);
     const updatedWeather = this.weatherSystem.getWeatherState();
 
     // 5. Autonomous Living World AI (traffic, passing bays, rockfall reroutes, wildlife, dispatcher)
@@ -785,15 +789,11 @@ export class GameController {
         this.emitUiState();
       },
       advanceSimulationForTest: (seconds) => {
-        const steps = Math.max(1, Math.ceil(seconds / (1 / 60)));
-        const dt = seconds / steps;
         const wasPaused = this.paused;
         const wasMenu = this.inMenu;
         this.paused = false;
         this.inMenu = false;
-        for (let i = 0; i < steps; i++) {
-          this.stepSimulation(dt);
-        }
+        this.fixedLoop.stepDeterministic(seconds, dt => this.stepSimulation(dt), () => {});
         this.paused = wasPaused;
         this.inMenu = wasMenu;
         this.emitUiState();

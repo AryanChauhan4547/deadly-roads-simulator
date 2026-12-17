@@ -119,3 +119,7 @@ Unlocks on first `pointerdown`, `keydown`, or `touchstart` and synthesizes 8 con
 
 ### PWA Caching (`vite.config.ts`)
 - `VitePWA` (`registerType: 'autoUpdate'`) precaches `**/*.{js,css,html,svg,png,wasm,json,webmanifest}` up to `15 MiB` per file so `HavokPhysics.wasm` (~2.09 MB) and the entire game run offline once installed.
+
+## Driving audit
+
+Active road triangles split down to 0.7 m maximum edge length on the shelf. Render and Havok use one mesh. Normal maps use height differences. The origin manager owns player rebasing. Keyboard driving still requires steering through the opening bend. Full corridor certification is pending.

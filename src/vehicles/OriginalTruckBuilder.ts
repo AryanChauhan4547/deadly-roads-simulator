@@ -790,14 +790,14 @@ export function buildGarudaTruckBundle(
   };
 
   const cameraAnchors: Record<CameraMode, TransformNode> = {
-    chase: makeAnchor(`${prefix}-cam-chase`, new Vector3(0, 4.1, -9.8)),
+    chase: makeAnchor(`${prefix}-cam-chase`, new Vector3(1.25, 6.3, -12.5)),
     cab: cabCameraAnchor,
     hood: makeAnchor(`${prefix}-cam-hood`, new Vector3(0, 2.15, 2.45)),
     orbit: makeAnchor(`${prefix}-cam-orbit`, new Vector3(5.6, 3.2, -5.8)),
   };
 
   const cameraLookTargets: Record<CameraMode, TransformNode> = {
-    chase: makeAnchor(`${prefix}-look-chase`, new Vector3(0, 1.5, 4.0)),
+    chase: makeAnchor(`${prefix}-look-chase`, new Vector3(0, 1.5, 6.0)),
     cab: cabLookTarget,
     hood: makeAnchor(`${prefix}-look-hood`, new Vector3(0, 1.5, 18.0)),
     orbit: makeAnchor(`${prefix}-look-orbit`, new Vector3(0, 1.5, 0)),

@@ -103,35 +103,24 @@ export class TerrainChunkBuilder {
 
     const subdivisions = lodLevel === 0 ? 48 : lodLevel === 1 ? 24 : 12;
     const stride = subdivisions + 1;
-    const vertexCount = stride * stride;
-
-    const positions = new Float32Array(vertexCount * 3);
-    const colors = new Float32Array(vertexCount * 4);
-    const uvs = new Float32Array(vertexCount * 2);
-    const indices = new Uint32Array(subdivisions * subdivisions * 6);
-
+    const positions: number[] = [], colors: number[] = [], uvs: number[] = [];
+    const edges: number[] = [], indices: number[] = [];
     let minY = Infinity;
     let maxY = -Infinity;
-
-    for (let row = 0; row <= subdivisions; row++) {
-      const tz = row / subdivisions;
-      const wz = minZ + tz * sizeM;
-      for (let col = 0; col <= subdivisions; col++) {
-        const tx = col / subdivisions;
-        const wx = minX + tx * sizeM;
-
+    const vertex = (wx: number, wz: number) => {
+        const vIdx = edges.length;
         const info = this.heightField.sampleSurfaceInfo(wx, wz);
         const wy = info.height;
         if (wy < minY) minY = wy;
         if (wy > maxY) maxY = wy;
 
-        const vIdx = row * stride + col;
+        edges.push(info.distToRoadEdgeM);
         positions[vIdx * 3] = wx - worldCenter.x;
         positions[vIdx * 3 + 1] = wy - worldCenter.y;
         positions[vIdx * 3 + 2] = wz - worldCenter.z;
 
-        uvs[vIdx * 2] = wx / 16;
-        uvs[vIdx * 2 + 1] = wz / 16;
+        uvs[vIdx * 2] = wx / 150;
+        uvs[vIdx * 2 + 1] = (wz + wy * 0.44) / 150;
 
         // Vertex color splatting: road surface vs rock wall vs alpine tundra/snow
         const n = fbm2D(wx * 0.045, wz * 0.045, 2) * 0.08;
@@ -192,25 +181,60 @@ export class TerrainChunkBuilder {
         colors[vIdx * 4 + 1] = clamp01(g);
         colors[vIdx * 4 + 2] = clamp01(b);
         colors[vIdx * 4 + 3] = 1.0;
+        if (info.isRoad) {
+          const tint = 1 + 0.12 * fbm2D(wx * 2, wz * 2, 2);
+          colors[vIdx * 4] *= 1.65 * tint;
+          colors[vIdx * 4 + 1] *= 1.46 * tint;
+          colors[vIdx * 4 + 2] *= 1.24 * tint;
+        }
+        return vIdx;
+    };
+    for (let row = 0; row <= subdivisions; row++) {
+      for (let col = 0; col <= subdivisions; col++) {
+        vertex(minX + col * sizeM / subdivisions, minZ + row * sizeM / subdivisions);
       }
     }
 
-    let idxPtr = 0;
+    // Both triangles sharing an edge apply the same split criterion, including
+    // across active chunk boundaries. Havok consumes this exact triangulation.
+    const midpoints = new Map<number, number>();
+    const refine = (a: number, b: number, c: number): void => {
+      if (lodLevel === 0) {
+        let longest = 0.49, start = -1;
+        const corners = [a,b,c];
+        for (let i = 0; i < 3; i++) {
+          const u = corners[i], v = corners[(i+1)%3];
+          const d2 = (positions[u*3]-positions[v*3])**2
+            + (positions[u*3+2]-positions[v*3+2])**2;
+          if (d2 > longest && Math.min(edges[u],edges[v]) < Math.sqrt(d2) + 0.5) {
+            longest = d2;
+            start = i;
+          }
+        }
+        if (start >= 0) {
+          const u = corners[start], v = corners[(start+1)%3], w = corners[(start+2)%3];
+          const key = Math.min(u,v) * 2**26 + Math.max(u,v);
+          let m = midpoints.get(key);
+          if (m === undefined) {
+            m = vertex(centerX + (positions[u*3]+positions[v*3])/2,
+              centerZ + (positions[u*3+2]+positions[v*3+2])/2);
+            midpoints.set(key,m);
+          }
+          refine(u,m,w);
+          refine(m,v,w);
+          return;
+        }
+      }
+      indices.push(a,b,c);
+    };
     for (let row = 0; row < subdivisions; row++) {
       for (let col = 0; col < subdivisions; col++) {
         const tl = row * stride + col;
-        const tr = tl + 1;
-        const bl = tl + stride;
-        const br = bl + 1;
-        indices[idxPtr++] = tr;
-        indices[idxPtr++] = br;
-        indices[idxPtr++] = bl;
-        indices[idxPtr++] = tl;
-        indices[idxPtr++] = tr;
-        indices[idxPtr++] = bl;
+        refine(tl+1,tl+stride+1,tl+stride);
+        refine(tl,tl+1,tl+stride);
       }
     }
-
+    const vertexCount = edges.length;
     const normals = new Float32Array(vertexCount * 3);
     VertexData.ComputeNormals(positions, indices, normals);
 

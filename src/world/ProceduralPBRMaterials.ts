@@ -58,7 +58,7 @@ export class ProceduralPBRMaterials {
     this.terrainMaterial = this.buildPbrMaterial(
       scene,
       'mat-himalayan-terrain',
-      schistTex,
+      gravelTex,
       new Color3(0.96, 0.96, 0.96),
       0.88,
       0.45,
@@ -312,6 +312,21 @@ export class ProceduralPBRMaterials {
         }
       }
 
+      // Babylon expects tangent-space normals, not grayscale height values.
+      const heights = bImg.data.slice();
+      const height = (x: number, y: number) =>
+        heights[4 * (((y + size) % size) * size + (x + size) % size)];
+      for (let y = 0; y < size; y++) {
+        for (let x = 0; x < size; x++) {
+          const i = 4 * (y * size + x);
+          const dx = height(x-1,y) - height(x+1,y);
+          const dy = height(x,y+1) - height(x,y-1);
+          const k = 127 / Math.hypot(dx,dy,128);
+          bImg.data[i] = 128 + dx*k;
+          bImg.data[i+1] = 128 + dy*k;
+          bImg.data[i+2] = 128 + 128*k;
+        }
+      }
       aCtx.putImageData(aImg, 0, 0);
       bCtx.putImageData(bImg, 0, 0);
       rCtx.putImageData(rImg, 0, 0);
