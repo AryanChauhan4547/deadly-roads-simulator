@@ -1,3 +1,4 @@
+import { freightAssembly } from './FreightDetails.ts';
 import type { SpotLight } from '@babylonjs/core/Lights/spotLight';
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
@@ -491,6 +492,11 @@ export function buildGarudaTruckBundle(
   trackPrimary(tailgate);
   registerDeformableMesh(tailgate, 'tailgate', 'chassis', deformableParts, 0.42);
 
+  mats.crateWoodMat.albedoColor.set(1, 1, 1);
+  const hardware = freightAssembly(scene, prefix + '-tailgate-hardware', mats.crateWoodMat, true);
+  hardware.parent = tailgate;
+  allMeshes.push(hardware);
+
   // 6 Dynamic Cargo Crates inside bed
   const cargoCrates: Mesh[] = [];
   const cratePositions = [
@@ -502,11 +508,9 @@ export function buildGarudaTruckBundle(
     new Vector3(0.54, 1.48, -2.9),
   ];
   for (let c = 0; c < cratePositions.length; c++) {
-    const crate = CreateBox(
-      `${prefix}-cargo-crate-${c}`,
-      { width: 0.94, height: 0.92, depth: 1.16 },
-      scene,
-    );
+    const crate = c === 0
+      ? freightAssembly(scene, prefix + '-cargo-crate-0', mats.crateWoodMat)
+      : cargoCrates[0].clone(prefix + '-cargo-crate-' + c, bodyRoot, true);
     crate.parent = bodyRoot;
     crate.position.copyFrom(cratePositions[c]);
     crate.material = mats.crateWoodMat;
