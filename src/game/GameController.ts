@@ -235,6 +235,7 @@ export class GameController {
           z: Math.round(spawnSample.worldPos.z),
         },
         rebaseThresholdM: 500,
+        syncBody: (body, node) => havokPlugin.setPhysicsBodyTransformation(body, node),
         eventBus: this.eventBus,
         scene,
       });

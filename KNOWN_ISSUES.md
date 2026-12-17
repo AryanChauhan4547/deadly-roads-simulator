@@ -42,3 +42,9 @@ This log records observed failures and unverified acceptance criteria. A feature
 - **Multiplayer convoys and authoritative physics sync:** Deferred to Phase 5; current simulation is single-player and local-authoritative.
 - **Articulated semi-trailers and multi-corridor streaming (>5.1 km):** Deferred to Phases 3–4; `validateVehicleSpec()` currently enforces `axles.length` of `2` or `3` per single chassis, and `RoadGraphSampler` loads one `himalayan_route.json` graph.
 - **Mountain operations and passenger life:** Persistent multi-cause closures, full road reconstruction, autonomous maintenance fleets, physical winch/craning, injury response, and independently running village logistics remain incomplete. See the acceptance sequence in [`ROADMAP.md`](ROADMAP.md).
+
+## Origin crossing and route progress
+
+With 4597798, two accelerated cargo runs failed around 522–523 m on segment 1 immediately after the first origin shift. One jumped from world elevation 2883 to 2902 m and destroyed the cargo. The next suspension queries and force applications could run before Havok received the new transforms. Synchronizing bodies during the shift cleared that crossing in both vehicles.
+
+Run node scripts/rebase-audit.mjs against npm run preview after building. It sends synthetic keyboard events in headed Chromium with accelerated simulation. Both vehicles reached world Z 547 m without collisions at 21.9–22 km/h. This checks coordinate continuity only. The coach does not board passengers in this check. A longer exploratory cargo run stopped near 919 m on segment 1 after four collisions. Identify the contact partner and test traffic negotiation before certifying either journey.
