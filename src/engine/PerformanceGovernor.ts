@@ -1,5 +1,6 @@
 import type { AbstractEngine } from '@babylonjs/core/Engines/abstractEngine';
 import { SceneInstrumentation } from '@babylonjs/core/Instrumentation/sceneInstrumentation';
+import type { Observer } from '@babylonjs/core/Misc/observable';
 import type { Scene } from '@babylonjs/core/scene';
 import type { PerformanceTelemetry, RendererBackend } from '../schemas/index.ts';
 
@@ -36,6 +37,7 @@ export class PerformanceGovernor {
   private readonly scene: Scene;
   private readonly backend: RendererBackend;
   private readonly instrumentation: SceneInstrumentation;
+  private readonly afterRenderObserver: Observer<Scene>;
 
   private readonly frameWindowMs: number[] = [];
   private readonly maxSamples = 60;
@@ -45,6 +47,7 @@ export class PerformanceGovernor {
   private currentResolutionScale = 1;
   private framesSinceResolutionDecision = 0;
   private targetFps: 30 | 60 = 60;
+  private lastActiveVertices = 0;
 
   constructor(engine: AbstractEngine, scene: Scene, backend: RendererBackend) {
     this.engine = engine;
@@ -53,6 +56,17 @@ export class PerformanceGovernor {
     this.instrumentation = new SceneInstrumentation(scene);
     this.instrumentation.captureFrameTime = false;
     this.instrumentation.captureRenderTime = true;
+    this.afterRenderObserver = scene.onAfterRenderObservable.add(() => {
+      let activeVertices = 0;
+      const activeMeshes = scene.getActiveMeshes();
+      for (let i = 0; i < activeMeshes.length; i++) {
+        const mesh = activeMeshes.data[i];
+        if (mesh && typeof mesh.getTotalVertices === 'function') {
+          activeVertices += mesh.getTotalVertices();
+        }
+      }
+      this.lastActiveVertices = activeVertices;
+    });
   }
 
   public recordFrame(frameMs: number, physicsStepMs: number, activeChunks: number): void {
@@ -112,15 +126,6 @@ export class PerformanceGovernor {
     const fps = Math.round((1000 / Math.max(1, avgFrameMs)) * 10) / 10;
     const p95FrameMs = percentileFrameTime(this.frameWindowMs, 0.95);
 
-    let activeVertices = 0;
-    const activeMeshes = this.scene.getActiveMeshes();
-    for (let i = 0; i < activeMeshes.length; i++) {
-      const mesh = activeMeshes.data[i];
-      if (mesh && typeof mesh.getTotalVertices === 'function') {
-        activeVertices += mesh.getTotalVertices();
-      }
-    }
-
     const perfWithMem =
       typeof performance !== 'undefined'
         ? (performance as Performance & { memory?: PerformanceMemoryLike })
@@ -136,7 +141,7 @@ export class PerformanceGovernor {
       frameTimeP95Ms: Math.round(p95FrameMs * 100) / 100,
       physicsStepMs: Math.round(this.lastPhysicsStepMs * 100) / 100,
       drawCalls: Math.round(this.instrumentation.drawCallsCounter.current),
-      activeVertices,
+      activeVertices: this.lastActiveVertices,
       activeChunks: this.lastActiveChunks,
       dpr: typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1,
       hardwareScaling: this.engine.getHardwareScalingLevel(),
@@ -145,6 +150,7 @@ export class PerformanceGovernor {
   }
 
   public dispose(): void {
+    this.scene.onAfterRenderObservable.remove(this.afterRenderObserver);
     this.instrumentation.dispose();
   }
 }

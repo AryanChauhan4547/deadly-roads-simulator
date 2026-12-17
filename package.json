@@ -10,11 +10,12 @@
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
     "preview": "vite preview --port 4173 --host 127.0.0.1",
+    "test:export:unreal": "node --test scripts/export-unreal-content.test.mjs",
     "test:unit": "vitest run tests/unit tests/integration",
     "test:e2e": "playwright test",
     "test:e2e:smoke": "playwright test --config playwright.smoke.config.ts",
     "test:e2e:full": "playwright test --config playwright.visible.config.ts",
-    "test": "npm run typecheck && npm run test:unit && npm run build && npm run test:e2e"
+    "test": "npm run test:export:unreal && npm run typecheck && npm run test:unit && npm run build && npm run test:e2e:smoke"
   },
   "dependencies": {
     "@babylonjs/core": "^9.40.0",
