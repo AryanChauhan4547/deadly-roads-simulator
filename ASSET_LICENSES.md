@@ -61,3 +61,5 @@ TerrainChunkBuilder.ts generates rock outcrops from displaced Babylon.js icosphe
 The launch screen mountain mark is original inline SVG. launch-before.jpg, launch-desktop.jpg and launch-mobile.jpg show the project running in Chromium. The menu background is the live game scene.
 
 MountainWalker.ts builds original village pedestrians from tinted, shaped ellipsoids. All clothing, backpack and facial geometry is generated in code without third-party character assets.
+
+Original procedural coachwork in src/vehicles/Coachwork.ts uses indexed rounded panels with analytical normals. docs/gameplay/coachwork.jpg is an in-engine desktop capture.

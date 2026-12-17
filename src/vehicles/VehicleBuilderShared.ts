@@ -48,7 +48,7 @@ export function hexToColor3(hex: string, fallback = new Color3(0.85, 0.47, 0.02)
   const g = Number.parseInt(clean.slice(2, 4), 16);
   const b = Number.parseInt(clean.slice(4, 6), 16);
   if (Number.isNaN(r) || Number.isNaN(g) || Number.isNaN(b)) return fallback;
-  return new Color3(r / 255, g / 255, b / 255);
+  return new Color3(r / 255, g / 255, b / 255).toLinearSpace();
 }
 
 export function createPbrMaterial(
@@ -90,14 +90,14 @@ export function createSharedVehicleMaterials(
   accentHex: string,
 ): SharedVehicleMaterials {
   return {
-    primaryMat: createPbrMaterial(scene, `${prefix}-primary`, primaryHex, 0.35, 0.42),
+    primaryMat: createPbrMaterial(scene, `${prefix}-primary`, primaryHex, 0.23, 0.29),
     accentMat: createPbrMaterial(scene, `${prefix}-accent`, accentHex, 0.28, 0.55),
     chassisSteelMat: createPbrMaterial(scene, `${prefix}-chassis`, '#1e2229', 0.65, 0.62),
     chromeMat: createPbrMaterial(scene, `${prefix}-chrome`, '#cbd5e1', 0.92, 0.16),
     darkSteelMat: createPbrMaterial(scene, `${prefix}-dark-steel`, '#2a303a', 0.55, 0.55),
     rubberMat: createPbrMaterial(scene, `${prefix}-rubber`, '#17191d', 0.05, 0.88),
     alloyRimMat: createPbrMaterial(scene, `${prefix}-rim`, '#94a3b8', 0.78, 0.32),
-    glassMat: createPbrMaterial(scene, `${prefix}-glass`, '#1a2d3d', 0.12, 0.08, 0.16),
+    glassMat: createPbrMaterial(scene, `${prefix}-glass`, '#1a2d3d', 0.12, 0.08, 0.32),
     interiorTrimMat: createPbrMaterial(scene, `${prefix}-interior`, '#191d24', 0.08, 0.78),
     seatFabricMat: createPbrMaterial(scene, `${prefix}-seat`, '#2b313c', 0.04, 0.86),
     crateWoodMat: createPbrMaterial(scene, `${prefix}-crate`, '#8b5e34', 0.05, 0.82),

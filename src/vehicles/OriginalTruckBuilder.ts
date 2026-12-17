@@ -1,3 +1,4 @@
+import { coachPanel } from './Coachwork.ts';
 import { freightAssembly } from './FreightDetails.ts';
 import type { SpotLight } from '@babylonjs/core/Lights/spotLight';
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
@@ -124,7 +125,7 @@ export function buildGarudaTruckBundle(
   allMeshes.push(airTank);
 
   // 2. Front Bullbar, Bumper & Skid Plate
-  const frontBumper = CreateBox(
+  const frontBumper = coachPanel(
     `${prefix}-front-bumper`,
     { width: 2.38, height: 0.34, depth: 0.24 },
     scene,
@@ -181,7 +182,7 @@ export function buildGarudaTruckBundle(
   }
 
   // 3. Sloped Engine Hood, Grille & Front Fenders
-  const hoodBase = CreateBox(
+  const hoodBase = coachPanel(
     `${prefix}-hood`,
     { width: 1.72, height: 0.72, depth: 1.45 },
     scene,
@@ -192,7 +193,7 @@ export function buildGarudaTruckBundle(
   trackPrimary(hoodBase);
   registerDeformableMesh(hoodBase, 'hood', 'engine', deformableParts, 0.4);
 
-  const grilleFrame = CreateBox(
+  const grilleFrame = coachPanel(
     `${prefix}-grille-frame`,
     { width: 1.56, height: 0.72, depth: 0.1 },
     scene,
@@ -215,7 +216,7 @@ export function buildGarudaTruckBundle(
   }
 
   for (const side of [-1, 1]) {
-    const fender = CreateBox(
+    const fender = coachPanel(
       `${prefix}-front-fender-${side}`,
       { width: 0.38, height: 0.42, depth: 1.42 },
       scene,
@@ -243,7 +244,7 @@ export function buildGarudaTruckBundle(
   cabFloor.material = mats.interiorTrimMat;
   allMeshes.push(cabFloor);
 
-  const cabBackWall = CreateBox(
+  const cabBackWall = coachPanel(
     `${prefix}-cab-back`,
     { width: 2.22, height: 1.72, depth: 0.12 },
     scene,
@@ -262,7 +263,7 @@ export function buildGarudaTruckBundle(
   cabFrontBulkhead.position.set(0, 1.44, 2.32);
   trackPrimary(cabFrontBulkhead);
 
-  const cabRoof = CreateBox(
+  const cabRoof = coachPanel(
     `${prefix}-cab-roof`,
     { width: 2.24, height: 0.14, depth: 1.54 },
     scene,
@@ -272,7 +273,7 @@ export function buildGarudaTruckBundle(
   trackPrimary(cabRoof);
   registerDeformableMesh(cabRoof, 'cab-roof', 'chassis', deformableParts, 0.3);
 
-  const sunVisor = CreateBox(
+  const sunVisor = coachPanel(
     `${prefix}-sun-visor`,
     { width: 2.2, height: 0.12, depth: 0.36 },
     scene,
@@ -283,7 +284,7 @@ export function buildGarudaTruckBundle(
   trackAccent(sunVisor);
 
   for (const side of [-1, 1]) {
-    const aPillar = CreateBox(
+    const aPillar = coachPanel(
       `${prefix}-a-pillar-${side}`,
       { width: 0.1, height: 1.08, depth: 0.12 },
       scene,
@@ -293,7 +294,7 @@ export function buildGarudaTruckBundle(
     aPillar.rotation.x = -0.14;
     trackPrimary(aPillar);
 
-    const bPillar = CreateBox(
+    const bPillar = coachPanel(
       `${prefix}-b-pillar-${side}`,
       { width: 0.12, height: 1.72, depth: 0.22 },
       scene,
@@ -302,7 +303,7 @@ export function buildGarudaTruckBundle(
     bPillar.position.set(side * 1.06, 1.98, 1.05);
     trackPrimary(bPillar);
 
-    const doorLower = CreateBox(
+    const doorLower = coachPanel(
       `${prefix}-door-lower-${side}`,
       { width: 0.1, height: 0.92, depth: 1.18 },
       scene,
@@ -678,7 +679,7 @@ export function buildGarudaTruckBundle(
   const markerLightMeshes: Mesh[] = [];
 
   for (const side of [-1, 1]) {
-    const hl = CreateBox(
+    const hl = coachPanel(
       `${prefix}-hl-${side}`,
       { width: 0.28, height: 0.16, depth: 0.08 },
       scene,

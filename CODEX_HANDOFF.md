@@ -100,3 +100,7 @@ Run node scripts/audio-audit.mjs to render the actual procedural sound graph in 
 MainMenu.tsx uses the same Babylon scene for the selected vehicle. GameController.updateCamera frames the parked rig during menus and restores the driver's camera on resume. OS reduced motion disables the menu pan and CSS entrance animation. With the production preview running on 4173, node scripts/menu-audit.mjs checks keyboard activation, panel dismissal, no scroll overflow and pause/resume at 1280×720, 390×844 and 844×390. These are Chromium viewports, not physical device certification. Check the view beside cliff walls and after crashes separately.
 
 MountainWalker.ts builds village pedestrians with one material and eight independently articulated meshes per person. PedestrianAndWildlifeAI drives gait from distance and probes terrain at 0.12 m nearby or 0.6 m farther away. These remain stylized procedural models. Bus passenger models are separate. Ground probes limit steep steps without implementing navigation meshes or foot IK.
+
+## Vehicle finish · PR #7
+
+Compare docs/gameplay/launch-desktop.jpg with docs/gameplay/coachwork.jpg. Rounded panels retain original mounting dimensions. Vehicle PBR swatches now convert from sRGB once, including garage repaints. Inspect dark interior trim and glass in night driving before further material tuning.

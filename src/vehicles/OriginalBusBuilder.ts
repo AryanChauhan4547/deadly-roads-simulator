@@ -1,3 +1,4 @@
+import { coachPanel } from './Coachwork.ts';
 import type { SpotLight } from '@babylonjs/core/Lights/spotLight';
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
@@ -75,7 +76,7 @@ export function buildHimachalBusBundle(
   // Underfloor luggage bay skirt panels between front (+2.65) and rear (-2.65) axles
   for (const side of [-1, 1]) {
     for (let b = 0; b < 3; b++) {
-      const bayDoor = CreateBox(
+      const bayDoor = coachPanel(
         `${prefix}-luggage-bay-${side}-${b}`,
         { width: 0.08, height: 0.54, depth: 1.18 },
         scene,
@@ -103,7 +104,7 @@ export function buildHimachalBusBundle(
     }
 
     // Lower body skirt ahead of front axle & behind rear axle
-    const frontSkirt = CreateBox(
+    const frontSkirt = coachPanel(
       `${prefix}-front-skirt-${side}`,
       { width: 0.08, height: 0.48, depth: 1.35 },
       scene,
@@ -112,7 +113,7 @@ export function buildHimachalBusBundle(
     frontSkirt.position.set(side * 1.2, 0.8, 4.35);
     trackAccent(frontSkirt);
 
-    const rearSkirt = CreateBox(
+    const rearSkirt = coachPanel(
       `${prefix}-rear-skirt-${side}`,
       { width: 0.08, height: 0.5, depth: 1.35 },
       scene,
@@ -123,7 +124,7 @@ export function buildHimachalBusBundle(
   }
 
   // Front & Rear Mountain Bumpers
-  const frontBumper = CreateBox(
+  const frontBumper = coachPanel(
     `${prefix}-front-bumper`,
     { width: 2.44, height: 0.32, depth: 0.2 },
     scene,
@@ -133,7 +134,7 @@ export function buildHimachalBusBundle(
   trackAccent(frontBumper);
   registerDeformableMesh(frontBumper, 'front-bumper', 'chassis', deformableParts, 0.45);
 
-  const rearBumper = CreateBox(
+  const rearBumper = coachPanel(
     `${prefix}-rear-bumper`,
     { width: 2.44, height: 0.3, depth: 0.18 },
     scene,
@@ -144,7 +145,7 @@ export function buildHimachalBusBundle(
   registerDeformableMesh(rearBumper, 'rear-bumper', 'chassis', deformableParts, 0.45);
 
   // 2. Coach Lower Side Panels, Front Fascia, Rear Engine Bay & Pillars
-  const frontFascia = CreateBox(
+  const frontFascia = coachPanel(
     `${prefix}-front-fascia`,
     { width: 2.4, height: 0.88, depth: 0.2 },
     scene,
