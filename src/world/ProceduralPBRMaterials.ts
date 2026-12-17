@@ -1,8 +1,45 @@
+import { MaterialPluginBase } from '@babylonjs/core/Materials/materialPluginBase';
 import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
 import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
+import type { BaseTexture } from '@babylonjs/core/Materials/Textures/baseTexture';
+import type { UniformBuffer } from '@babylonjs/core/Materials/uniformBuffer';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
+import type { AbstractEngine } from '@babylonjs/core/Engines/abstractEngine';
+import type { SubMesh } from '@babylonjs/core/Meshes/subMesh';
 import type { Scene } from '@babylonjs/core/scene';
+
+/**
+ * Procedural PBR surface library for DEADLY ROADS (Milestone 2 fidelity pass).
+ *
+ * Architecture
+ * ------------
+ * - One shared bank of tileable noise fields (multi-octave fbm + Worley
+ *   cellular) is generated once and reused by every surface set, with
+ *   per-set sampling offsets to decorrelate them. The previous generator
+ *   re-evaluated ~12 sin-hash noise calls per pixel per set (~1.6 s of
+ *   startup for 4 sets in Node); the shared-field design builds 8 surface
+ *   sets + water in a fraction of that (see `generationTimeMs`).
+ * - Each set is a texture PAIR: albedo RGB with roughness packed into the
+ *   alpha channel (bound as metallicTexture with
+ *   useRoughnessFromMetallicTextureAlpha; material.metallic stays 0 so the
+ *   albedo red channel never leaks into metalness), plus a tangent-space
+ *   normal map converted from a painted height field with a Sobel kernel.
+ * - Albedo textures are detail multipliers (mean luminance ~0.85-0.9,
+ *   hue deviation baked in): terrain vertex colors carry the macro surface
+ *   identity and must not be double-darkened.
+ * - The terrain is ONE mesh with ONE material and world-planar UVs
+ *   (u = wx/64, v = (wz + 0.5*wy)/64 in TerrainChunkBuilder), so road
+ *   UVs do NOT span the road width and twin tyre tracks cannot be baked
+ *   into a texture (they would stripe the cliffs; vertex colors already
+ *   paint the wheel-polished rut bands). Instead, a material plugin
+ *   (TerrainSplatPlugin below) blends gravel / cliff strata / scree / mud /
+ *   alpine grass / snow detail sets per-pixel by slope + vertex-color
+ *   identity inside the single terrain draw call. That is what stops the
+ *   road and the cliff sharing one mottled texture.
+ * - Wetness (setWetness) drives roughness/albedo/specular response plus
+ *   clearcoat sheen and shader puddle patches on flat road areas.
+ */
 
 function clamp(v: number, min: number, max: number): number {
   return v < min ? min : v > max ? max : v;
@@ -12,89 +49,752 @@ function clamp01(v: number): number {
   return clamp(v, 0, 1);
 }
 
-function hash2(x: number, y: number): number {
-  const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
-  return n - Math.floor(n);
+function mix(a: number, b: number, t: number): number {
+  return a + (b - a) * t;
 }
+
+/** GLSL-style smoothstep; also supports reversed edges (edge0 > edge1). */
+function smoothstep(edge0: number, edge1: number, x: number): number {
+  const t = clamp01((x - edge0) / (edge1 - edge0));
+  return t * t * (3 - 2 * t);
+}
+
+/** Fast deterministic integer lattice hash -> [0, 1). Replaces sin-hash. */
+function hash2i(x: number, y: number, seed: number): number {
+  let h = (x * 374761393 + y * 668265263 + seed * 1442695041) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+const FIELD_SIZE = 512;
 
 /**
- * Tileable value noise: lattice coordinates wrap at `cells`, so the result is
- * perfectly periodic over u/v in [0, 1]. The previous generator fed raw
- * `fbm2D(u * k, v * k)` (non-periodic) into gravel/grass, which left a visible
- * seam every texture repeat (~8 m on terrain) and relied on per-pixel white
- * noise for detail, which sparkles/aliases at grazing angles.
+ * Tileable value-noise fbm field in roughly [-1, 1]. Lattice coordinates
+ * wrap at an integral cell count per octave, so the field is perfectly
+ * periodic. Lattice values are precomputed per octave (the old code hashed
+ * 4 corners per pixel per octave with Math.sin).
  */
-function tileableValueNoise(u: number, v: number, cells: number): number {
-  const x = u * cells;
-  const y = v * cells;
-  const ix = Math.floor(x);
-  const iy = Math.floor(y);
-  const fx = x - ix;
-  const fy = y - iy;
-  const ux = fx * fx * (3 - 2 * fx);
-  const uy = fy * fy * (3 - 2 * fy);
-  const wrap = (i: number) => ((i % cells) + cells) % cells;
-  const a = hash2(wrap(ix), wrap(iy));
-  const b = hash2(wrap(ix + 1), wrap(iy));
-  const c = hash2(wrap(ix), wrap(iy + 1));
-  const d = hash2(wrap(ix + 1), wrap(iy + 1));
-  return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
-}
-
-/** Tileable fbm in roughly [-0.95, 0.95]. Cell count doubles per octave, staying integral. */
-function tileableFbm(u: number, v: number, cells: number, octaves: number): number {
-  let sum = 0;
+function makeNoiseField(cells: number, octaves: number, seed: number): Float32Array {
+  const size = FIELD_SIZE;
+  const out = new Float32Array(size * size);
   let amp = 0.5;
   let c = cells;
-  for (let i = 0; i < octaves; i++) {
-    sum += (tileableValueNoise(u, v, c) * 2 - 1) * amp;
+  let norm = 0;
+  for (let o = 0; o < octaves; o++) {
+    const lat = new Float32Array(c * c);
+    for (let j = 0; j < c; j++) {
+      for (let i = 0; i < c; i++) lat[j * c + i] = hash2i(i, j, seed + o * 101);
+    }
+    const colI0 = new Int32Array(size);
+    const colI1 = new Int32Array(size);
+    const colU = new Float32Array(size);
+    for (let x = 0; x < size; x++) {
+      const gx = (x / size) * c;
+      const ix = Math.floor(gx);
+      const fx = gx - ix;
+      colI0[x] = ix % c;
+      colI1[x] = (ix + 1) % c;
+      colU[x] = fx * fx * (3 - 2 * fx);
+    }
+    for (let y = 0; y < size; y++) {
+      const gy = (y / size) * c;
+      const iy = Math.floor(gy);
+      const fy = gy - iy;
+      const uy = fy * fy * (3 - 2 * fy);
+      const row0 = (iy % c) * c;
+      const row1 = ((iy + 1) % c) * c;
+      const outRow = y * size;
+      for (let x = 0; x < size; x++) {
+        const ux = colU[x];
+        const i0 = colI0[x];
+        const i1 = colI1[x];
+        const a = lat[row0 + i0];
+        const b = lat[row0 + i1];
+        const cc = lat[row1 + i0];
+        const d = lat[row1 + i1];
+        out[outRow + x] += ((a + (b - a) * ux + (cc - a) * uy + (a - b - cc + d) * ux * uy) * 2 - 1) * amp;
+      }
+    }
+    norm += amp;
     amp *= 0.48;
     c *= 2;
   }
-  return sum;
+  const inv = 1 / norm;
+  for (let i = 0; i < out.length; i++) out[i] *= inv;
+  return out;
 }
 
-/** Converts a grayscale height field (red channel) into a tangent-space normal map in place. */
-function heightToNormalMap(img: ImageData, size: number, strengthZ = 128): void {
-  const heights = img.data.slice();
-  const height = (x: number, y: number) =>
-    heights[4 * ((((y + size) % size) * size) + ((x + size) % size))];
+interface WorleyField {
+  /** Distance to nearest feature point, in cell units (~0..0.75). */
+  f1: Float32Array;
+  /** F2 - F1: near zero on cell borders (gaps between stones/fragments). */
+  edge: Float32Array;
+  /** Per-cell random id in [0, 1) for per-stone tint variation. */
+  id: Float32Array;
+  size: number;
+}
+
+/** Tileable Worley cellular field (feature points jittered inside cells). */
+function makeWorley(size: number, cells: number, seed: number): WorleyField {
+  const f1 = new Float32Array(size * size);
+  const edge = new Float32Array(size * size);
+  const id = new Float32Array(size * size);
+  const px = new Float32Array(cells * cells);
+  const py = new Float32Array(cells * cells);
+  const pr = new Float32Array(cells * cells);
+  for (let j = 0; j < cells; j++) {
+    for (let i = 0; i < cells; i++) {
+      const k = j * cells + i;
+      px[k] = i + 0.15 + 0.7 * hash2i(i, j, seed);
+      py[k] = j + 0.15 + 0.7 * hash2i(i, j, seed + 7);
+      pr[k] = hash2i(i, j, seed + 13);
+    }
+  }
   for (let y = 0; y < size; y++) {
+    const gy = (y / size) * cells;
+    const iy = Math.floor(gy);
     for (let x = 0; x < size; x++) {
-      const i = 4 * (y * size + x);
-      const dx = height(x - 1, y) - height(x + 1, y);
-      const dy = height(x, y + 1) - height(x, y - 1);
-      const k = 127 / Math.hypot(dx, dy, strengthZ);
-      img.data[i] = 128 + dx * k;
-      img.data[i + 1] = 128 + dy * k;
-      img.data[i + 2] = 128 + strengthZ * k;
-      img.data[i + 3] = 255;
+      const gx = (x / size) * cells;
+      const ix = Math.floor(gx);
+      let d1 = 1e9;
+      let d2 = 1e9;
+      let rid = 0;
+      for (let j = -1; j <= 1; j++) {
+        const cyRaw = iy + j;
+        const cy = cyRaw < 0 ? cyRaw + cells : cyRaw >= cells ? cyRaw - cells : cyRaw;
+        const yShift = cyRaw - cy;
+        for (let i = -1; i <= 1; i++) {
+          const cxRaw = ix + i;
+          const cx = cxRaw < 0 ? cxRaw + cells : cxRaw >= cells ? cxRaw - cells : cxRaw;
+          const xShift = cxRaw - cx;
+          const k = cy * cells + cx;
+          const dx = gx - (px[k] + xShift);
+          const dy = gy - (py[k] + yShift);
+          const d = dx * dx + dy * dy;
+          if (d < d1) {
+            d2 = d1;
+            d1 = d;
+            rid = pr[k];
+          } else if (d < d2) {
+            d2 = d;
+          }
+        }
+      }
+      const idx = y * size + x;
+      const s1 = Math.sqrt(d1);
+      f1[idx] = s1;
+      edge[idx] = Math.sqrt(d2) - s1;
+      id[idx] = rid;
+    }
+  }
+  return { f1, edge, id, size };
+}
+
+/** Bilinear wrap upsample of a FIELD_SIZE field to `size` (hero set only). */
+function upsampleField(field: Float32Array, size: number): Float32Array {
+  const src = FIELD_SIZE;
+  const out = new Float32Array(size * size);
+  const colI0 = new Int32Array(size);
+  const colI1 = new Int32Array(size);
+  const colF = new Float32Array(size);
+  for (let x = 0; x < size; x++) {
+    const gx = (x / size) * src;
+    const ix = Math.floor(gx);
+    colI0[x] = ix % src;
+    colI1[x] = (ix + 1) % src;
+    colF[x] = gx - ix;
+  }
+  for (let y = 0; y < size; y++) {
+    const gy = (y / size) * src;
+    const iy = Math.floor(gy);
+    const fy = gy - iy;
+    const row0 = (iy % src) * src;
+    const row1 = ((iy + 1) % src) * src;
+    const outRow = y * size;
+    for (let x = 0; x < size; x++) {
+      const fx = colF[x];
+      const a = field[row0 + colI0[x]];
+      const b = field[row0 + colI1[x]];
+      const c = field[row1 + colI0[x]];
+      const d = field[row1 + colI1[x]];
+      out[outRow + x] = a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
+    }
+  }
+  return out;
+}
+
+interface FieldBank {
+  macro: Float32Array; // ~3 cells: large patches, kills tiling
+  meso: Float32Array; // ~8 cells: surface shaping
+  detail: Float32Array; // ~24 cells: aggregate / fracture scale
+  micro: Float32Array; // ~64 cells: fine grain
+  warp: Float32Array; // ~5 cells: domain warp for strata / streaks
+  patch: Float32Array; // ~4 cells: crust / tar / lichen / puddle patches
+  stone: WorleyField; // 512, 26 cells: embedded stones, mud clumps
+  fine: WorleyField; // 512, 52 cells: aggregate chips, scree, tufts
+  gravelStone: WorleyField; // 1024, 40 cells: hero road stones (~15 cm)
+  grain: Float32Array; // per-pixel hash grain in [-0.5, 0.5], shared
+}
+
+function buildFieldBank(): FieldBank {
+  return {
+    macro: makeNoiseField(3, 3, 11),
+    meso: makeNoiseField(8, 3, 23),
+    detail: makeNoiseField(24, 3, 37),
+    micro: makeNoiseField(64, 2, 41),
+    warp: makeNoiseField(5, 3, 53),
+    patch: makeNoiseField(4, 3, 67),
+    stone: makeWorley(FIELD_SIZE, 26, 71),
+    fine: makeWorley(FIELD_SIZE, 52, 83),
+    gravelStone: makeWorley(1024, 40, 97),
+    grain: (() => {
+      const g = new Float32Array(FIELD_SIZE * FIELD_SIZE);
+      for (let y = 0; y < FIELD_SIZE; y++) {
+        for (let x = 0; x < FIELD_SIZE; x++) g[y * FIELD_SIZE + x] = hash2i(x, y, 909) - 0.5;
+      }
+      return g;
+    })(),
+  };
+}
+
+/** Per-pixel inputs handed to a surface painter. */
+interface PaintContext {
+  u: number;
+  v: number;
+  macro: number;
+  meso: number;
+  detail: number;
+  micro: number;
+  warp: number;
+  patch: number;
+  stoneF1: number;
+  stoneEdge: number;
+  stoneId: number;
+  fineF1: number;
+  fineEdge: number;
+  fineId: number;
+  /** Per-pixel hash grain in [-0.5, 0.5]; use sparingly (aliasing). */
+  grain: number;
+}
+
+/** Painter output: albedo multiplier RGB, roughness, height (arbitrary units). */
+interface PaintOut {
+  r: number;
+  g: number;
+  b: number;
+  rough: number;
+  height: number;
+}
+
+type Painter = (c: PaintContext, out: PaintOut) => void;
+
+/** Converts a height field into a tangent-space normal map (Sobel kernel). */
+function heightToNormalMap(height: Float32Array, img: ImageData, size: number, strength: number): void {
+  const data = img.data;
+  const k = 0.125 * strength;
+  for (let y = 0; y < size; y++) {
+    const row = y * size;
+    const rowUp = (y === 0 ? size - 1 : y - 1) * size;
+    const rowDown = (y === size - 1 ? 0 : y + 1) * size;
+    for (let x = 0; x < size; x++) {
+      const xm = x === 0 ? size - 1 : x - 1;
+      const xp = x === size - 1 ? 0 : x + 1;
+      // Sign convention preserved from the original generator (canvas y-down
+      // vs UV v-up) so existing lighting direction does not flip.
+      const dx =
+        (height[rowUp + xm] + 2 * height[row + xm] + height[rowDown + xm] -
+          (height[rowUp + xp] + 2 * height[row + xp] + height[rowDown + xp])) * k;
+      const dy =
+        (height[rowDown + xm] + 2 * height[rowDown + x] + height[rowDown + xp] -
+          (height[rowUp + xm] + 2 * height[rowUp + x] + height[rowUp + xp])) * k;
+      const inv = 127 / Math.hypot(dx, dy, 1);
+      const i = 4 * (row + x);
+      data[i] = 128 + dx * inv;
+      data[i + 1] = 128 + dy * inv;
+      data[i + 2] = 128 + inv;
+      data[i + 3] = 255;
     }
   }
 }
 
-interface TextureTriple {
+interface TexturePair {
+  /** Albedo RGB, roughness in alpha. */
   albedo: DynamicTexture;
+  /** Tangent-space normal map. */
   bump: DynamicTexture;
-  roughness: DynamicTexture;
 }
 
-export type SurfaceMaterialKey = 'schistRock' | 'gravel' | 'wetMud' | 'alpineGrass';
+export type SurfaceMaterialKey =
+  | 'schistRock'
+  | 'gravel'
+  | 'wetMud'
+  | 'alpineGrass'
+  | 'asphalt'
+  | 'wetRock'
+  | 'scree'
+  | 'snow';
 
 /**
- * Generates 512x512 procedural DynamicTexture PBR materials (albedo, normal,
- * roughness) for Himalayan schist rock, gravel, wet mud, alpine grass, animated
- * shallow water crossings, foliage, and boulders, with real-time dynamic
- * wet-roughness updates.
+ * Surface painters. Each designs albedo detail + roughness + height so the
+ * surfaces read distinctly at driving distance and close-up, without the
+ * high-contrast mottling ("leopard spots") of the previous generator:
+ * albedo contrast is mostly carried by real features (stones, strata,
+ * cracks, tufts) with crevice AO, not by blotchy noise amplitude.
+ */
+const PAINTERS: Record<SurfaceMaterialKey, Painter> = {
+  // Mountain gravel road: compacted fines, embedded stones with per-stone
+  // tint, pale dust settling in patches, dark soil in the gaps.
+  gravel: (c, out) => {
+    const stoneMask = smoothstep(0.46, 0.16, c.stoneF1);
+    const gap = smoothstep(0.09, 0.015, c.stoneEdge);
+    const dust = smoothstep(0.05, 0.5, c.macro);
+    const fines = 0.83 + c.detail * 0.09 + c.micro * 0.05 + dust * 0.09;
+    // Per-stone luminance: mostly mid-grey/warm, a few dark basalt, a few pale quartz.
+    let stoneLum = 0.8 + ((c.stoneId * 7.13) % 1) * 0.18;
+    if (c.stoneId < 0.12) stoneLum = 0.68;
+    else if (c.stoneId > 0.9) stoneLum = 1.0;
+    stoneLum += c.micro * 0.04;
+    let lum = mix(fines, stoneLum, stoneMask * 0.5);
+    lum *= 1 - gap * 0.08; // crevice AO between stones
+    lum += c.grain * 0.035;
+    const warm = c.stoneId * stoneMask + 0.5 * (1 - stoneMask);
+    out.r = lum * (1.02 + warm * 0.05);
+    out.g = lum * 0.99;
+    out.b = lum * (0.92 - warm * 0.06);
+    // Worn stone tops polish smoother than the fines/dust between them.
+    out.rough = clamp(mix(0.97, 0.72, stoneMask) + gap * 0.03 - dust * 0.02, 0.66, 1);
+    const dome = Math.max(0, 1 - c.stoneF1 * 1.7);
+    out.height = dome * dome * stoneMask + c.detail * 0.16 + c.micro * 0.07 - gap * 0.4;
+  },
+
+  // Asphalt: dark bitumen, pale/dark aggregate chips, thin cracks, glossy
+  // patched tar seams and oil stains.
+  asphalt: (c, out) => {
+    const chipMask = smoothstep(0.48, 0.18, c.fineF1);
+    const chipLum = 0.5 + ((c.fineId * 5.71) % 1) * 0.48;
+    const base = 0.5 + c.detail * 0.07 + c.micro * 0.05 + c.macro * 0.04;
+    let lum = mix(base, chipLum, chipMask * 0.82);
+    const crackLine = 1 - Math.abs(c.meso * 0.9 + c.detail * 0.35);
+    const crack = smoothstep(0.93, 0.995, crackLine);
+    lum *= 1 - crack * 0.55;
+    const tar = smoothstep(0.22, 0.48, c.patch) * smoothstep(0.1, -0.3, c.warp);
+    lum = mix(lum, 0.36 + c.micro * 0.03, tar * 0.85);
+    const oil = smoothstep(0.25, 0.6, -c.macro);
+    lum *= 1 - oil * 0.28;
+    lum += c.grain * 0.03;
+    out.r = lum * 0.98;
+    out.g = lum;
+    out.b = lum * 1.05;
+    out.rough = clamp(0.9 - chipMask * 0.1 - tar * 0.42 - oil * 0.32 + crack * 0.06, 0.34, 0.98);
+    const dome = Math.max(0, 1 - c.fineF1 * 1.8);
+    out.height = dome * 0.4 * chipMask + c.micro * 0.1 - crack * 0.55 - tar * 0.08;
+  },
+
+  // Wet mud: churned clumps, smeared wet sheen, dry cracked crust patches,
+  // and near-mirror puddle blobs in the low patches.
+  wetMud: (c, out) => {
+    const clumpMask = smoothstep(0.5, 0.18, c.stoneF1);
+    const gap = smoothstep(0.1, 0.02, c.stoneEdge);
+    const crust = smoothstep(0.12, 0.45, c.patch);
+    const puddle = smoothstep(0.2, 0.52, -c.patch + c.macro * 0.35) * (1 - crust);
+    const smear = Math.sin((c.u * 2 + c.v * 11 + c.warp * 2.2) * Math.PI * 2) * 0.5 + 0.5;
+    let lum = 0.68 + c.meso * 0.1 + c.detail * 0.06 + smear * 0.04;
+    lum = mix(lum, 0.6 + ((c.stoneId * 3.7) % 1) * 0.22, clumpMask * 0.55);
+    lum *= 1 - gap * 0.2;
+    lum = mix(lum, 0.92 + c.micro * 0.05, crust * 0.8); // pale dry crust
+    const crustCrack = crust * smoothstep(0.9, 0.99, 1 - Math.abs(c.detail));
+    lum *= 1 - crustCrack * 0.4;
+    lum = mix(lum, 0.34, puddle * 0.85); // dark water film
+    out.r = lum * 1.07;
+    out.g = lum * (0.9 + crust * 0.06);
+    out.b = lum * (0.72 + crust * 0.14 + puddle * 0.18);
+    out.rough = clamp(
+      mix(mix(0.44, 0.58, clumpMask), 0.96, crust) - puddle * 0.5 + gap * 0.08,
+      0.06,
+      1,
+    );
+    const dome = Math.max(0, 1 - c.stoneF1 * 1.6);
+    out.height =
+      mix(dome * dome * 0.42 + c.meso * 0.22 - gap * 0.18, 0.05, puddle) - crustCrack * 0.3;
+  },
+
+  // Cliff schist: wavy sedimentary strata (warm ochre / cool grey bands at
+  // LOW albedo contrast), fracture joints, dust in recesses, sparse lichen.
+  // Deliberately no blotchy mottling.
+  schistRock: (c, out) => {
+    const phase = c.v * 7 + c.warp * 0.85 + c.meso * 0.22;
+    const band = Math.sin(phase * Math.PI * 2);
+    const bandSoft = band * 0.5 + 0.5;
+    const joint = smoothstep(0.93, 0.995, 1 - Math.abs(c.detail * 0.8 + c.warp * 0.45));
+    const dust = smoothstep(0.15, 0.55, -c.detail) * 0.55 + smoothstep(0.2, 0.6, c.macro) * 0.3;
+    let lum = 0.88 + band * 0.042 + c.detail * 0.032 + c.micro * 0.018 + c.macro * 0.028;
+    lum = mix(lum, 0.96, clamp01(dust) * 0.45);
+    lum *= 1 - joint * 0.24;
+    out.r = lum * (1.0 + bandSoft * 0.07);
+    out.g = lum * (0.99 + bandSoft * 0.012);
+    out.b = lum * (0.965 - bandSoft * 0.075);
+    const lichen =
+      smoothstep(0.4, 0.62, c.patch) * smoothstep(0.75, 0.25, Math.abs(band)) * 0.4;
+    out.r = mix(out.r, 0.68, lichen);
+    out.g = mix(out.g, 0.76, lichen);
+    out.b = mix(out.b, 0.56, lichen);
+    out.rough = clamp(0.92 - bandSoft * 0.07 + clamp01(dust) * 0.07 + joint * 0.04, 0.78, 1);
+    // Sawtooth strata ledges + fracture grooves.
+    const frac = phase - Math.floor(phase);
+    const ledge = (Math.floor(phase) + smoothstep(0.72, 1, frac)) / 7;
+    out.height = ledge * 0.6 + c.detail * 0.14 + c.micro * 0.04 - joint * 0.4;
+  },
+
+  // Wet rock (fords, seepage faces): darker strata, glossy wet patches,
+  // faint algae tint in the wet recesses.
+  wetRock: (c, out) => {
+    const phase = c.v * 6 + c.warp * 0.8 + c.meso * 0.2;
+    const band = Math.sin(phase * Math.PI * 2);
+    const joint = smoothstep(0.92, 0.995, 1 - Math.abs(c.detail * 0.85 + c.warp * 0.4));
+    const wet = smoothstep(-0.08, 0.42, c.patch + c.meso * 0.3);
+    let lum = 0.76 + band * 0.035 + c.detail * 0.04 + c.micro * 0.02;
+    lum *= 1 - wet * 0.25;
+    lum *= 1 - joint * 0.34;
+    out.r = lum * (1.0 + band * 0.03);
+    out.g = lum * (0.99 + wet * 0.05);
+    out.b = lum * (0.97 + wet * 0.04);
+    const algae = wet * smoothstep(0.2, 0.55, -c.detail) * 0.2;
+    out.r = mix(out.r, 0.42, algae);
+    out.g = mix(out.g, 0.58, algae);
+    out.b = mix(out.b, 0.4, algae);
+    out.rough = clamp(mix(0.74, 0.26, wet) + joint * 0.1, 0.2, 0.9);
+    const frac = phase - Math.floor(phase);
+    const ledge = (Math.floor(phase) + smoothstep(0.72, 1, frac)) / 6;
+    out.height = ledge * 0.7 + c.detail * 0.16 - joint * 0.5;
+  },
+
+  // Scree / talus: angular fragments with flat tops, shadowed gaps, pale
+  // dust fines settled between them.
+  scree: (c, out) => {
+    const fragMask = smoothstep(0.54, 0.2, c.stoneF1);
+    const gap = smoothstep(0.1, 0.015, c.stoneEdge);
+    const bigMask = smoothstep(0.46, 0.18, c.fineF1);
+    const fines = 0.8 + c.detail * 0.07 + c.macro * 0.05;
+    let fragLum = 0.7 + ((c.stoneId * 6.31) % 1) * 0.36;
+    if (c.stoneId > 0.86) fragLum = 0.6; // occasional rusty fragment
+    let lum = mix(fines, fragLum, fragMask * 0.9);
+    lum = mix(lum, 0.78 + ((c.fineId * 4.3) % 1) * 0.26, bigMask * 0.45);
+    lum *= 1 - gap * 0.42;
+    lum += c.grain * 0.03;
+    const warm = c.stoneId;
+    out.r = lum * (1.01 + warm * 0.05);
+    out.g = lum * 0.99;
+    out.b = lum * (0.93 - warm * 0.05);
+    out.rough = clamp(mix(0.98, 0.86, fragMask) + gap * 0.02, 0.8, 1);
+    const flatTop = clamp01(Math.max(0, 1 - c.stoneF1 * 1.9) * 1.9);
+    out.height = flatTop * 0.85 + bigMask * 0.3 + c.micro * 0.05 - gap * 0.5;
+  },
+
+  // Alpine grass/scrub ground: tuft clumps, blade speckle, dry straw
+  // patches, dark soil gaps, rare pale flower specks.
+  alpineGrass: (c, out) => {
+    const tuftMask = smoothstep(0.52, 0.16, c.fineF1);
+    const gap = smoothstep(0.11, 0.02, c.fineEdge);
+    const dry = smoothstep(0.02, 0.48, c.patch + c.macro * 0.3);
+    const blade = c.micro * 0.14 + c.grain * 0.1;
+    let r = 0.77 + c.meso * 0.06 + blade * 0.5;
+    let g = 0.89 + c.meso * 0.05 + blade;
+    let b = 0.57 + blade * 0.35;
+    const tuftShade = 0.82 + ((c.fineId * 5.13) % 1) * 0.3;
+    r = mix(r, r * tuftShade, tuftMask);
+    g = mix(g, g * tuftShade, tuftMask);
+    b = mix(b, b * tuftShade, tuftMask);
+    r = mix(r, 0.95, dry * 0.45); // dry straw
+    g = mix(g, 0.85, dry * 0.45);
+    b = mix(b, 0.58, dry * 0.45);
+    r = mix(r, 0.46, gap * 0.8); // soil between tufts
+    g = mix(g, 0.37, gap * 0.8);
+    b = mix(b, 0.27, gap * 0.8);
+    if (c.grain > 0.4965 && dry < 0.4) {
+      r = mix(r, 1.0, 0.65);
+      g = mix(g, 0.95, 0.65);
+      b = mix(b, 0.72, 0.65);
+    }
+    out.r = r;
+    out.g = g;
+    out.b = b;
+    out.rough = 0.98;
+    const dome = Math.max(0, 1 - c.fineF1 * 1.7);
+    out.height = dome * dome * 0.85 + c.micro * 0.18 - gap * 0.35;
+  },
+
+  // Snow: soft drifts, subtle sastrugi streaks, blue hollow shading and
+  // sparse sparkle glints (bright + low roughness points).
+  snow: (c, out) => {
+    const sastrugi = Math.sin((c.u * 2 + c.v * 9 + c.warp * 2.4) * Math.PI * 2) * 0.5 + 0.5;
+    const hollow = smoothstep(0.1, 0.55, -c.macro);
+    let lum = 0.96 + c.macro * 0.035 + (sastrugi - 0.5) * 0.045 + c.micro * 0.012;
+    out.r = lum * (0.94 - hollow * 0.05);
+    out.g = lum * (0.97 - hollow * 0.02);
+    out.b = lum * (1.02 + hollow * 0.03);
+    out.rough = 0.58 + (sastrugi - 0.5) * 0.05 + hollow * 0.06;
+    if (c.grain > 0.484) {
+      out.r = 1;
+      out.g = 1;
+      out.b = 1;
+      out.rough = 0.16;
+    }
+    out.height = c.macro * 0.32 + (sastrugi - 0.5) * 0.08 + c.micro * 0.035;
+  },
+};
+
+interface SurfaceSetSpec {
+  size: number;
+  /**
+   * Texture repeat scale against terrain world-planar UVs (uv = world/64,
+   * so repeat metres = 64 / uvScale). If TerrainChunkBuilder changes its
+   * UV divisor, rescale these proportionally; splat layer ratios follow.
+   */
+  uvScale: number;
+  normalStrength: number;
+  /** Sampling offset into the shared field bank, decorrelates the sets. */
+  offsetU: number;
+  offsetV: number;
+  seed: number;
+}
+
+const SURFACE_SETS: Record<SurfaceMaterialKey, SurfaceSetSpec> = {
+  // Hero road surface at 1024 (5.3 m repeat -> ~5 mm/px, stones stay crisp
+  // in chase/cabin views); everything else 512.
+  gravel: { size: 1024, uvScale: 17, normalStrength: 0.85, offsetU: 0, offsetV: 0, seed: 101 },
+  schistRock: { size: 512, uvScale: 7.5, normalStrength: 1.35, offsetU: 0.31, offsetV: 0.17, seed: 202 },
+  wetMud: { size: 512, uvScale: 14, normalStrength: 1.9, offsetU: 0.57, offsetV: 0.43, seed: 303 },
+  alpineGrass: { size: 512, uvScale: 17, normalStrength: 2.0, offsetU: 0.13, offsetV: 0.71, seed: 404 },
+  asphalt: { size: 512, uvScale: 9, normalStrength: 1.4, offsetU: 0.83, offsetV: 0.29, seed: 505 },
+  wetRock: { size: 512, uvScale: 7.5, normalStrength: 2.2, offsetU: 0.47, offsetV: 0.89, seed: 606 },
+  scree: { size: 512, uvScale: 11, normalStrength: 2.2, offsetU: 0.67, offsetV: 0.07, seed: 707 },
+  snow: { size: 512, uvScale: 9, normalStrength: 0.8, offsetU: 0.23, offsetV: 0.53, seed: 808 },
+};
+
+interface SplatLayer {
+  albedo: DynamicTexture;
+  bump: DynamicTexture;
+  /** Layer UV = gravel UV * ratio (ratio of the sets' uvScales). */
+  uvRatio: number;
+  offsetU: number;
+  offsetV: number;
+}
+
+/**
+ * Per-pixel terrain splatting inside the single terrain material/draw call.
+ *
+ * Weights come from slope (geometric normal) + vertex-color identity painted
+ * by TerrainChunkBuilder (warm bright = gravel road, dark warm = mud,
+ * grey steep = cliff, grey mid-slope = scree/talus, green = alpine grass,
+ * bright blue-white = snow). The blended detail replaces the base gravel
+ * detail via a ratio against the gravel texel, so material albedoColor
+ * (wetness darkening) and vertex colors keep working unchanged. A
+ * large-scale (~140 m) breakup sample shifts thresholds/tint so the 4-9 m
+ * detail repeats do not read as tiling, and wetness grows reflective
+ * puddle patches on flat road areas.
+ *
+ * GLSL only: on the opt-in WebGPU path the plugin is incompatible and the
+ * terrain falls back to the base gravel detail (previous behaviour).
+ * Sampler budget: base albedo/bump/metallic + 6 layers (snow albedo only;
+ * its normal is too subtle to spend a unit on) = 14, leaving room for
+ * shadow + environment within the 16-unit WebGL2 minimum.
+ */
+class TerrainSplatPlugin extends MaterialPluginBase {
+  public wetness = 0;
+  private readonly layers: Record<'rock' | 'scree' | 'mud' | 'grass' | 'snow' | 'asphalt', SplatLayer>;
+  private readonly layerList: SplatLayer[];
+  // MaterialPluginBase registration inside super() calls getCustomCode()
+  // before constructor body runs, so layers are captured via a super()
+  // argument evaluation and read back there.
+  private static pendingLayers: Record<'rock' | 'scree' | 'mud' | 'grass' | 'snow' | 'asphalt', SplatLayer> | null = null;
+
+  private static capture(
+    layers: Record<'rock' | 'scree' | 'mud' | 'grass' | 'snow' | 'asphalt', SplatLayer>,
+  ): boolean {
+    TerrainSplatPlugin.pendingLayers = layers;
+    return true;
+  }
+
+  constructor(material: PBRMaterial, layers: Record<'rock' | 'scree' | 'mud' | 'grass' | 'snow' | 'asphalt', SplatLayer>) {
+    super(material, 'DeadlyRoadsTerrainSplat', 200, {}, true, TerrainSplatPlugin.capture(layers));
+    this.layers = layers;
+    this.layerList = [layers.rock, layers.scree, layers.mud, layers.grass, layers.snow, layers.asphalt];
+    this.doNotSerialize = true;
+  }
+
+  public override getSamplers(samplers: string[]): void {
+    samplers.push(
+      'drRockAlbedoSampler', 'drRockNormalSampler',
+      'drScreeAlbedoSampler', 'drScreeNormalSampler',
+      'drMudAlbedoSampler', 'drMudNormalSampler',
+      'drGrassAlbedoSampler', 'drGrassNormalSampler',
+      'drSnowAlbedoSampler',
+      'drAsphaltAlbedoSampler', 'drAsphaltNormalSampler',
+    );
+  }
+
+  public override getUniforms(): { externalUniforms: string[] } {
+    return { externalUniforms: ['drWetness'] };
+  }
+
+  public override isReadyForSubMesh(): boolean {
+    return this.layerList.every((l) => l.albedo.isReady() && l.bump.isReady());
+  }
+
+  public override bindForSubMesh(uniformBuffer: UniformBuffer): void {
+    uniformBuffer.setTexture('drRockAlbedoSampler', this.layers.rock.albedo);
+    uniformBuffer.setTexture('drRockNormalSampler', this.layers.rock.bump);
+    uniformBuffer.setTexture('drScreeAlbedoSampler', this.layers.scree.albedo);
+    uniformBuffer.setTexture('drScreeNormalSampler', this.layers.scree.bump);
+    uniformBuffer.setTexture('drMudAlbedoSampler', this.layers.mud.albedo);
+    uniformBuffer.setTexture('drMudNormalSampler', this.layers.mud.bump);
+    uniformBuffer.setTexture('drGrassAlbedoSampler', this.layers.grass.albedo);
+    uniformBuffer.setTexture('drGrassNormalSampler', this.layers.grass.bump);
+    uniformBuffer.setTexture('drSnowAlbedoSampler', this.layers.snow.albedo);
+    uniformBuffer.setTexture('drAsphaltAlbedoSampler', this.layers.asphalt.albedo);
+    uniformBuffer.setTexture('drAsphaltNormalSampler', this.layers.asphalt.bump);
+  }
+
+  public override hardBindForSubMesh(
+    _uniformBuffer: UniformBuffer,
+    _scene: Scene,
+    _engine: AbstractEngine,
+    subMesh: SubMesh,
+  ): void {
+    subMesh.effect?.setFloat('drWetness', this.wetness);
+  }
+
+  public override hasTexture(texture: BaseTexture): boolean {
+    return this.layerList.some((l) => l.albedo === texture || l.bump === texture);
+  }
+
+  public override getActiveTextures(activeTextures: BaseTexture[]): void {
+    for (const l of this.layerList) activeTextures.push(l.albedo, l.bump);
+  }
+
+  public override getCustomCode(shaderType: string): { [pointName: string]: string } | null {
+    if (shaderType !== 'fragment') return null;
+    const L = this.layers ?? TerrainSplatPlugin.pendingLayers;
+    if (!L) return null;
+    const uv = (layer: SplatLayer) =>
+      `drUv * ${layer.uvRatio.toFixed(4)} + vec2(${layer.offsetU.toFixed(3)}, ${layer.offsetV.toFixed(3)})`;
+    return {
+      CUSTOM_FRAGMENT_DEFINITIONS: `
+uniform sampler2D drRockAlbedoSampler;
+uniform sampler2D drRockNormalSampler;
+uniform sampler2D drScreeAlbedoSampler;
+uniform sampler2D drScreeNormalSampler;
+uniform sampler2D drMudAlbedoSampler;
+uniform sampler2D drMudNormalSampler;
+uniform sampler2D drGrassAlbedoSampler;
+uniform sampler2D drGrassNormalSampler;
+uniform sampler2D drSnowAlbedoSampler;
+uniform sampler2D drAsphaltAlbedoSampler;
+uniform sampler2D drAsphaltNormalSampler;
+uniform float drWetness;
+float drRoughRatio = 1.0;
+`,
+      CUSTOM_FRAGMENT_BEFORE_LIGHTS: `
+#ifdef ALBEDO
+{
+  vec2 drUv = vAlbedoUV;
+  vec3 drVc = vec3(0.45, 0.44, 0.42);
+  #ifdef VERTEXCOLOR
+    drVc = vColor.rgb;
+  #endif
+  float drLum = dot(drVc, vec3(0.299, 0.587, 0.114));
+  float drWarm = drVc.r - drVc.b;
+  float drSlope = 1.0 - clamp(geometricNormalW.y, 0.0, 1.0);
+  // Large-scale breakup (~140 m) sampled from the gravel set itself.
+  float drMacro = texture2D(albedoSampler, drUv * 0.043 + vec2(0.37, 0.71)).r;
+  float drBreak = (drMacro - 0.86) * 1.5;
+
+  // Note: no reversed-edge smoothstep (undefined behaviour in GLSL ES).
+  float wSnow = smoothstep(0.5, 0.72, drLum) * smoothstep(-0.02, 0.06, drVc.b - drVc.r)
+    * (1.0 - smoothstep(0.4, 0.8, drSlope)) * 3.0;
+  float wGrass = smoothstep(0.09, 0.17, drVc.g - drVc.b) * (1.0 - smoothstep(0.16, 0.3, drWarm))
+    * (1.0 - smoothstep(0.38, 0.72, drSlope)) * 2.0;
+  float wMud = smoothstep(0.15, 0.27, drWarm) * (1.0 - smoothstep(0.44, 0.6, drLum + drBreak * 0.25))
+    * (1.0 - smoothstep(0.22, 0.55, drSlope))
+    * (1.0 - smoothstep(0.1, 0.16, drVc.g - drVc.b) * 0.7) * 2.2;
+  float wGravel = smoothstep(0.12, 0.24, drWarm) * smoothstep(0.38, 0.56, drLum)
+    * (1.0 - smoothstep(0.25, 0.5, drSlope)) * 2.0
+    + 0.3 * (1.0 - smoothstep(0.18, 0.5, drSlope)) * smoothstep(0.04, 0.12, drWarm) + 0.05;
+  float wScree = smoothstep(0.16, 0.4, drSlope + drBreak * 0.2) * (1.0 - smoothstep(0.58, 0.88, drSlope))
+    * (1.0 - smoothstep(0.55, 0.75, drLum))
+    * (1.0 - smoothstep(0.05, 0.17, drWarm)) * 1.7
+    + 0.35 * (1.0 - smoothstep(0.1, 0.3, drSlope)) * (1.0 - smoothstep(0.05, 0.14, drWarm))
+    * smoothstep(0.3, 0.45, drLum);
+  float wRock = smoothstep(0.28, 0.58, drSlope + drBreak * 0.22) * 3.4
+    + (1.0 - smoothstep(0.04, 0.14, drWarm)) * smoothstep(0.2, 0.48, drSlope) * 0.8;
+  // Tarmac: dark neutral, dead flat, g <= r (ford beds are teal, g > r).
+  float wAsphalt = (1.0 - smoothstep(0.03, 0.1, abs(drWarm)))
+    * (1.0 - smoothstep(0.38, 0.5, drLum)) * (1.0 - smoothstep(0.08, 0.22, drSlope))
+    * (1.0 - smoothstep(0.0, 0.03, drVc.g - drVc.r)) * 3.2;
+
+  float drWsum = wSnow + wGrass + wMud + wGravel + wScree + wRock + wAsphalt + 1e-4;
+  wSnow /= drWsum; wGrass /= drWsum; wMud /= drWsum;
+  wGravel /= drWsum; wScree /= drWsum; wRock /= drWsum; wAsphalt /= drWsum;
+
+  vec4 drGravelTex = texture2D(albedoSampler, drUv);
+  vec4 drRockTex = texture2D(drRockAlbedoSampler, ${uv(L.rock)});
+  vec4 drScreeTex = texture2D(drScreeAlbedoSampler, ${uv(L.scree)});
+  vec4 drMudTex = texture2D(drMudAlbedoSampler, ${uv(L.mud)});
+  vec4 drGrassTex = texture2D(drGrassAlbedoSampler, ${uv(L.grass)});
+  vec4 drSnowTex = texture2D(drSnowAlbedoSampler, ${uv(L.snow)});
+  vec4 drAsphaltTex = texture2D(drAsphaltAlbedoSampler, ${uv(L.asphalt)});
+
+  vec4 drDetail = drGravelTex * wGravel + drRockTex * wRock + drScreeTex * wScree
+    + drMudTex * wMud + drGrassTex * wGrass + drSnowTex * wSnow + drAsphaltTex * wAsphalt;
+  drDetail.rgb *= 0.95 + drBreak * 0.32;
+
+  // Puddles: reflective patches grow on flat road (gravel/mud) with wetness.
+  float drFlat = 1.0 - smoothstep(0.05, 0.2, drSlope);
+  float drPuddle = smoothstep(0.45, 0.85, drWetness) * drFlat * (wGravel + wMud + wAsphalt)
+    * smoothstep(0.3, 0.62, (0.92 - drMacro) * 1.9 + wMud * 0.45);
+  drDetail.rgb *= 1.0 - drPuddle * 0.28;
+  drDetail.a = mix(drDetail.a, 0.055, drPuddle * 0.92);
+
+  surfaceAlbedo *= drDetail.rgb / max(drGravelTex.rgb, vec3(0.25));
+  drRoughRatio = drDetail.a / max(drGravelTex.a, 0.2);
+
+  #ifdef BUMP
+    vec2 drNormalXY = (texture2D(bumpSampler, drUv).xy * 2.0 - 1.0) * wGravel
+      + (texture2D(drRockNormalSampler, ${uv(L.rock)}).xy * 2.0 - 1.0) * wRock
+      + (texture2D(drScreeNormalSampler, ${uv(L.scree)}).xy * 2.0 - 1.0) * wScree
+      + (texture2D(drMudNormalSampler, ${uv(L.mud)}).xy * 2.0 - 1.0) * wMud
+      + (texture2D(drGrassNormalSampler, ${uv(L.grass)}).xy * 2.0 - 1.0) * wGrass
+      + (texture2D(drAsphaltNormalSampler, ${uv(L.asphalt)}).xy * 2.0 - 1.0) * wAsphalt;
+    drNormalXY *= mix(0.62, 0.18, drPuddle);
+    vec3 drTS = normalize(vec3(drNormalXY, 1.0));
+    mat3 drTBN = cotangent_frame(geometricNormalW, vPositionW, drUv, vec2(1.0, 1.0));
+    normalW = normalize(drTBN * drTS);
+  #endif
+}
+#endif
+`,
+      CUSTOM_FRAGMENT_UPDATE_METALLICROUGHNESS: `
+metallicRoughness.g = clamp(metallicRoughness.g * drRoughRatio, 0.03, 1.0);
+`,
+    };
+  }
+}
+
+/**
+ * Generates procedural PBR materials for the Himalayan terrain and props:
+ * gravel road, asphalt, wet mud, cliff schist, wet rock, scree, alpine
+ * grass, snow, animated water crossings, foliage and boulders, with
+ * real-time wetness response. Original procedural assets only.
  *
  * Notes for maintainers:
- * - Albedo textures average ~0.76 luminance on purpose: terrain vertex colors
- *   multiply the terrain material, so a mid-grey texture would double-darken.
- * - Effective roughness = material.roughness x roughness-texture green channel,
- *   so texture values and material factors below are tuned as a product.
- * - Texture triples are shared between materials (e.g. schist + boulder), and
- *   bump strength lives on the texture (`texture.level`), so materials sharing
- *   a triple must agree on bump level; the last buildPbrMaterial call wins.
+ * - Effective roughness = material.roughness x roughness packed in the
+ *   albedo texture alpha; values below are tuned as a product.
+ * - Texture pairs are shared between materials (terrain/gravel, schist/
+ *   boulder) and bump strength lives on the texture (`texture.level`), so
+ *   materials sharing a pair must agree on bump level.
+ * - terrainMaterial carries the TerrainSplatPlugin; the standalone surface
+ *   materials (asphalt, wetRock, scree, snow, ...) are ready for future
+ *   road-ribbon/ford meshes without changing terrain draw calls.
  */
 export class ProceduralPBRMaterials {
   public readonly terrainMaterial: PBRMaterial;
@@ -102,112 +802,161 @@ export class ProceduralPBRMaterials {
   public readonly gravelMaterial: PBRMaterial;
   public readonly wetMudMaterial: PBRMaterial;
   public readonly alpineGrassMaterial: PBRMaterial;
+  public readonly asphaltMaterial: PBRMaterial;
+  public readonly wetRockMaterial: PBRMaterial;
+  public readonly screeMaterial: PBRMaterial;
+  public readonly snowMaterial: PBRMaterial;
   public readonly waterCrossingMaterial: PBRMaterial;
   public readonly pineTrunkMaterial: PBRMaterial;
   public readonly pineFoliageMaterial: PBRMaterial;
   public readonly shrubMaterial: PBRMaterial;
   public readonly boulderMaterial: PBRMaterial;
+  /** Wall-clock time spent generating all procedural textures (ms). */
+  public readonly generationTimeMs: number;
 
   private readonly textures: Texture[] = [];
   private readonly materials: PBRMaterial[] = [];
   private readonly waterAlbedo: DynamicTexture;
   private readonly waterBump: DynamicTexture;
+  private readonly splatPlugin: TerrainSplatPlugin;
   private wetness = 0;
 
   constructor(scene: Scene) {
-    const texSize = 512;
+    const t0 = performance.now();
+    const bank = buildFieldBank();
+    const sets = {} as Record<SurfaceMaterialKey, TexturePair>;
+    for (const kind of Object.keys(SURFACE_SETS) as SurfaceMaterialKey[]) {
+      sets[kind] = this.createSurfaceTexturePair(scene, kind, bank);
+    }
+    const waterTextures = this.createWaterCrossingTextures(scene, bank);
+    this.waterAlbedo = waterTextures.albedo;
+    this.waterBump = waterTextures.bump;
+    this.generationTimeMs = performance.now() - t0;
 
-    const schistTex = this.createSurfaceTextureTriple(scene, 'schistRock', texSize, 26, 26);
-    const gravelTex = this.createSurfaceTextureTriple(scene, 'gravel', texSize, 18, 18);
-    const mudTex = this.createSurfaceTextureTriple(scene, 'wetMud', texSize, 16, 16);
-    const grassTex = this.createSurfaceTextureTriple(scene, 'alpineGrass', texSize, 20, 20);
-
-    // Master terrain material: combines vertex color splatting (road gravel/mud/rock/ford vs cliff/alpine)
-    // with high-frequency gravel aggregate detail. One texture for every surface
-    // is a known limitation (see report): vertex colors carry the surface identity.
+    // Master terrain material: gravel detail as the base layer, splat plugin
+    // blends rock/scree/mud/grass/snow detail by slope + vertex color.
     this.terrainMaterial = this.buildPbrMaterial(
-      scene,
-      'mat-himalayan-terrain',
-      gravelTex,
-      new Color3(0.96, 0.96, 0.96),
-      0.9,
-      0.5,
-      0.45,
+      scene, 'mat-himalayan-terrain', sets.gravel,
+      new Color3(0.96, 0.96, 0.96), 0.92, 0.55, 0.5,
     );
+    this.terrainMaterial.clearCoat.isEnabled = true;
+    this.terrainMaterial.clearCoat.intensity = 0;
+    this.terrainMaterial.clearCoat.roughness = 0.16;
+
+    const gravelScale = SURFACE_SETS.gravel.uvScale;
+    const layer = (kind: SurfaceMaterialKey, offsetU: number, offsetV: number): SplatLayer => ({
+      albedo: sets[kind].albedo,
+      bump: sets[kind].bump,
+      uvRatio: SURFACE_SETS[kind].uvScale / gravelScale,
+      offsetU,
+      offsetV,
+    });
+    this.splatPlugin = new TerrainSplatPlugin(this.terrainMaterial, {
+      rock: layer('schistRock', 0.19, 0.41),
+      scree: layer('scree', 0.53, 0.11),
+      mud: layer('wetMud', 0.71, 0.29),
+      grass: layer('alpineGrass', 0.07, 0.83),
+      snow: layer('snow', 0.37, 0.61),
+      asphalt: layer('asphalt', 0.61, 0.47),
+    });
 
     this.schistRockMaterial = this.buildPbrMaterial(
-      scene,
-      'mat-schist-rock',
-      schistTex,
-      new Color3(0.47, 0.45, 0.42),
-      0.9,
-      0.6,
-      0.4,
+      scene, 'mat-schist-rock', sets.schistRock,
+      new Color3(0.47, 0.45, 0.42), 0.92, 0.7, 0.42,
     );
 
     this.gravelMaterial = this.buildPbrMaterial(
-      scene,
-      'mat-road-gravel',
-      gravelTex,
-      new Color3(0.56, 0.52, 0.46),
-      0.88,
-      0.5,
-      0.45,
+      scene, 'mat-road-gravel', sets.gravel,
+      new Color3(0.58, 0.53, 0.46), 0.9, 0.55, 0.5,
     );
+    this.gravelMaterial.clearCoat.isEnabled = true;
+    this.gravelMaterial.clearCoat.intensity = 0;
+    this.gravelMaterial.clearCoat.roughness = 0.2;
 
-    // Roughness factor raised vs. the old 0.48: the mud roughness texture already
-    // averages ~0.59 (ruts ~0.35), so 0.48 made the whole surface mirror-glossy.
+    // Mud texture roughness already averages ~0.45 (puddles ~0.06), so the
+    // material factor stays high; clearcoat sells the wet film.
     this.wetMudMaterial = this.buildPbrMaterial(
-      scene,
-      'mat-road-wet-mud',
-      mudTex,
-      new Color3(0.36, 0.27, 0.19),
-      0.8,
-      0.45,
-      0.7,
+      scene, 'mat-road-wet-mud', sets.wetMud,
+      new Color3(0.44, 0.34, 0.25), 0.85, 0.6, 0.8,
     );
+    this.wetMudMaterial.clearCoat.isEnabled = true;
+    this.wetMudMaterial.clearCoat.intensity = 0.35;
+    this.wetMudMaterial.clearCoat.roughness = 0.12;
 
     this.alpineGrassMaterial = this.buildPbrMaterial(
-      scene,
-      'mat-alpine-grass',
-      grassTex,
-      new Color3(0.38, 0.44, 0.28),
-      0.92,
-      0.4,
-      0.3,
+      scene, 'mat-alpine-grass', sets.alpineGrass,
+      new Color3(0.46, 0.5, 0.44), 0.98, 0.5, 0.32,
+    );
+    this.alpineGrassMaterial.sheen.isEnabled = true;
+    this.alpineGrassMaterial.sheen.intensity = 0.25;
+    this.alpineGrassMaterial.sheen.color = new Color3(0.45, 0.55, 0.3);
+    this.alpineGrassMaterial.sheen.roughness = 0.6;
+
+    this.asphaltMaterial = this.buildPbrMaterial(
+      scene, 'mat-road-asphalt', sets.asphalt,
+      new Color3(0.3, 0.3, 0.32), 0.92, 0.45, 0.55,
+    );
+    this.asphaltMaterial.clearCoat.isEnabled = true;
+    this.asphaltMaterial.clearCoat.intensity = 0.08;
+    this.asphaltMaterial.clearCoat.roughness = 0.14;
+
+    this.wetRockMaterial = this.buildPbrMaterial(
+      scene, 'mat-wet-rock', sets.wetRock,
+      new Color3(0.4, 0.39, 0.37), 0.8, 0.65, 0.75,
+    );
+    this.wetRockMaterial.clearCoat.isEnabled = true;
+    this.wetRockMaterial.clearCoat.intensity = 0.4;
+    this.wetRockMaterial.clearCoat.roughness = 0.1;
+
+    this.screeMaterial = this.buildPbrMaterial(
+      scene, 'mat-scree', sets.scree,
+      new Color3(0.5, 0.47, 0.42), 0.96, 0.75, 0.38,
     );
 
-    // Animated shallow water-crossing stream material. Water is a dielectric:
-    // metallic 0 + low roughness + full specular gives sun glint without an env map.
-    const waterTextures = this.createWaterCrossingTextures(scene, texSize);
-    this.waterAlbedo = waterTextures.albedo;
-    this.waterBump = waterTextures.bump;
+    this.snowMaterial = this.buildPbrMaterial(
+      scene, 'mat-snow', sets.snow,
+      new Color3(0.92, 0.95, 1.0), 0.85, 0.35, 0.7,
+    );
+    this.snowMaterial.sheen.isEnabled = true;
+    this.snowMaterial.sheen.intensity = 0.3;
+    this.snowMaterial.sheen.color = new Color3(0.8, 0.88, 1.0);
+    this.snowMaterial.sheen.roughness = 0.5;
 
+    // Animated shallow water-crossing stream. Water is a dielectric:
+    // metallic 0 + low roughness + full specular gives sun glint.
     this.waterCrossingMaterial = new PBRMaterial('mat-water-crossing', scene);
     this.waterCrossingMaterial.albedoTexture = this.waterAlbedo;
     this.waterCrossingMaterial.bumpTexture = this.waterBump;
-    this.waterCrossingMaterial.bumpTexture.level = 0.8;
+    this.waterCrossingMaterial.bumpTexture.level = 0.75;
     this.waterCrossingMaterial.albedoColor = new Color3(0.72, 0.88, 0.94);
     this.waterCrossingMaterial.metallic = 0.0;
-    this.waterCrossingMaterial.roughness = 0.1;
-    this.waterCrossingMaterial.specularIntensity = 1.1;
+    this.waterCrossingMaterial.roughness = 0.08;
+    this.waterCrossingMaterial.specularIntensity = 1.15;
     this.waterCrossingMaterial.alpha = 0.74;
     this.waterCrossingMaterial.transparencyMode = PBRMaterial.PBRMATERIAL_ALPHABLEND;
     this.waterCrossingMaterial.backFaceCulling = false;
     this.materials.push(this.waterCrossingMaterial);
 
-    // Vegetation & boulder PBR materials for ThinInstances and Rockfalls.
-    // Per-instance color variation is applied in TerrainChunkBuilder; a soft
-    // sheen lobe fakes the bright rim real conifer foliage shows against the sun.
+    // Vegetation & boulders for ThinInstances and rockfalls. Trunks/foliage
+    // borrow surface normal+roughness detail (no albedo) so they stop
+    // reading as flat-shaded plastic; per-instance color variation is
+    // applied in TerrainChunkBuilder, and a soft sheen lobe fakes the
+    // bright rim real conifer foliage shows against the sun.
     this.pineTrunkMaterial = new PBRMaterial('mat-pine-trunk', scene);
     this.pineTrunkMaterial.albedoColor = new Color3(0.32, 0.23, 0.16);
+    this.pineTrunkMaterial.bumpTexture = sets.scree.bump;
+    this.pineTrunkMaterial.metallicTexture = sets.scree.albedo;
+    this.pineTrunkMaterial.useRoughnessFromMetallicTextureAlpha = true;
+    this.pineTrunkMaterial.useRoughnessFromMetallicTextureGreen = false;
+    this.pineTrunkMaterial.useMetallnessFromMetallicTextureBlue = false;
     this.pineTrunkMaterial.metallic = 0.0;
-    this.pineTrunkMaterial.roughness = 0.96;
+    this.pineTrunkMaterial.roughness = 0.98;
     this.pineTrunkMaterial.specularIntensity = 0.25;
     this.materials.push(this.pineTrunkMaterial);
 
     this.pineFoliageMaterial = new PBRMaterial('mat-pine-foliage', scene);
     this.pineFoliageMaterial.albedoColor = new Color3(0.17, 0.3, 0.18);
+    this.pineFoliageMaterial.bumpTexture = sets.alpineGrass.bump;
     this.pineFoliageMaterial.metallic = 0.0;
     this.pineFoliageMaterial.roughness = 0.88;
     this.pineFoliageMaterial.specularIntensity = 0.35;
@@ -218,7 +967,8 @@ export class ProceduralPBRMaterials {
     this.materials.push(this.pineFoliageMaterial);
 
     this.shrubMaterial = new PBRMaterial('mat-alpine-shrub', scene);
-    this.shrubMaterial.albedoColor = new Color3(0.29, 0.35, 0.19);
+    this.shrubMaterial.albedoColor = new Color3(0.2, 0.27, 0.14);
+    this.shrubMaterial.bumpTexture = sets.alpineGrass.bump;
     this.shrubMaterial.metallic = 0.0;
     this.shrubMaterial.roughness = 0.9;
     this.shrubMaterial.specularIntensity = 0.3;
@@ -229,13 +979,8 @@ export class ProceduralPBRMaterials {
     this.materials.push(this.shrubMaterial);
 
     this.boulderMaterial = this.buildPbrMaterial(
-      scene,
-      'mat-rockfall-boulder',
-      schistTex,
-      new Color3(0.44, 0.42, 0.39),
-      0.9,
-      0.6,
-      0.4,
+      scene, 'mat-rockfall-boulder', sets.schistRock,
+      new Color3(0.44, 0.42, 0.39), 0.9, 0.7, 0.42,
     );
   }
 
@@ -244,52 +989,83 @@ export class ProceduralPBRMaterials {
   }
 
   /**
-   * Dynamically updates road/terrain wetness [0..1] in response to rain/storm weather:
-   * reduces surface roughness, raises specular response, and darkens albedo
-   * (wet surfaces absorb more light) for a realistic wet sheen.
-   * Called from the weather system potentially every frame, so unchanged
-   * values early-out instead of churning material uniforms.
+   * Dynamically updates road/terrain wetness [0..1] in response to
+   * rain/storm weather: reduces roughness, raises specular + clearcoat
+   * response, darkens albedo (wet surfaces absorb more light), and grows
+   * shader puddle patches on flat road. Called from the weather system
+   * potentially every frame, so unchanged values early-out.
    */
   public setWetness(wetness: number): void {
     const w = clamp(wetness, 0, 1);
     if (Math.abs(w - this.wetness) < 0.002) return;
     this.wetness = w;
+    this.splatPlugin.wetness = w;
 
     const terrainTone = 0.96 - w * 0.26; // 0.96 -> 0.70
-    this.terrainMaterial.roughness = 0.9 - w * 0.52; // 0.90 dry -> 0.38 wet
+    this.terrainMaterial.roughness = 0.92 - w * 0.5; // 0.92 dry -> 0.42 wet
     this.terrainMaterial.albedoColor.set(terrainTone, terrainTone, terrainTone);
-    this.terrainMaterial.specularIntensity = 0.45 + w * 0.55;
+    this.terrainMaterial.specularIntensity = 0.5 + w * 0.55;
+    this.terrainMaterial.clearCoat.intensity = w * 0.55;
+    this.terrainMaterial.clearCoat.roughness = 0.16 - w * 0.08;
 
-    this.gravelMaterial.roughness = 0.88 - w * 0.48;
+    this.gravelMaterial.roughness = 0.9 - w * 0.46;
     const gTone = 1 - w * 0.28;
-    this.gravelMaterial.albedoColor.set(0.56 * gTone, 0.52 * gTone, 0.46 * gTone);
-    this.gravelMaterial.specularIntensity = 0.45 + w * 0.55;
+    this.gravelMaterial.albedoColor.set(0.58 * gTone, 0.53 * gTone, 0.46 * gTone);
+    this.gravelMaterial.specularIntensity = 0.5 + w * 0.55;
+    this.gravelMaterial.clearCoat.intensity = w * 0.5;
 
-    this.schistRockMaterial.roughness = 0.9 - w * 0.48;
+    this.asphaltMaterial.roughness = 0.92 - w * 0.52; // wet asphalt goes glossy
+    const aTone = 1 - w * 0.32;
+    this.asphaltMaterial.albedoColor.set(0.3 * aTone, 0.3 * aTone, 0.32 * aTone);
+    this.asphaltMaterial.specularIntensity = 0.55 + w * 0.6;
+    this.asphaltMaterial.clearCoat.intensity = 0.08 + w * 0.62;
+    this.asphaltMaterial.clearCoat.roughness = 0.14 - w * 0.07;
+
+    this.schistRockMaterial.roughness = 0.92 - w * 0.46;
     const sTone = 1 - w * 0.27;
     this.schistRockMaterial.albedoColor.set(0.47 * sTone, 0.45 * sTone, 0.42 * sTone);
-    this.schistRockMaterial.specularIntensity = 0.4 + w * 0.5;
+    this.schistRockMaterial.specularIntensity = 0.42 + w * 0.5;
 
-    this.wetMudMaterial.roughness = 0.8 - w * 0.38; // -> 0.42, ruts go near-mirror
+    this.wetRockMaterial.roughness = 0.8 - w * 0.34;
+    const wrTone = 1 - w * 0.2;
+    this.wetRockMaterial.albedoColor.set(0.4 * wrTone, 0.39 * wrTone, 0.37 * wrTone);
+    this.wetRockMaterial.clearCoat.intensity = 0.4 + w * 0.45;
+
+    this.screeMaterial.roughness = 0.96 - w * 0.4;
+    const scTone = 1 - w * 0.24;
+    this.screeMaterial.albedoColor.set(0.5 * scTone, 0.47 * scTone, 0.42 * scTone);
+
+    this.wetMudMaterial.roughness = 0.85 - w * 0.36; // puddles go near-mirror
     const mTone = 1 - w * 0.3;
-    this.wetMudMaterial.albedoColor.set(0.36 * mTone, 0.27 * mTone, 0.19 * mTone);
-    this.wetMudMaterial.specularIntensity = 0.7 + w * 0.4;
+    this.wetMudMaterial.albedoColor.set(0.44 * mTone, 0.34 * mTone, 0.25 * mTone);
+    this.wetMudMaterial.specularIntensity = 0.8 + w * 0.4;
+    this.wetMudMaterial.clearCoat.intensity = 0.35 + w * 0.5;
+    this.wetMudMaterial.clearCoat.roughness = 0.12 - w * 0.05;
 
-    this.alpineGrassMaterial.roughness = 0.92 - w * 0.37;
+    this.alpineGrassMaterial.roughness = 0.98 - w * 0.34;
     const grTone = 1 - w * 0.22;
-    this.alpineGrassMaterial.albedoColor.set(0.38 * grTone, 0.44 * grTone, 0.28 * grTone);
+    this.alpineGrassMaterial.albedoColor.set(0.46 * grTone, 0.5 * grTone, 0.44 * grTone);
+
+    // Wet snow turns to darker, glossier slush.
+    this.snowMaterial.roughness = 0.85 - w * 0.38;
+    const snTone = 1 - w * 0.16;
+    this.snowMaterial.albedoColor.set(0.92 * snTone, 0.95 * snTone, 1.0 * snTone);
+    this.snowMaterial.specularIntensity = 0.7 + w * 0.35;
 
     this.boulderMaterial.roughness = 0.9 - w * 0.45;
     const bTone = 1 - w * 0.26;
     this.boulderMaterial.albedoColor.set(0.44 * bTone, 0.42 * bTone, 0.39 * bTone);
 
-    // Rain-darkened vegetation (no roughness change: foliage stays matte)
+    // Rain-darkened vegetation (foliage stays matte).
     const vegTone = 1 - w * 0.18;
     this.pineFoliageMaterial.albedoColor.set(0.17 * vegTone, 0.3 * vegTone, 0.18 * vegTone);
     this.shrubMaterial.albedoColor.set(0.29 * vegTone, 0.35 * vegTone, 0.19 * vegTone);
-    this.pineTrunkMaterial.albedoColor.set(0.32 * (1 - w * 0.3), 0.23 * (1 - w * 0.3), 0.16 * (1 - w * 0.3));
+    this.pineTrunkMaterial.albedoColor.set(
+      0.32 * (1 - w * 0.3), 0.23 * (1 - w * 0.3), 0.16 * (1 - w * 0.3),
+    );
+    this.pineTrunkMaterial.roughness = 0.98 - w * 0.3;
 
-    this.waterCrossingMaterial.roughness = 0.1 - w * 0.04;
+    this.waterCrossingMaterial.roughness = 0.08 - w * 0.04;
     this.waterCrossingMaterial.alpha = 0.74 + w * 0.1;
   }
 
@@ -306,7 +1082,6 @@ export class ProceduralPBRMaterials {
       mat.dispose(false, false);
     }
     this.materials.length = 0;
-
     for (const tex of this.textures) {
       tex.dispose();
     }
@@ -316,7 +1091,7 @@ export class ProceduralPBRMaterials {
   private buildPbrMaterial(
     scene: Scene,
     name: string,
-    tex: TextureTriple,
+    tex: TexturePair,
     albedoColor: Color3,
     roughness: number,
     bumpLevel: number,
@@ -326,195 +1101,165 @@ export class ProceduralPBRMaterials {
     mat.albedoTexture = tex.albedo;
     mat.bumpTexture = tex.bump;
     mat.bumpTexture.level = bumpLevel;
-    mat.metallicTexture = tex.roughness;
-    mat.useRoughnessFromMetallicTextureGreen = true;
-    mat.useRoughnessFromMetallicTextureAlpha = false;
+    // Roughness is packed in the albedo alpha; metallic factor 0 keeps the
+    // albedo red channel from leaking into metalness.
+    mat.metallicTexture = tex.albedo;
+    mat.useRoughnessFromMetallicTextureAlpha = true;
+    mat.useRoughnessFromMetallicTextureGreen = false;
     mat.useMetallnessFromMetallicTextureBlue = false;
     mat.albedoColor = albedoColor;
     mat.metallic = 0.0;
     mat.roughness = roughness;
     mat.specularIntensity = specularIntensity;
-    // Ready for an environment texture if/when the sky system provides one;
-    // harmless while scene.environmentTexture is unset.
+    // Ready for the sky system's environment texture when present.
     mat.environmentIntensity = 0.85;
     this.materials.push(mat);
     return mat;
   }
 
-  private createSurfaceTextureTriple(
+  private createSurfaceTexturePair(
     scene: Scene,
     kind: SurfaceMaterialKey,
-    size: number,
-    uScale: number,
-    vScale: number,
-  ): TextureTriple {
+    bank: FieldBank,
+  ): TexturePair {
+    const spec = SURFACE_SETS[kind];
+    const size = spec.size;
     const albedo = new DynamicTexture(`tex-${kind}-albedo`, { width: size, height: size }, scene, true);
     const bump = new DynamicTexture(`tex-${kind}-bump`, { width: size, height: size }, scene, true);
-    const roughness = new DynamicTexture(`tex-${kind}-rough`, { width: size, height: size }, scene, true);
-
-    const aCtx = albedo.getContext() as unknown as CanvasRenderingContext2D | null;
-    const bCtx = bump.getContext() as unknown as CanvasRenderingContext2D | null;
-    const rCtx = roughness.getContext() as unknown as CanvasRenderingContext2D | null;
-
-    if (aCtx && bCtx && rCtx) {
-      const aImg = aCtx.createImageData(size, size);
-      const bImg = bCtx.createImageData(size, size);
-      const rImg = rCtx.createImageData(size, size);
-
-      for (let y = 0; y < size; y++) {
-        for (let x = 0; x < size; x++) {
-          const u = x / size;
-          const v = y / size;
-          const idx = (y * size + x) * 4;
-
-          // Multi-scale tileable breakup: macro patches kill the obvious repeat,
-          // meso shapes the surface, fine grain is kept subtle to avoid aliasing.
-          const macro = tileableFbm(u, v, 3, 3);
-          const meso = tileableFbm(u, v, 9, 3);
-          const fine = hash2(x, y) - 0.5;
-
-          let rVal = 200;
-          let gVal = 200;
-          let bVal = 200;
-          let bumpVal = 128;
-          let roughVal = 215;
-
-          if (kind === 'schistRock') {
-            // Wavy sedimentary strata + occasional rust-ochre band + lichen speckle
-            const strata = Math.sin((v * 9 + meso * 0.55) * Math.PI * 2) * 0.6 + macro * 0.7;
-            const lum = clamp(202 + strata * 26 + fine * 12, 85, 255);
-            const rust = Math.pow(Math.max(0, Math.sin((v * 3 + macro * 0.4) * Math.PI * 2)), 3) * 0.4;
-            rVal = clamp(lum * (1 + rust * 0.22), 0, 255);
-            gVal = clamp(lum * (0.98 - rust * 0.05), 0, 255);
-            bVal = clamp(lum * (0.94 - rust * 0.24), 0, 255);
-            const lichen = clamp01((tileableFbm(u, v, 14, 2) - 0.42) * 1.6) * 0.45;
-            rVal = rVal + (148 - rVal) * lichen;
-            gVal = gVal + (162 - gVal) * lichen;
-            bVal = bVal + (126 - bVal) * lichen;
-            bumpVal = clamp(128 + strata * 56 + meso * 26 + fine * 16, 0, 255);
-            // Polished strata faces are a touch smoother than broken rock
-            roughVal = clamp(226 - strata * 16 - macro * 12 + fine * 12, 150, 255);
-          } else if (kind === 'gravel') {
-            const pebble = tileableFbm(u, v, 22, 3);
-            let lum = clamp(196 + pebble * 36 + macro * 22 + fine * 18, 90, 255);
-            // Dark soil/fines settling between stones
-            if (pebble < -0.22) lum *= 0.8;
-            const warmCool = meso; // per-patch warm vs cool aggregate
-            rVal = clamp(lum * (1 + warmCool * 0.05), 0, 255);
-            gVal = clamp(lum * 0.96, 0, 255);
-            bVal = clamp(lum * (0.89 - warmCool * 0.06), 0, 255);
-            bumpVal = clamp(128 + pebble * 74 + fine * 24, 0, 255);
-            // Stone tops worn smoother than the fines between them
-            roughVal = clamp(230 - pebble * 28 + fine * 14, 145, 255);
-          } else if (kind === 'wetMud') {
-            // Twin wheel ruts: darker, lower, and much glossier than the crown.
-            // exp() bands vanish at u=0/1, so the texture still tiles in U.
-            const rut = Math.exp(-Math.pow((u - 0.32) / 0.1, 2)) + Math.exp(-Math.pow((u - 0.68) / 0.1, 2));
-            const swirl = tileableFbm(u, v, 7, 3);
-            const dryCrust = clamp01((swirl - 0.12) * 1.7);
-            const lum = clamp(170 + swirl * 30 - rut * 36 + fine * 10, 60, 242);
-            rVal = clamp(lum * (0.94 + dryCrust * 0.16), 0, 255);
-            gVal = clamp(lum * (0.8 + dryCrust * 0.1), 0, 255);
-            bVal = clamp(lum * (0.62 + dryCrust * 0.08), 0, 255);
-            bumpVal = clamp(128 + swirl * 38 - rut * 42 + fine * 12, 0, 255);
-            roughVal = clamp(152 - rut * 64 + dryCrust * 72 + swirl * 14, 46, 242);
-          } else {
-            // alpineGrass: green tufts with dry straw patches at macro scale
-            const tuft = tileableFbm(u, v, 26, 3);
-            const dryPatch = clamp01((macro - 0.02) * 1.6) * 0.55;
-            const lum = clamp(184 + tuft * 38 + meso * 14 + fine * 14, 75, 248);
-            rVal = clamp(lum * (0.8 + dryPatch * 0.3), 0, 255);
-            gVal = clamp(lum * (1 - dryPatch * 0.06), 0, 255);
-            bVal = clamp(lum * (0.58 + dryPatch * 0.08), 0, 255);
-            bumpVal = clamp(128 + tuft * 50 + fine * 20, 0, 255);
-            roughVal = clamp(238 + fine * 12, 205, 255);
-          }
-
-          aImg.data[idx] = rVal;
-          aImg.data[idx + 1] = gVal;
-          aImg.data[idx + 2] = bVal;
-          aImg.data[idx + 3] = 255;
-
-          bImg.data[idx] = bumpVal;
-          bImg.data[idx + 1] = bumpVal;
-          bImg.data[idx + 2] = bumpVal;
-          bImg.data[idx + 3] = 255;
-
-          rImg.data[idx] = roughVal;
-          rImg.data[idx + 1] = roughVal;
-          rImg.data[idx + 2] = roughVal;
-          rImg.data[idx + 3] = 255;
-        }
-      }
-
-      // Babylon expects tangent-space normals, not grayscale height values.
-      heightToNormalMap(bImg, size);
-      aCtx.putImageData(aImg, 0, 0);
-      bCtx.putImageData(bImg, 0, 0);
-      rCtx.putImageData(rImg, 0, 0);
-    }
-
-    const setup = (tex: DynamicTexture) => {
-      tex.update(true);
-      tex.wrapU = Texture.WRAP_ADDRESSMODE;
-      tex.wrapV = Texture.WRAP_ADDRESSMODE;
-      tex.uScale = uScale;
-      tex.vScale = vScale;
-      tex.anisotropicFilteringLevel = 8;
-      this.textures.push(tex);
-    };
-
-    setup(albedo);
-    setup(bump);
-    setup(roughness);
-
-    return { albedo, bump, roughness };
-  }
-
-  private createWaterCrossingTextures(
-    scene: Scene,
-    size: number,
-  ): { albedo: DynamicTexture; bump: DynamicTexture } {
-    const albedo = new DynamicTexture('tex-water-albedo', { width: size, height: size }, scene, true);
-    const bump = new DynamicTexture('tex-water-bump', { width: size, height: size }, scene, true);
-
     const aCtx = albedo.getContext() as unknown as CanvasRenderingContext2D | null;
     const bCtx = bump.getContext() as unknown as CanvasRenderingContext2D | null;
 
     if (aCtx && bCtx) {
       const aImg = aCtx.createImageData(size, size);
       const bImg = bCtx.createImageData(size, size);
+      const height = new Float32Array(size * size);
+      const painter = PAINTERS[kind];
+      const ctx: PaintContext = {
+        u: 0, v: 0, macro: 0, meso: 0, detail: 0, micro: 0, warp: 0, patch: 0,
+        stoneF1: 0, stoneEdge: 0, stoneId: 0, fineF1: 0, fineEdge: 0, fineId: 0, grain: 0,
+      };
+      const out: PaintOut = { r: 0, g: 0, b: 0, rough: 1, height: 0 };
+      const direct = size === FIELD_SIZE;
+      const ox = Math.round(spec.offsetU * FIELD_SIZE);
+      const oy = Math.round(spec.offsetV * FIELD_SIZE);
+      // Hero-size set: upsample shared fields once, then index directly.
+      const up = direct
+        ? null
+        : {
+            macro: upsampleField(bank.macro, size),
+            meso: upsampleField(bank.meso, size),
+            detail: upsampleField(bank.detail, size),
+            micro: upsampleField(bank.micro, size),
+            warp: upsampleField(bank.warp, size),
+            patch: upsampleField(bank.patch, size),
+          };
+
+      for (let y = 0; y < size; y++) {
+        for (let x = 0; x < size; x++) {
+          const u = x / size;
+          const v = y / size;
+          ctx.u = u;
+          ctx.v = v;
+          if (direct) {
+            const fx = (x + ox) % FIELD_SIZE;
+            const fy = (y + oy) % FIELD_SIZE;
+            const fi = fy * FIELD_SIZE + fx;
+            ctx.macro = bank.macro[fi];
+            ctx.meso = bank.meso[fi];
+            ctx.detail = bank.detail[fi];
+            ctx.micro = bank.micro[fi];
+            ctx.warp = bank.warp[fi];
+            ctx.patch = bank.patch[fi];
+            ctx.stoneF1 = bank.stone.f1[fi];
+            ctx.stoneEdge = bank.stone.edge[fi];
+            ctx.stoneId = bank.stone.id[fi];
+            ctx.fineF1 = bank.fine.f1[fi];
+            ctx.fineEdge = bank.fine.edge[fi];
+            ctx.fineId = bank.fine.id[fi];
+            ctx.grain = bank.grain[fi];
+          } else if (up) {
+            const wi = y * size + x;
+            ctx.macro = up.macro[wi];
+            ctx.meso = up.meso[wi];
+            ctx.detail = up.detail[wi];
+            ctx.micro = up.micro[wi];
+            ctx.warp = up.warp[wi];
+            ctx.patch = up.patch[wi];
+            ctx.grain = hash2i(x, y, spec.seed) - 0.5;
+            ctx.stoneF1 = bank.gravelStone.f1[wi];
+            ctx.stoneEdge = bank.gravelStone.edge[wi];
+            ctx.stoneId = bank.gravelStone.id[wi];
+            ctx.fineF1 = 0.5;
+            ctx.fineEdge = 0.25;
+            ctx.fineId = 0.5;
+          }
+          painter(ctx, out);
+          const idx = (y * size + x) * 4;
+          aImg.data[idx] = clamp(out.r, 0, 1) * 255;
+          aImg.data[idx + 1] = clamp(out.g, 0, 1) * 255;
+          aImg.data[idx + 2] = clamp(out.b, 0, 1) * 255;
+          aImg.data[idx + 3] = clamp01(out.rough) * 255;
+          height[y * size + x] = out.height;
+        }
+      }
+
+      heightToNormalMap(height, bImg, size, spec.normalStrength);
+      aCtx.putImageData(aImg, 0, 0);
+      bCtx.putImageData(bImg, 0, 0);
+    }
+
+    for (const tex of [albedo, bump]) {
+      tex.update(true);
+      tex.wrapU = Texture.WRAP_ADDRESSMODE;
+      tex.wrapV = Texture.WRAP_ADDRESSMODE;
+      tex.uScale = spec.uvScale;
+      tex.vScale = spec.uvScale;
+      // Road/terrain surfaces are viewed at grazing angles; max anisotropy
+      // (engine clamps to hardware caps) keeps detail from smearing.
+      tex.anisotropicFilteringLevel = 16;
+      this.textures.push(tex);
+    }
+    return { albedo, bump };
+  }
+
+  private createWaterCrossingTextures(
+    scene: Scene,
+    bank: FieldBank,
+  ): { albedo: DynamicTexture; bump: DynamicTexture } {
+    const size = FIELD_SIZE;
+    const albedo = new DynamicTexture('tex-water-albedo', { width: size, height: size }, scene, true);
+    const bump = new DynamicTexture('tex-water-bump', { width: size, height: size }, scene, true);
+    const aCtx = albedo.getContext() as unknown as CanvasRenderingContext2D | null;
+    const bCtx = bump.getContext() as unknown as CanvasRenderingContext2D | null;
+
+    if (aCtx && bCtx) {
+      const aImg = aCtx.createImageData(size, size);
+      const bImg = bCtx.createImageData(size, size);
+      const height = new Float32Array(size * size);
 
       for (let y = 0; y < size; y++) {
         for (let x = 0; x < size; x++) {
           const u = x / size;
           const v = y / size;
           const idx = (y * size + x) * 4;
-
-          // Elongated flow streaks (stretched along U) + foam on ripple crests.
-          // All frequencies are integral so the scrolling texture tiles seamlessly.
+          const fi = y * size + x;
+          // Two crossing ripple trains warped by fbm + foam on crests.
+          // Integral frequencies keep the scrolling texture seamless.
           const ripple =
-            Math.sin((u * 5 + v * 2 + tileableFbm(u, v, 6, 2) * 0.8) * Math.PI * 2) * 0.45 +
-            tileableFbm(u, v, 12, 3) * 0.55;
-          const foam = clamp01((ripple - 0.38) * 2.4);
-          const deep = clamp01((0.1 - ripple) * 1.4);
-
-          aImg.data[idx] = clamp(Math.round(102 - deep * 34 + foam * 128), 0, 255);
-          aImg.data[idx + 1] = clamp(Math.round(156 - deep * 40 + foam * 88), 0, 255);
-          aImg.data[idx + 2] = clamp(Math.round(182 - deep * 34 + foam * 66), 0, 255);
+            Math.sin((u * 6 + v * 2 + bank.warp[fi] * 1.5) * Math.PI * 2) * 0.38 +
+            Math.sin((u * -3 + v * 7 + bank.meso[fi] * 1.2) * Math.PI * 2) * 0.22 +
+            bank.detail[fi] * 0.42;
+          const foam = smoothstep(0.58, 0.92, ripple);
+          const deep = smoothstep(0.05, 0.55, -ripple);
+          aImg.data[idx] = clamp(104 - deep * 36 + foam * 126, 0, 255);
+          aImg.data[idx + 1] = clamp(158 - deep * 42 + foam * 86, 0, 255);
+          aImg.data[idx + 2] = clamp(184 - deep * 36 + foam * 64, 0, 255);
           aImg.data[idx + 3] = 255;
-
-          const bv = clamp(Math.round(128 + ripple * 88), 0, 255);
-          bImg.data[idx] = bv;
-          bImg.data[idx + 1] = bv;
-          bImg.data[idx + 2] = bv;
-          bImg.data[idx + 3] = 255;
+          height[fi] = ripple;
         }
       }
 
-      // The old water bump was raw grayscale height fed to a normal-map slot,
-      // which lit as a constant sideways tilt. Convert like the surface maps.
-      heightToNormalMap(bImg, size, 92);
+      heightToNormalMap(height, bImg, size, 1.15);
       aCtx.putImageData(aImg, 0, 0);
       bCtx.putImageData(bImg, 0, 0);
     }
@@ -525,10 +1270,9 @@ export class ProceduralPBRMaterials {
       tex.wrapV = Texture.WRAP_ADDRESSMODE;
       tex.uScale = 3;
       tex.vScale = 4;
-      tex.anisotropicFilteringLevel = 4;
+      tex.anisotropicFilteringLevel = 8;
       this.textures.push(tex);
     }
-
     return { albedo, bump };
   }
 }
