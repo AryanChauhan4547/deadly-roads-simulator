@@ -187,3 +187,24 @@ it('cuts the Baltal turnout into the wall without extending the cliff lip', () =
     if (t === 0.34) expect(surface(-4).isRoad).toBe(true);
   }
 });
+
+it('joins the uphill bank continuously to the inner shoulder', () => {
+  const graph = createHimalayanRoadGraphSampler();
+  const field = new MountainHeightField(graph);
+  for (const t of [0.16, 0.24, 0.42]) {
+    const s = graph.sampleSegment('seg-main-01', t);
+    const sample = (d: number) => field.sampleSurfaceInfo(
+      s.worldPos.x - d * s.right.x, s.worldPos.z - d * s.right.z,
+    );
+    let inside = 0, outside = 9;
+    expect(sample(inside).isRoad).toBe(true);
+    expect(sample(outside).height).toBeGreaterThan(s.worldPos.y);
+    for (let i = 0; i < 16; i++) {
+      const mid = (inside + outside) / 2;
+      if (sample(mid).isRoad) inside = mid;
+      else outside = mid;
+    }
+    expect(sample(outside).isRoad).toBe(false);
+    expect(Math.abs(sample(outside).height - sample(inside).height)).toBeLessThan(0.01);
+  }
+});

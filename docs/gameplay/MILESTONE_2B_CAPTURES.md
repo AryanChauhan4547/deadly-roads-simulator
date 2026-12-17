@@ -29,3 +29,7 @@ The branch capture set includes uphill truck driving, the truck cockpit, passeng
 ## Driver instruments
 
 Headed Chromium at 960×540, cab view with HUD hidden. Compare the [original truck](cab-before.jpg) on f6d468a with the [revised truck](cab-cargo.jpg), [truck under throttle](cab-moving.jpg) and [coach](cab-passenger.jpg). Holding W moved the speed and RPM needles. Telemetry sampled just after capture read 17.7 km/h and 2352 RPM. These captures show the right-hand driving position. Left-hand visibility, warning lamp activation and wet-weather wipe coverage need separate checks. The dashboard and surroundings remain procedural.
+
+## Inner bank and road wear
+
+Compare [previous terrain](cab-cargo.jpg) and [revised terrain](cab-terrain.jpg) at the cargo start. Inner bank relief fades at the shoulder. Paired wear marks use road centre distance and are static. The heightfield regression samples three shoulder transitions on seg-main-01. The full 5.1 km collision mesh still needs driving verification. Distant rock faces still show vertical stretching.

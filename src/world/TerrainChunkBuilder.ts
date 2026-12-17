@@ -119,8 +119,9 @@ export class TerrainChunkBuilder {
         positions[vIdx * 3 + 1] = wy - worldCenter.y;
         positions[vIdx * 3 + 2] = wz - worldCenter.z;
 
-        uvs[vIdx * 2] = wx / 150;
-        uvs[vIdx * 2 + 1] = (wz + wy * 0.44) / 150;
+        // World-space alignment keeps the texture continuous across chunk seams.
+        uvs[vIdx * 2] = (wx - wy * 0.63) / 108;
+        uvs[vIdx * 2 + 1] = (wz + wy * 0.48) / 108;
 
         // Vertex color splatting: road surface vs rock wall vs alpine tundra/snow
         const n = fbm2D(wx * 0.045, wz * 0.045, 2) * 0.08;
@@ -158,9 +159,13 @@ export class TerrainChunkBuilder {
             clamp01(1 - slopeApprox * 1.35) * clamp01(1 - (wy - 3320) / 380) * clamp01(info.distToRoadEdgeM / 3.0);
 
           // Base dark Himalayan schist rock
-          r = 0.36 + n * 0.7;
-          g = 0.35 + n * 0.7;
-          b = 0.34 + n * 0.7;
+          const fault = fbm2D(wx * 0.23, wz * 0.23, 2);
+          const layer = Math.sin(wy * 2.1 + wx * 0.38 + wz * 0.25 + fault * 2);
+          const seam = Math.max(0, layer - 0.58) * 0.26;
+          const stone = 0.31 + n * 1.5 + fault * 0.22 - seam;
+          r = stone + 0.04 * layer;
+          g = stone;
+          b = stone - 0.025 * layer;
 
           // Blend alpine lichen/grass on gentler slopes
           if (grassMask > 0.01) {
@@ -182,7 +187,10 @@ export class TerrainChunkBuilder {
         colors[vIdx * 4 + 2] = clamp01(b);
         colors[vIdx * 4 + 3] = 1.0;
         if (info.isRoad) {
-          const tint = 1 + 0.12 * fbm2D(wx * 2, wz * 2, 2);
+          // Compacted wheel paths on loose surfaces follow the sampled centre line.
+          const track = Math.max(0, 1 - Math.abs((info.roadCenterDistanceM ?? 0) - 0.96) / 0.46);
+          const loose = info.surface === 'gravel' || info.surface === 'mud';
+          const tint = 1 + 0.24 * fbm2D(wx * 2, wz * 2, 2) - (loose ? 0.29 * track : 0);
           colors[vIdx * 4] *= 1.65 * tint;
           colors[vIdx * 4 + 1] *= 1.46 * tint;
           colors[vIdx * 4 + 2] *= 1.24 * tint;
