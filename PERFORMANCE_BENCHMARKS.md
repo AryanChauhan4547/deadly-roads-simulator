@@ -89,3 +89,5 @@ node scripts/frame-sample.mjs on Apple M3 ANGLE Metal, WebGL2 High, 1280×720, h
 SwiftShader and llvmpipe render at one third of each preset's linear resolution and cap shadow maps at 256 px. Chromium confirmed a 426×240 canvas backing store in a 1280×720 CSS viewport at launch. These runs check functionality only. Use playwright.visible.config.ts and inspect the device renderer before reporting GPU timing. No test timeout, physics step or assertion changed.
 
 Local SwiftShader suite passed 3 cases in 2.3 min with the existing desktop-only recovery guard skipping its mobile duplicate. Separate stationary Apple M3 Metal WebGL2 High, 1280×720, scale 1, 120 frames per vehicle via scripts/frame-sample.mjs averaged 60 FPS each. Cargo p95 17.2 ms, 1079 draws. Passenger p95 17.3 ms, 1229 draws. Neither establishes a 16.67 ms ceiling.
+
+After Garuda front trim batching, the same stationary M3 sample measured cargo 1076 draws at 60.03 FPS and passenger 1229 draws at 60.00 FPS. Both p95 values were 17.3 ms.

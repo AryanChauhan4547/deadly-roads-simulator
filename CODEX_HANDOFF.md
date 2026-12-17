@@ -104,3 +104,7 @@ MountainWalker.ts builds village pedestrians with one material and eight indepen
 ## Vehicle finish · PR #7
 
 Compare docs/gameplay/launch-desktop.jpg with docs/gameplay/coachwork.jpg. Rounded panels retain original mounting dimensions. Vehicle PBR swatches now convert from sRGB once, including garage repaints. Inspect dark interior trim and glass in night driving before further material tuning.
+
+## Garuda front assembly · #1
+
+Compare docs/gameplay/front-before.jpg and front-after.jpg in Orbit at cargo spawn. The original grille and fixed trim share one mesh. The lenses remain separate for signals and headlights. Check the lamp carriers after impacts as the rigid trim does not follow local grille dents.
