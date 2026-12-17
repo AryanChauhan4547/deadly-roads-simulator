@@ -15,6 +15,7 @@ import type {
 } from '../schemas/index.ts';
 import { hexToColor3 } from './VehicleBuilderShared.ts';
 import type { MirrorUnit, VehicleMeshBundle } from './VehicleMeshTypes.ts';
+import { calculateAckermannSteeringAngles } from '../physics/SteeringGeometry.ts';
 
 function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v));
@@ -108,7 +109,14 @@ export class VehicleAnimationController {
       const wheel = this.bundle.wheels[i];
       const wheelSpinRad = wheelAngles[i];
       if (wheel.isSteerable) {
-        wheel.steerPivot.rotation.y = telemetry.steerAngleRad;
+        const axle = this.spec.axles[i >> 1];
+        const ackermann = calculateAckermannSteeringAngles(
+          telemetry.steerAngleRad,
+          this.spec.wheelbaseM,
+          axle.trackWidthM,
+        );
+        wheel.steerPivot.rotation.y = telemetry.wheelSteeringAnglesRad?.[i]
+          ?? (wheel.side === 'left' ? ackermann.leftRad : ackermann.rightRad);
       }
 
       // Damaged wheel wobble around steer Y axis
