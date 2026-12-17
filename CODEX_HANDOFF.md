@@ -92,3 +92,5 @@ The 40 m bay-m2-b now provides 24 m of full-width shelf for two trucks and a car
 ### Crash continuity and detachable bumpers
 
 Cargo loss or evacuation keeps the trip active. Reaching the destination after either event yields zero credits. Escape or View vehicle dismisses recovery. R reopens it. An immobilized vehicle still needs manual help. Full garage repair replaces broken bumpers. BreakawayParts flushes pending pieces after the Havok step, registers them with the floating origin and releases them on repair, vehicle swap or disposal. The save records missing parts, not the positions of loose debris.
+
+Run node scripts/audio-audit.mjs to render the actual procedural sound graph in Chromium OfflineAudioContext. It compares RMS for a running engine, destroyed engine, empty tank and two impact impulses. It does not judge timbre or replace listening on device. GameController passes raw N s to triggerImpact. Brake and horn transitions are handled once in ProceduralAudioEngine.

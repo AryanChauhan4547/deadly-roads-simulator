@@ -143,8 +143,6 @@ export class GameController {
   private initError: string | null = null;
 
   private inputOverride: Partial<{ throttle: number; brake: number; steer: number }> | null = null;
-  private prevHandbrake = false;
-  private prevBrakeActive = false;
   private lastCollisionImpulse = 0;
   private autoSaveTimerS = 0;
   private uiEmitTimerS = 0;
@@ -310,10 +308,7 @@ export class GameController {
       this.unsubs.push(
         this.eventBus.on('vehicle:collision', (ev) => {
           this.lastCollisionImpulse = Math.max(this.lastCollisionImpulse, ev.impulse);
-          const norm = Math.min(1, ev.impulse / 2200);
-          if (norm > 0.08) {
-            this.audio.triggerImpact(norm);
-          }
+          this.audio.triggerImpact(ev.impulse);
         }),
         this.eventBus.on('rockfall:triggered', () => {
           this.audio.triggerRockfallRumble(2.4);
@@ -571,15 +566,6 @@ export class GameController {
       this.saveGame.selectedPreset,
     );
 
-    if (this.prevBrakeActive && effectiveInput.brake <= 0.05 && telemetry.speedKmh < 12) {
-      this.audio.triggerAirBrakeHiss(0.75);
-    }
-    if (telemetry.handbrake !== this.prevHandbrake) {
-      this.audio.triggerAirBrakeHiss(0.9);
-    }
-    this.prevBrakeActive = effectiveInput.brake > 0.05;
-    this.prevHandbrake = telemetry.handbrake;
-    this.audio.setHorn(telemetry.hornActive);
     this.audio.update(telemetry, updatedWeather.weather, dt);
 
     // 7. Recovery & Mission progression
