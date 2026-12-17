@@ -215,7 +215,7 @@ export const DevInspectorDrawer: React.FC<DevInspectorDrawerProps> = ({
                   </div>
                   <div style={{ fontSize: '0.88em', color: 'var(--dr-text-muted)' }}>
                     seg: {rf.segmentId} · blocked: {rf.elapsedSinceBlockingS.toFixed(1)}s · boulders:{' '}
-                    {rf.boulderPositions.length}
+                    {rf.boulderPositions.length} {rf.work && `· Crane ${rf.work.phase} · ${rf.work.removed} clear`}
                   </div>
                 </div>
               ))}

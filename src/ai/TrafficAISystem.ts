@@ -540,11 +540,12 @@ export class TrafficAISystem implements IAICollisionProbe {
       if (nextSeg && currSeg) {
         const sharedNodeId =
           agent.direction === 1 ? currSeg.fromNodeId : currSeg.toNodeId;
+        if (nextSeg.fromNodeId !== sharedNodeId && nextSeg.toNodeId !== sharedNodeId) return;
         agent.routeSegmentIds = newRoute;
         agent.routeIndex = 0;
         agent.segmentId = nextSeg.id;
         agent.direction = nextSeg.fromNodeId === sharedNodeId ? 1 : -1;
-        agent.sNorm = agent.direction === 1 ? 0.02 : 0.98;
+        agent.sNorm = agent.direction === 1 ? 0 : 1;
         agent.reversingToUpstreamForBypass = false;
         agent.bypassRoute = null;
         return;
@@ -572,11 +573,23 @@ export class TrafficAISystem implements IAICollisionProbe {
     if (!seg || seg.lengthM <= 1) return;
 
     const deltaSNorm = (deltaMeters * agent.direction) / seg.lengthM;
+    const closure = this.rockfallPlanner.getActiveBlockageOnSegment(agent.segmentId);
+    if (closure) {
+      const gap = closure.sNorm - agent.sNorm;
+      if (gap * deltaSNorm > 0 && Math.abs(gap) <= Math.abs(deltaSNorm) + 12 / seg.lengthM) {
+        agent.speedMs = 0;
+        return;
+      }
+    }
     agent.sNorm += deltaSNorm;
+    if (agent.reversingToUpstreamForBypass && deltaMeters < 0) {
+      agent.sNorm = Math.max(0,Math.min(1,agent.sNorm));
+      return;
+    }
 
     // Handle reversing across upstream junction if reversing past boundary
     if (deltaMeters < 0) {
-      if (agent.direction === 1 && agent.sNorm < 0.01) {
+      if (agent.direction === 1 && agent.sNorm < 0) {
         if (agent.routeIndex > 0) {
           const prevSegId = agent.routeSegmentIds[agent.routeIndex - 1];
           const prevSeg = this.segmentById.get(prevSegId);
@@ -584,14 +597,14 @@ export class TrafficAISystem implements IAICollisionProbe {
             agent.routeIndex -= 1;
             agent.segmentId = prevSeg.id;
             agent.direction = prevSeg.toNodeId === seg.fromNodeId ? 1 : -1;
-            agent.sNorm = agent.direction === 1 ? 0.98 : 0.02;
+            agent.sNorm = agent.direction === 1 ? 1 : 0;
           } else {
-            agent.sNorm = 0.01;
+            agent.sNorm = 0;
           }
         } else {
-          agent.sNorm = 0.01;
+          agent.sNorm = 0;
         }
-      } else if (agent.direction === -1 && agent.sNorm > 0.99) {
+      } else if (agent.direction === -1 && agent.sNorm > 1) {
         if (agent.routeIndex > 0) {
           const prevSegId = agent.routeSegmentIds[agent.routeIndex - 1];
           const prevSeg = this.segmentById.get(prevSegId);
@@ -599,21 +612,21 @@ export class TrafficAISystem implements IAICollisionProbe {
             agent.routeIndex -= 1;
             agent.segmentId = prevSeg.id;
             agent.direction = prevSeg.toNodeId === seg.toNodeId ? 1 : -1;
-            agent.sNorm = agent.direction === 1 ? 0.98 : 0.02;
+            agent.sNorm = agent.direction === 1 ? 1 : 0;
           } else {
-            agent.sNorm = 0.99;
+            agent.sNorm = 1;
           }
         } else {
-          agent.sNorm = 0.99;
+          agent.sNorm = 1;
         }
       }
       return;
     }
 
     // Forward progression onto next segment in route
-    if (agent.direction === 1 && agent.sNorm >= 0.995) {
+    if (agent.direction === 1 && agent.sNorm >= 1) {
       this.transitionToNextSegment(agent, seg.toNodeId);
-    } else if (agent.direction === -1 && agent.sNorm <= 0.005) {
+    } else if (agent.direction === -1 && agent.sNorm <= 0) {
       this.transitionToNextSegment(agent, seg.fromNodeId);
     }
   }
@@ -627,7 +640,7 @@ export class TrafficAISystem implements IAICollisionProbe {
         agent.routeIndex = nextIdx;
         agent.segmentId = nextSeg.id;
         agent.direction = nextSeg.fromNodeId === reachedNodeId ? 1 : -1;
-        agent.sNorm = agent.direction === 1 ? 0.01 : 0.99;
+        agent.sNorm = agent.direction === 1 ? 0 : 1;
         return;
       }
     }
@@ -643,7 +656,7 @@ export class TrafficAISystem implements IAICollisionProbe {
     if (seg) {
       agent.segmentId = seg.id;
       agent.direction = seg.fromNodeId === agent.startNodeId ? 1 : -1;
-      agent.sNorm = agent.direction === 1 ? 0.015 : 0.985;
+      agent.sNorm = agent.direction === 1 ? 0 : 1;
     }
   }
 

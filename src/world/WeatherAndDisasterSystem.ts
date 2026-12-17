@@ -1,3 +1,4 @@
+import { CraneView, dispatch, workStep } from './RoadCrew.ts';
 import { Color4 } from '@babylonjs/core/Maths/math.color';
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
@@ -63,6 +64,8 @@ interface BoulderRuntime {
 }
 
 interface RockfallZoneRuntime {
+  work?: RockfallRuntimeState['work'];
+  crane?: CraneView;
   spec: RockfallZoneSpec;
   zoneRoadWorldPos: Vec3;
   status: RockfallRuntimeStatus;
@@ -272,6 +275,7 @@ export class WeatherAndDisasterSystem {
         id: zone.spec.id,
         segmentId: zone.spec.segmentId,
         status: zone.status,
+        work: zone.work && {...zone.work},
         elapsedSinceBlockingS: zone.elapsedSinceBlockingS,
         boulderPositions: zone.boulderPositions.map((p) => ({ ...p })),
       });
@@ -294,6 +298,7 @@ export class WeatherAndDisasterSystem {
       if (!zone) continue;
 
       zone.status = saved.status;
+      zone.work = saved.work && {...saved.work};
       zone.elapsedSinceBlockingS = Math.max(0, saved.elapsedSinceBlockingS ?? 0);
       zone.elapsedSinceFallingS = saved.status === 'falling' ? 0.5 : 0;
       zone.boulderPositions = Array.isArray(saved.boulderPositions)
@@ -455,7 +460,7 @@ export class WeatherAndDisasterSystem {
     // 3. Rain particles centered above player
     this.syncRainParticles(playerLocalPos);
 
-    // 4. Natural storm rockfalls + settling + dead-end auto-clear
+    // 4. Natural storm rockfalls + settling + maintenance response
     const hasPhysics = Boolean(this.scene && this.scene.getPhysicsEngine());
 
     for (const zone of this.zones.values()) {
@@ -503,12 +508,32 @@ export class WeatherAndDisasterSystem {
           this.syncZoneBoulderWorldPositions(zone);
         }
 
-        if (
-          !zone.spec.hasAlternateBypass &&
-          zone.elapsedSinceBlockingS >= this.deadEndRockfallClearTimeoutS
-        ) {
-          this.clearRockfall(zone.spec.id);
+        const work = zone.work ??= dispatch();
+        const index = work.removed;
+        const step = workStep(work, safeDt, this.roadGraph, zone.spec, zone.boulderPositions,
+          this.deadEndRockfallClearTimeoutS, this.weatherState.weather === 'storm');
+        if (this.scene && work.phase !== 'dispatch') {
+          zone.crane ??= new CraneView(this.scene);
+          zone.crane.update(this.originManager, step, work);
         }
+        const boulder = zone.boulders[index];
+        if (step.target && boulder) {
+          const pos = this.originManager.worldToLocal(step.target);
+          if (boulder.body && boulder.mesh) {
+            if (boulder.body.getMotionType() !== PhysicsMotionType.ANIMATED)
+              boulder.body.setMotionType(PhysicsMotionType.ANIMATED);
+            boulder.body.setTargetTransform(new Vector3(pos.x,pos.y,pos.z),
+              boulder.mesh.rotationQuaternion ?? Quaternion.Identity());
+          } else {
+            zone.boulderPositions[index] = step.target;
+            boulder.mesh?.position.set(pos.x,pos.y,pos.z);
+          }
+        }
+        if (work.removed > index && boulder?.body) {
+          boulder.body.setMotionType(PhysicsMotionType.DYNAMIC);
+          boulder.body.setMassProperties({mass:1250 + index*220});
+        }
+        if (work.phase === 'reopened') this.clearRockfall(zone.spec.id);
       }
     }
   }
@@ -732,5 +757,8 @@ export class WeatherAndDisasterSystem {
       boulder.mesh?.dispose(false, false);
     }
     zone.boulders.length = 0;
+    zone.crane?.dispose();
+    zone.crane = undefined;
+    zone.work = undefined;
   }
 }

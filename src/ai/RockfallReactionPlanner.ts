@@ -84,7 +84,7 @@ export class RockfallReactionPlanner {
       }
       const spec = this.zoneSpecsById.get(rf.id);
       let sNorm = spec?.sNorm ?? 0.5;
-      if (rf.boulderPositions.length > 0) {
+      if (!spec && rf.boulderPositions.length > 0) {
         const closest = this.roadGraph.findClosestSample(
           rf.boulderPositions[0],
           rf.segmentId,
@@ -252,7 +252,7 @@ export class RockfallReactionPlanner {
       // Already on the blocked segment upstream of the rockfall: reverse to upstream junction, then take bypass
       agent.reversingToUpstreamForBypass = true;
       agent.bypassRoute = alternateRoute;
-      const upstreamSNorm = agent.direction === 1 ? 0.02 : 0.98;
+      const upstreamSNorm = agent.direction === 1 ? 0 : 1;
       const distToUpstreamM = Math.abs(
         signedSegmentDistanceM(
           currentSegment.lengthM,
@@ -262,7 +262,7 @@ export class RockfallReactionPlanner {
         ),
       );
 
-      if (distToUpstreamM <= 4.0) {
+      if (distToUpstreamM <= 0.25) {
         return {
           handled: true,
           nextState: 'rerouting_rockfall',

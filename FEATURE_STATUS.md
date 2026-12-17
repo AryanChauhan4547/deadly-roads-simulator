@@ -53,3 +53,7 @@ Wheel hubs now follow contact travel. Each wheel integrates a rolling speed esti
 ## Coach service
 
 Stop within 24 m at under 0.5 km/h and open the doors with G. Each ticket takes 0.75 simulated seconds. Close doors to regain drive. The manifest supplies luggage and seat moments. Cycle C past orbit for wheel and bus interior views. Passenger figures and reactions are provisional.
+
+## Rockfall work orders
+
+Both zones retain a blocking state through dispatch, approach from the upstream junction, individual kinematic lifts, a 45 s corridor scan and withdrawal. The F9 panel shows progress. Stage and rock positions persist. The crane has no traffic negotiation or chassis collider. This prototype models loose rock clearance only. Reconstruction and field certification remain open.

@@ -36,7 +36,15 @@ export interface RockfallZoneSpec {
 
 export type RockfallRuntimeStatus = 'dormant' | 'falling' | 'blocking' | 'cleared';
 
+export interface WorkOrder {
+  phase: 'dispatch' | 'approach' | 'clearance' | 'inspection' | 'return' | 'reopened';
+  distanceM: number;
+  seconds: number;
+  removed: number;
+}
+
 export interface RockfallRuntimeState {
+  work?: WorkOrder;
   id: string;
   segmentId: string;
   status: RockfallRuntimeStatus;
