@@ -1,0 +1,523 @@
+{
+  "timestampMs": 1797527127525,
+  "performance": {
+    "rendererBackend": "webgl2",
+    "fps": 7,
+    "frameMs": 141.95,
+    "physicsStepMs": 7,
+    "drawCalls": 1592,
+    "activeVertices": 90973,
+    "activeChunks": 112,
+    "dpr": 1,
+    "hardwareScaling": 1,
+    "jsHeapUsedMb": 61
+  },
+  "activePreset": "High",
+  "mobileFpsMode": 60,
+  "cameraMode": "chase",
+  "worldOriginOffset": {
+    "x": 1,
+    "y": 2840,
+    "z": 12
+  },
+  "playerPose": {
+    "worldPos": {
+      "x": 1.3220190703868866,
+      "y": 2840.5307579040527,
+      "z": 17.787022590637207
+    },
+    "localPos": {
+      "x": 0.3220190703868866,
+      "y": 0.5307579040527344,
+      "z": 5.787022590637207
+    },
+    "rotationQuat": {
+      "x": -0.019057078287005424,
+      "y": 0.03509149327874184,
+      "z": 0.0006692048627883196,
+      "w": 0.9992021322250366
+    },
+    "velocityMps": {
+      "x": -0.00651691434904933,
+      "y": -0.11781419813632965,
+      "z": -0.08371986448764801
+    },
+    "segmentId": "seg-main-01",
+    "sNorm": 0.014942218784822077
+  },
+  "vehicle": {
+    "vehicleId": "garuda-k650",
+    "category": "truck",
+    "driveHand": "RHD",
+    "speedKmh": 0.3,
+    "rpm": 650,
+    "gear": 1,
+    "lowRange": false,
+    "diffLock": false,
+    "awdEngaged": true,
+    "retarderActive": false,
+    "handbrake": false,
+    "headlights": false,
+    "turnSignal": "none",
+    "hazardLights": false,
+    "wipersActive": false,
+    "hornActive": false,
+    "doorsOpen": false,
+    "throttle": 0,
+    "brake": 0,
+    "steerAngleRad": 0,
+    "pitchDeg": 2.2,
+    "rollDeg": 0,
+    "fuelPct": 100,
+    "brakeHeatPct": 0,
+    "airPressurePsi": 120,
+    "cliffEdgeDistM": 0.83,
+    "currentSurface": "gravel",
+    "slipRatio": 0,
+    "immobilized": false,
+    "damage": {
+      "overallPct": 100,
+      "components": {
+        "chassis": 1,
+        "engine": 1,
+        "steering": 1,
+        "brakes": 1,
+        "headlights": 1,
+        "windshield": 1,
+        "suspension_fl": 1,
+        "suspension_fr": 1,
+        "suspension_ml": 1,
+        "suspension_mr": 1,
+        "suspension_rl": 1,
+        "suspension_rr": 1,
+        "wheel_fl": 1,
+        "wheel_fr": 1,
+        "wheel_ml": 1,
+        "wheel_mr": 1,
+        "wheel_rl": 1,
+        "wheel_rr": 1
+      },
+      "brakeHeatPct": 0,
+      "airPressurePsi": 120,
+      "deformHits": []
+    }
+  },
+  "weather": {
+    "temperatureC": 6.45466929205331,
+    "id": "clear",
+    "timeOfDayHours": 9.503888888888355,
+    "fogDensity": 0.000553039806842804,
+    "visibilityM": 1790.106223368832,
+    "surfaceFrictionMultiplier": 1,
+    "rainIntensity": 0
+  },
+  "aiVehicles": [
+    {
+      "id": "ai-01",
+      "role": "truck",
+      "name": "Ladakh Hauler 4x2",
+      "segmentId": "seg-main-05",
+      "sNorm": 0.2656540808399723,
+      "direction": -1,
+      "speedKmh": 34,
+      "state": "cruising",
+      "targetBayId": null,
+      "hasAlternateRoute": true,
+      "braking": false,
+      "hazardLights": false,
+      "flashingHeadlights": false,
+      "hornActive": false,
+      "worldPos": {
+        "x": -41.24113905246185,
+        "y": 3431.3190846386688,
+        "z": 3838.6952228903465
+      }
+    },
+    {
+      "id": "ai-02",
+      "role": "bus",
+      "name": "Spiti Valley Shuttle",
+      "segmentId": "seg-main-01",
+      "sNorm": 0.4783694599411126,
+      "direction": 1,
+      "speedKmh": 32,
+      "state": "cruising",
+      "targetBayId": null,
+      "hasAlternateRoute": true,
+      "braking": false,
+      "hazardLights": false,
+      "flashingHeadlights": false,
+      "hornActive": false,
+      "worldPos": {
+        "x": 32.127619308816065,
+        "y": 2887.9434282699835,
+        "z": 560.4160260555346
+      }
+    },
+    {
+      "id": "ai-03",
+      "role": "car",
+      "name": "Zanskar 4x4 Utility",
+      "segmentId": "seg-main-04",
+      "sNorm": 0.6469621580122815,
+      "direction": -1,
+      "speedKmh": 42,
+      "state": "cruising",
+      "targetBayId": null,
+      "hasAlternateRoute": true,
+      "braking": false,
+      "hazardLights": false,
+      "flashingHeadlights": false,
+      "hornActive": false,
+      "worldPos": {
+        "x": -106.20706374396924,
+        "y": 3352.3797983571562,
+        "z": 3304.1542644226806
+      }
+    },
+    {
+      "id": "ai-04",
+      "role": "car",
+      "name": "Kargil Expedition Wagon",
+      "segmentId": "seg-main-02",
+      "sNorm": 0.29413317059756944,
+      "direction": 1,
+      "speedKmh": 0,
+      "state": "signaling_conflict",
+      "targetBayId": null,
+      "hasAlternateRoute": true,
+      "braking": true,
+      "hazardLights": false,
+      "flashingHeadlights": true,
+      "hornActive": false,
+      "worldPos": {
+        "x": 203.628050482674,
+        "y": 2986.4235577535546,
+        "z": 1415.2960519281771
+      }
+    },
+    {
+      "id": "ai-05",
+      "role": "truck",
+      "name": "Ladakh Hauler 4x2",
+      "segmentId": "seg-main-03",
+      "sNorm": 0.47110601152746445,
+      "direction": -1,
+      "speedKmh": 34,
+      "state": "cruising",
+      "targetBayId": null,
+      "hasAlternateRoute": true,
+      "braking": false,
+      "hazardLights": false,
+      "flashingHeadlights": false,
+      "hornActive": false,
+      "worldPos": {
+        "x": -192.63075239953932,
+        "y": 3162.097770547226,
+        "z": 2306.76504248414
+      }
+    },
+    {
+      "id": "ai-06",
+      "role": "bus",
+      "name": "Spiti Valley Shuttle",
+      "segmentId": "seg-main-04",
+      "sNorm": 0.6800517634468607,
+      "direction": 1,
+      "speedKmh": 32,
+      "state": "cruising",
+      "targetBayId": null,
+      "hasAlternateRoute": true,
+      "braking": false,
+      "hazardLights": false,
+      "flashingHeadlights": false,
+      "hornActive": false,
+      "worldPos": {
+        "x": -97.53871771848344,
+        "y": 3357.6317621835033,
+        "z": 3335.4611758090114
+      }
+    },
+    {
+      "id": "ai-07",
+      "role": "car",
+      "name": "Zanskar 4x4 Utility",
+      "segmentId": "seg-main-02",
+      "sNorm": 0.29220044898842373,
+      "direction": -1,
+      "speedKmh": 16,
+      "state": "reversing_to_bay",
+      "targetBayId": "bay-m2-b",
+      "hasAlternateRoute": true,
+      "braking": true,
+      "hazardLights": true,
+      "flashingHeadlights": true,
+      "hornActive": false,
+      "worldPos": {
+        "x": 203.53602315935618,
+        "y": 2986.1937664563275,
+        "z": 1413.3418501842245
+      }
+    },
+    {
+      "id": "ai-08",
+      "role": "car",
+      "name": "Kargil Expedition Wagon",
+      "segmentId": "seg-main-05",
+      "sNorm": 0.5067581817270574,
+      "direction": 1,
+      "speedKmh": 40,
+      "state": "cruising",
+      "targetBayId": null,
+      "hasAlternateRoute": true,
+      "braking": false,
+      "hazardLights": false,
+      "flashingHeadlights": false,
+      "hornActive": false,
+      "worldPos": {
+        "x": 13.518473849485526,
+        "y": 3462.9729507876646,
+        "z": 4004.6326220328924
+      }
+    }
+  ],
+  "pedestrians": [
+    {
+      "id": "ped-01",
+      "nodeId": "node-baltal-depot",
+      "position": {
+        "x": -4.450502210753432,
+        "y": 2840,
+        "z": -5.0372844776338335
+      },
+      "state": "idle"
+    },
+    {
+      "id": "ped-02",
+      "nodeId": "node-baltal-depot",
+      "position": {
+        "x": 4.893005106904584,
+        "y": 2840,
+        "z": -3.2855624023220713
+      },
+      "state": "fleeing"
+    },
+    {
+      "id": "ped-03",
+      "nodeId": "node-baltal-depot",
+      "position": {
+        "x": -4.868088300734794,
+        "y": 2840,
+        "z": -0.6233529935413175
+      },
+      "state": "fleeing"
+    },
+    {
+      "id": "ped-04",
+      "nodeId": "node-baltal-depot",
+      "position": {
+        "x": 6.481908395656154,
+        "y": 2840,
+        "z": 3.1120465102056154
+      },
+      "state": "fleeing"
+    },
+    {
+      "id": "ped-05",
+      "nodeId": "node-mid-shelter",
+      "position": {
+        "x": -188.8275072191559,
+        "y": 3260,
+        "z": 2678.2212084548373
+      },
+      "state": "walking"
+    },
+    {
+      "id": "ped-06",
+      "nodeId": "node-mid-shelter",
+      "position": {
+        "x": -180.57454673865482,
+        "y": 3260,
+        "z": 2683.9981791327714
+      },
+      "state": "walking"
+    },
+    {
+      "id": "ped-07",
+      "nodeId": "node-mid-shelter",
+      "position": {
+        "x": -188.55597069580605,
+        "y": 3260,
+        "z": 2688.6634515415208
+      },
+      "state": "walking"
+    },
+    {
+      "id": "ped-08",
+      "nodeId": "node-mid-shelter",
+      "position": {
+        "x": -180.39543281383249,
+        "y": 3260,
+        "z": 2690.886207012482
+      },
+      "state": "walking"
+    },
+    {
+      "id": "ped-09",
+      "nodeId": "node-summit-village",
+      "position": {
+        "x": 6.434280831852245,
+        "y": 3528,
+        "z": 4346.74941809881
+      },
+      "state": "idle"
+    },
+    {
+      "id": "ped-10",
+      "nodeId": "node-summit-village",
+      "position": {
+        "x": 14.983687288544683,
+        "y": 3528,
+        "z": 4351.68322781188
+      },
+      "state": "walking"
+    },
+    {
+      "id": "ped-11",
+      "nodeId": "node-summit-village",
+      "position": {
+        "x": 5.815177700620085,
+        "y": 3528,
+        "z": 4358.359371825283
+      },
+      "state": "walking"
+    },
+    {
+      "id": "ped-12",
+      "nodeId": "node-summit-village",
+      "position": {
+        "x": 14.364584157312766,
+        "y": 3528,
+        "z": 4363.293181538354
+      },
+      "state": "idle"
+    }
+  ],
+  "wildlife": [
+    {
+      "id": "wild-01",
+      "species": "mountain_goat",
+      "position": {
+        "x": 36.33068669231399,
+        "y": 2858.599777225509,
+        "z": 236.16514467228436
+      },
+      "state": "walking"
+    },
+    {
+      "id": "wild-02",
+      "species": "yak",
+      "position": {
+        "x": 196.91136495517813,
+        "y": 3004.0554103783657,
+        "z": 1553.1832413784457
+      },
+      "state": "walking"
+    },
+    {
+      "id": "wild-03",
+      "species": "mountain_goat",
+      "position": {
+        "x": -85.81257440623398,
+        "y": 3034.0612007400277,
+        "z": 1794.9141395362553
+      },
+      "state": "idle"
+    },
+    {
+      "id": "wild-04",
+      "species": "snow_dog",
+      "position": {
+        "x": -32.70835346761063,
+        "y": 3118.650684362193,
+        "z": 2247.7296584032524
+      },
+      "state": "idle"
+    },
+    {
+      "id": "wild-05",
+      "species": "mountain_goat",
+      "position": {
+        "x": -154.65912077444304,
+        "y": 3331.098872262737,
+        "z": 3166.340616923656
+      },
+      "state": "idle"
+    },
+    {
+      "id": "wild-06",
+      "species": "yak",
+      "position": {
+        "x": 51.82658159472315,
+        "y": 3497.9277281191953,
+        "z": 4161.479922377775
+      },
+      "state": "walking"
+    },
+    {
+      "id": "wild-07",
+      "species": "mountain_goat",
+      "position": {
+        "x": 51.27957548475813,
+        "y": 2874.7451336901063,
+        "z": 396.801626236889
+      },
+      "state": "walking"
+    },
+    {
+      "id": "wild-08",
+      "species": "snow_dog",
+      "position": {
+        "x": 188.8208679024361,
+        "y": 3021.2786878829174,
+        "z": 1693.9541917520437
+      },
+      "state": "idle"
+    }
+  ],
+  "rockfalls": [
+    {
+      "id": "rockfall-bypass-zone",
+      "segmentId": "seg-main-02",
+      "status": "dormant",
+      "elapsedSinceBlockingS": 0,
+      "boulderPositions": []
+    },
+    {
+      "id": "rockfall-deadend-zone",
+      "segmentId": "seg-main-04",
+      "status": "dormant",
+      "elapsedSinceBlockingS": 0,
+      "boulderPositions": []
+    }
+  ],
+  "recentAlerts": [],
+  "missionState": {
+    "missionId": "mission-baltal-supply-run",
+    "type": "cargo",
+    "status": "active",
+    "currentStopIdx": 1,
+    "stopsCompleted": 0,
+    "aboardPassengers": 0,
+    "riders": [],
+    "cargoIntegrityPct": 100,
+    "passengerComfortPct": 100,
+    "panicLevel": "calm",
+    "elapsedS": 1.166666666666665,
+    "collisions": 0,
+    "recoveriesUsed": 0,
+    "earnedCredits": 0,
+    "rating": "S",
+    "failureReason": null
+  }
+}
