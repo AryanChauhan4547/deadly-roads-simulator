@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import weatherPresetsJson from '../../src/schemas/data/weather_presets.json' with { type: 'json' };
 import { EventBus } from '../../src/engine/EventBus.ts';
+import { TrafficAISystem } from '../../src/ai/TrafficAISystem.ts';
 import { LivingWorldEngine } from '../../src/ai/LivingWorldEngine.ts';
 import { createHimalayanRoadGraphSampler } from '../../src/world/RoadGraphSampler.ts';
 import {
@@ -366,4 +367,56 @@ describe('LivingWorldEngine (Headless Integration)', () => {
 
     engine.dispose();
   });
+});
+
+it('clears the second turnout for a waiting player when a follower blocks reverse travel', () => {
+  const roadGraph = createHimalayanRoadGraphSampler();
+  const traffic = new TrafficAISystem({ scene: null, roadGraph, agentCount: 3 });
+  const segment = roadGraph.getGraph().segments[1];
+  const bay = segment.passingBays[1];
+  const segmentId = segment.id;
+  // Reproduce the stalled queue at the start of the test. Only the traffic
+  // simulation changes poses after this fixture is initialized.
+  const [truck, , car] = traffic['agents'];
+  traffic['agents'].splice(1, 1);
+  Object.assign(truck, { segmentId, direction: -1, speedMs: 0,
+    sNorm: bay.sNorm - 21 / segment.lengthM, state: 'reversing_to_bay',
+    targetBayId: bay.id, targetBaySNorm: bay.sNorm, targetBaySegmentId: segmentId,
+    targetBaySide: bay.side, targetBayWidthM: bay.bayWidthM });
+  Object.assign(car, { segmentId, direction: -1, speedMs: 0,
+    sNorm: bay.sNorm - 9 / segment.lengthM, state: 'cruising' });
+  const sNorm = bay.sNorm - 42 / segment.lengthM;
+  const player = { segmentId, sNorm, speedMs: 0, direction: 1 as const,
+    worldPos: roadGraph.sampleSegment(segmentId, sNorm).worldPos };
+  const weather = makeWeather();
+  for (let i = 0; i < 240; i++) {
+    traffic.update(0.05, player, weather, []);
+    expect((car.sNorm - truck.sNorm) * segment.lengthM).toBeGreaterThan(
+      (truck.lengthM + car.lengthM) * 0.5);
+  }
+  for (const a of [car, truck]) {
+    expect(a.state).toBe('waiting_in_bay');
+    const sample = roadGraph.sampleSegment(segmentId, a.sNorm);
+    const outerEdge = Math.abs(a.lateralOffsetM - (sample.shelfOffsetM ?? 0)) + a.widthM / 2;
+    expect(outerEdge).toBeLessThan(sample.widthM / 2);
+    expect(Math.abs(a.lateralOffsetM)).toBeGreaterThan((2.5 + a.widthM) / 2 + 0.25);
+    expect(a.speedMs).toBe(0);
+  }
+  // Advance the opposing vehicle through and beyond the turnout.
+  for (let i = 0; i < 400; i++) {
+    player.sNorm += 0.25 / segment.lengthM;
+    player.speedMs = 5;
+    player.worldPos = roadGraph.sampleSegment(segmentId, player.sNorm).worldPos;
+    traffic.update(0.05, player, weather, []);
+    for (const a of [car, truck]) {
+      if (Math.abs(a.sNorm - player.sNorm) * segment.lengthM < (8.2 + a.lengthM) / 2) {
+        expect(Math.abs(a.lateralOffsetM)).toBeGreaterThan((2.5 + a.widthM) / 2);
+      }
+    }
+  }
+  for (const a of [car, truck]) {
+    expect(a.state).toBe('cruising');
+    expect(a.speedMs).toBeGreaterThan(0);
+  }
+  traffic.dispose();
 });

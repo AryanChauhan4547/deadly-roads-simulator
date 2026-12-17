@@ -584,7 +584,9 @@ export class RoadGraphSampler implements IRoadGraphQuery {
         const halfSpanNorm = (bay.lengthM * 0.5) / actualLengthM;
         const dist = Math.abs(sNorm - bay.sNorm);
         if (dist <= halfSpanNorm) {
-          const factor = Math.cos((dist / halfSpanNorm) * (Math.PI * 0.5));
+          // A level standing area for long vehicles with smooth entry/exit tapers.
+          const taper = Math.max(0, (dist / halfSpanNorm - 0.6) / 0.4);
+          const factor = Math.cos(taper * Math.PI * 0.5);
           const bell = factor * factor;
           const bayWidth = baseWidth + Math.max(0, bay.bayWidthM - baseWidth) * bell;
           if (bayWidth > widthM) {
