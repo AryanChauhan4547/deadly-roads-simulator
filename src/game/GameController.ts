@@ -528,7 +528,6 @@ export class GameController {
         worldPos: newWorldPos,
         segmentId: roadSample.segmentId,
         sNorm: roadSample.sNorm,
-        inPassingBay: roadSample.isPassingBay,
         lengthM: this.vehiclePhysics.spec.lengthM,
       },
       vehicleTelemetry: telemetry,

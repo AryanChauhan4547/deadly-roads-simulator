@@ -168,7 +168,7 @@ export class TrafficAISystem implements IAICollisionProbe {
       vec3Dot(vec3Sub(player.worldPos, playerSample.worldPos), playerSample.right);
     const playerInPassingBay =
       player.inPassingBay ??
-      (playerSample.isPassingBay || Math.abs(playerLateralOffsetM) >= 1.6);
+      (playerSample.isPassingBay && Math.abs(playerLateralOffsetM) >= 1.6);
 
     const weatherSpeedMult = this.computeWeatherSpeedMultiplier(weather);
     const isDarkOrLowVis =
@@ -771,8 +771,7 @@ export class TrafficAISystem implements IAICollisionProbe {
           speedMs: other.speedMs,
           lateralOffsetM: other.lateralOffsetM,
           inPassingBay:
-            other.state === 'waiting_in_bay' ||
-            other.lastClosestSample.isPassingBay ||
+            other.lastClosestSample.isPassingBay &&
             Math.abs(other.lateralOffsetM) >= 1.6,
           isYieldingOrReversing:
             other.state === 'yielding_to_bay' ||

@@ -192,10 +192,13 @@ export function evaluateSingleLaneConflict(params: {
     isBlindCorner = false,
   } = params;
 
+  // The widening is the destination of the manoeuvre. Keep negotiating
+  // until the reversing vehicle has actually pulled off the driving line.
+  const backingIntoBay = agent.state === 'reversing_to_bay' && agent.targetBaySNorm !== null;
   const conflictActive =
     approachDistM >= -4 &&
     approachDistM <= conflictDistanceM &&
-    agentSample.widthM < SINGLE_LANE_WIDTH_THRESHOLD_M;
+    (backingIntoBay || agentSample.widthM < SINGLE_LANE_WIDTH_THRESHOLD_M);
 
   // Check if oncoming vehicle has already yielded into a passing bay or well off centerline
   const oncomingYielded =
