@@ -25,6 +25,10 @@ interface BeforeInstallPromptEvent extends Event {
 export const App: React.FC = () => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const controllerRef = useRef<GameController | null>(null);
+  // The touch layer releases held controls when its input sink changes.
+  const updateTouch = useCallback((input: Parameters<GameController['setTouchInput']>[0]) => {
+    controllerRef.current?.setTouchInput(input);
+  }, []);
   const [uiState, setUiState] = useState<UIStateSnapshot | null>(null);
 
   const [garageOpen, setGarageOpen] = useState(false);
@@ -193,7 +197,7 @@ export const App: React.FC = () => {
                   handbrakeActive={uiState.debugSnapshot.vehicle.handbrake}
                   headlightsActive={uiState.debugSnapshot.vehicle.headlights}
                   cameraMode={uiState.debugSnapshot.cameraMode}
-                  onTouchInput={(t) => ctrl?.setTouchInput(t)}
+                  onTouchInput={updateTouch}
                   onToggleHandbrake={() => ctrl?.triggerDiscreteAction('toggle_handbrake')}
                   onToggleHeadlights={() => ctrl?.triggerDiscreteAction('toggle_headlights')}
                   onCycleCamera={() => ctrl?.cycleCameraMode()}

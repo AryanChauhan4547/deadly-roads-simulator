@@ -325,6 +325,7 @@ test.describe('Deadly Roads Vertical Slice E2E & Telemetry', () => {
     });
 
     // Open Dev Inspector (F9 / button) and trigger rockfall-bypass-zone on seg-main-02
+    await page.getByTestId('hud-more-btn').click();
     await page.locator('[data-testid="hud-inspector-btn"]').click();
     await expect(page.locator('[data-testid="dev-inspector-drawer"]')).toBeVisible();
 
@@ -406,6 +407,7 @@ test.describe('Deadly Roads Vertical Slice E2E & Telemetry', () => {
     expect(recoveredSnap.vehicle.cliffEdgeDistM).toBeGreaterThan(0);
 
     // Change Graphics Preset to 'High' and save explicitly to IndexedDB
+    await page.getByTestId('hud-more-btn').click();
     await page.locator('[data-testid="hud-settings-btn"]').click();
     await expect(page.locator('[data-testid="settings-modal"]')).toBeVisible();
 

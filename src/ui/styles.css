@@ -1207,3 +1207,87 @@
     height: 60px;
   }
 }
+
+/* Keep the sightline clear between navigation and instruments. */
+.dr-route-widget {
+  display: grid;
+  gap: 3px;
+  padding: 10px 16px;
+  border-left: 3px solid var(--dr-amber);
+  background: linear-gradient(105deg, #0b131af5, #111921cc);
+  border-radius: 2px 10px 10px 2px;
+}
+.dr-route-kicker, .dr-route-destination > span, .dr-control-glyph, .dr-road-info-heading {
+  color: var(--dr-amber-bright);
+  font-size: .67em;
+  letter-spacing: .14em;
+  font-weight: 800;
+}
+.dr-route-destination { display: flex; gap: 8px; align-items: center; font-size: .83em }
+.dr-hud-details { position: relative; pointer-events: auto }
+.dr-hud-details summary { cursor: pointer; list-style: none }
+.dr-hud-details summary::-webkit-details-marker { display: none }
+.dr-hud-icon-btn, .dr-hud-menu-item { min-height: 44px; backdrop-filter: none }
+.dr-hud-details[open] summary, .dr-hud-menu-item:hover { color: var(--dr-amber-bright) }
+.dr-hud-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 26;
+  display: grid;
+  gap: 8px;
+  width: min(310px, 92vw);
+  max-height: 62dvh;
+  overflow: auto;
+  padding: 12px;
+  background: #101820fa;
+  border: 1px solid var(--dr-border);
+  border-radius: 10px;
+  box-shadow: var(--dr-shadow);
+}
+.dr-condition-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--dr-success) }
+.dr-condition-dot.warn { background: var(--dr-amber) }
+.dr-condition-dot.danger { background: var(--dr-danger) }
+.dr-road-info-grid, .dr-systems .dr-pill-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px }
+.dr-road-info-grid > :nth-child(n+3) { grid-column: span 2 }
+.dr-hud-menu-item, .dr-systems summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  flex-wrap: wrap;
+  font-weight: 700;
+  background: #ffffff09;
+  color: inherit;
+  border: none;
+  padding: 7px;
+  cursor: pointer;
+}
+.dr-hud-bottom-row .dr-cluster { width: min(300px,100%); gap: 5px; backdrop-filter: none }
+.dr-systems summary { font-size: .78em; text-transform: uppercase }
+.dr-systems summary:after { content: '+'; color: var(--dr-amber-bright) }
+.dr-systems[open] summary:after { content: '−' }
+.dr-systems b { color: #ffa08c }
+.dr-systems .dr-hud-popover { top: auto; bottom: 100%; max-height: 55dvh }
+.dr-systems .dr-cluster-gauges { grid-template-columns: 1fr 1fr }
+.dr-systems .dr-pill { min-height: 44px }
+@media (max-width: 700px) {
+  .dr-hud-top-row { gap: 5px }
+  .dr-control-glyph { display: none }
+  .dr-hud-quick-actions { width: 100%; justify-content: flex-start; gap: 4px }
+  .dr-hud-icon-btn { padding: 6px }
+  .dr-road-info-popover { left: 0; right: auto }
+  .dr-more-popover { right: auto; left: -125px; width: min(265px,85vw) }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .dr-hud-details[open] .dr-hud-popover, .dr-route-widget, .dr-alert-item { animation: dr-enter 170ms ease-out }
+  @keyframes dr-enter { from { opacity: 0; transform: translateY(-6px) } }
+}
+.dr-touch-utility-strip .dr-pill {
+  background-color: #101820ef;
+  color: white;
+  min-height: 44px;
+}
+.dr-touch-utility-strip .dr-pill.on { color: var(--dr-amber-bright) }
+.dr-touch-utility-strip .dr-pill.danger-on { background-color: #971e29 }
+.dr-hud-layer:has(~ .dr-touch-layer) { padding-bottom: calc(166px + env(safe-area-inset-bottom)) }

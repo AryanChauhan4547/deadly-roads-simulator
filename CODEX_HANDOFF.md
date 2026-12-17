@@ -68,3 +68,7 @@ Before modifying or adding code, verify you preserve:
 ## 4. Browser Rendering and Compatibility
 
 The shipped client is browser-native. `BabylonEngineManager` currently selects WebGL2 by default; `?renderer=webgpu` is a diagnostic opt-in. Visible Chromium initialized WebGPU but the scene reported a fragment-stage input limit error and rendered black. Keep WebGL2 as the working path until the WebGPU scene is corrected and verified. Choose the backend before constructing the scene, preserve offline PWA loading, and report physical GPU and SwiftShader results separately. Keep data contracts in `src/schemas/` free of browser/engine imports.
+
+## Driving overlay on draft #7
+
+Road shows conditions, More opens settings and recovery, Systems exposes gauges and vehicle switches. Keep App's touch callback stable across telemetry updates because changing it releases held inputs. Production headed Chromium at 390×844 and 1280×720 passed Systems → 4L → Escape → More → Settings. The small viewport used a mouse pointer on the touch steering button and reached >0.25 rad then <0.03 rad after release. Physical touch and chassis trajectory still need verification. The Vite dev session intermittently detached the 4L control. Investigate remounts separately. Compare docs/gameplay/drive-hud-*.jpg with milestone-2b-cargo-road.jpg. Run the full browser suite after integrating the More menu steps.
