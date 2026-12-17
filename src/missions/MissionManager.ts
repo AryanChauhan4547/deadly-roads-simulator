@@ -52,13 +52,13 @@ function computeEarnedCredits(baseReward: number, rating: MissionRating): number
   }
 }
 
-function computeImpactLossPct(collisionImpulse: number, sensitivityWeight: number): number {
+function computeImpactLossPct(collisionImpulse: number): number {
   if (collisionImpulse <= 0) return 0;
   const baseLoss =
     collisionImpulse >= 100
       ? clamp(collisionImpulse / 2200, 1.0, 26)
       : clamp(collisionImpulse * 0.25, 0.5, 18);
-  return baseLoss * sensitivityWeight;
+  return baseLoss;
 }
 
 /**
@@ -77,6 +77,7 @@ export class MissionManager {
   private prevSpeedKmh = 0;
   private hasPrevTelemetry = false;
   private collisionCooldownS = 0;
+  private contactPeakLoss = 0;
   private emitTimerS = 0;
 
   constructor(roadGraph: IRoadGraphQuery, eventBus?: EventBus) {
@@ -210,11 +211,15 @@ export class MissionManager {
     const safeDt = Number.isFinite(dtS) ? clamp(dtS, 0, 0.25) : 0;
     this.state.elapsedS += safeDt;
 
-    if (collisionImpulse <= 0) {
+    // Quiet solver steps count toward the contact window. Charge only
+    // increases in peak severity so a light scrape cannot mask a hard hit.
+    this.collisionCooldownS = Math.max(0, this.collisionCooldownS - safeDt);
+    if (this.collisionCooldownS <= 1e-8) {
       this.collisionCooldownS = 0;
-    } else if (this.collisionCooldownS > 0) {
-      this.collisionCooldownS = Math.max(0, this.collisionCooldownS - safeDt);
+      this.contactPeakLoss = 0;
     }
+    const previousPeak = this.contactPeakLoss;
+    if (collisionImpulse >= 1) this.contactPeakLoss = Math.max(previousPeak, computeImpactLossPct(collisionImpulse));
 
     let stateChanged = false;
     const prevPanic = this.state.panicLevel;
@@ -240,7 +245,7 @@ export class MissionManager {
           safeDt,
           playerWorldPos,
           telemetry,
-          collisionImpulse,
+          this.contactPeakLoss - previousPeak,
           absJoltPerS,
         ) || stateChanged;
     } else if (this.state.type === 'passenger') {
@@ -249,7 +254,7 @@ export class MissionManager {
           safeDt,
           playerWorldPos,
           telemetry,
-          collisionImpulse,
+          this.contactPeakLoss - previousPeak,
           speedDeltaPerS,
         ) || stateChanged;
     }
@@ -271,14 +276,14 @@ export class MissionManager {
     dtS: number,
     playerWorldPos: Vec3,
     telemetry: VehicleTelemetry,
-    collisionImpulse: number,
+    impactLossPct: number,
     absJoltPerS: number,
   ): boolean {
     const fragility = clamp(this.activeSpec.cargoFragility, 0, 1);
     const weightFactor = 0.45 + fragility;
 
-    if (collisionImpulse > 0) {
-      const loss = computeImpactLossPct(collisionImpulse, weightFactor);
+    if (impactLossPct > 0) {
+      const loss = impactLossPct * weightFactor;
       this.state.cargoIntegrityPct = clamp(this.state.cargoIntegrityPct - loss, 0, 100);
     }
 
@@ -328,13 +333,13 @@ export class MissionManager {
     dtS: number,
     playerWorldPos: Vec3,
     telemetry: VehicleTelemetry,
-    collisionImpulse: number,
+    impactLossPct: number,
     decelKmhPerS: number,
   ): boolean {
     let stressApplied = false;
 
-    if (collisionImpulse > 0) {
-      const impactLoss = computeImpactLossPct(collisionImpulse, 1.1);
+    if (impactLossPct > 0) {
+      const impactLoss = impactLossPct * 1.1;
       this.state.passengerComfortPct = clamp(
         this.state.passengerComfortPct - impactLoss,
         0,

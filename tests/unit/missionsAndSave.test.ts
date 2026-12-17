@@ -85,6 +85,19 @@ describe('MissionManager & SaveManager', () => {
     expect(afterHit.collisions).toBe(1);
     expect(afterHit.cargoIntegrityPct).toBeLessThan(100);
 
+    // A sustained contact can produce impulses separated by quiet solver steps.
+    const rolling = makeTelemetry({ speedKmh: 18 });
+    mgr.update(0.01, startNode.position, rolling, 0);
+    const repeated = mgr.update(0.08, startNode.position, rolling, 8800);
+    expect(repeated.collisions).toBe(1);
+    expect(repeated.cargoIntegrityPct).toBe(afterHit.cargoIntegrityPct);
+    const stronger = mgr.update(0.01, startNode.position, rolling, 17600);
+    expect(stronger.collisions).toBe(1);
+    expect(100 - stronger.cargoIntegrityPct).toBeCloseTo(2 * (100 - afterHit.cargoIntegrityPct));
+    const separate = mgr.update(0.16, startNode.position, rolling, 8800);
+    expect(separate.collisions).toBe(2);
+    expect(separate.cargoIntegrityPct).toBeLessThan(repeated.cargoIntegrityPct);
+
     // Arrive cleanly in a fresh run -> S rating
     const cleanMgr = new MissionManager(roadGraph);
     cleanMgr.startMission('mission-baltal-supply-run', truckSpec);

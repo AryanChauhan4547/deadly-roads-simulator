@@ -50,3 +50,7 @@ This log records observed failures and unverified acceptance criteria. A feature
 With 4597798, two accelerated cargo runs failed around 522–523 m on segment 1 immediately after the first origin shift. One jumped from world elevation 2883 to 2902 m and destroyed the cargo. The next suspension queries and force applications could run before Havok received the new transforms. Synchronizing bodies during the shift cleared that crossing in both vehicles.
 
 Run node scripts/rebase-audit.mjs against npm run preview after building. It sends synthetic keyboard events in headed Chromium with accelerated simulation. Both vehicles reached world Z 547 m without collisions at 21.9–22 km/h. This checks coordinate continuity only. The coach does not board passengers in this check. A longer exploratory cargo run stopped near 919 m on segment 1 after four collisions. Identify the contact partner and test traffic negotiation before certifying either journey.
+
+### Traffic at the second turnout
+
+An accelerated headed keyboard-input drive on cec271f crossed the first fork and failed at about 716 m along seg-main-02. AI-03 was waiting in bay-m2-b while AI-05 was backing toward the same bay. The mission recorded 45 collisions before cargo failure. The mission now counts one peak loss per 250 ms window, including quiet solver steps. This can group distinct impacts within that interval. Physical body damage remains independent. Recheck bay occupancy, following gaps and approach speed before claiming clearance.
