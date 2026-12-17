@@ -1,5 +1,7 @@
 # CODEX_HANDOFF.md — Engineering & Codex Continuation Guide
 
+PR #7 / #1. Run npm run test:unit, npm run build and npm run preview, then node scripts/rebase-audit.mjs in another terminal. This accelerated keyboard check covers the first origin crossing only. At the first fork, inspect seg-main-02 versus seg-alt-ridge and use forward road samples for steering. Never override the vehicle pose or remove traffic to certify a drive.
+
 This handoff guide enables OpenAI Codex or any incoming studio engineer to immediately navigate, extend, wire, test, and port **DEADLY ROADS: WORLD TRUCK & BUS SIMULATOR**.
 
 ---

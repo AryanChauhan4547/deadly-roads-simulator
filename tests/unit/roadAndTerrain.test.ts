@@ -208,3 +208,24 @@ it('joins the uphill bank continuously to the inner shoulder', () => {
     expect(Math.abs(sample(outside).height - sample(inside).height)).toBeLessThan(0.01);
   }
 });
+
+it('switches road hints immediately across a junction in either direction', () => {
+  const sampler = createHimalayanRoadGraphSampler();
+  const main = sampler.getGraph().segments.filter(s => !s.isAlternateRoute);
+  for (const [index, next] of main.entries()) {
+    if (!index) continue;
+    const prev = main[index - 1];
+    const after = sampler.sampleSegment(next.id, 8 / sampler.getSegmentActualLengthM(next.id));
+    const before = sampler.sampleSegment(prev.id, 1 - 8 / sampler.getSegmentActualLengthM(prev.id));
+    expect(sampler.findClosestSample(after.worldPos, prev.id).segmentId).toBe(next.id);
+    expect(sampler.findClosestSample(before.worldPos, next.id).segmentId).toBe(prev.id);
+  }
+});
+
+it('corrects a stale sibling hint after a fork', () => {
+  const sampler = createHimalayanRoadGraphSampler();
+  for (const [actual, hint] of [['seg-main-02', 'seg-alt-ridge'], ['seg-alt-ridge', 'seg-main-02']]) {
+    const position = sampler.sampleSegment(actual, 10 / sampler.getSegmentActualLengthM(actual));
+    expect(sampler.findClosestSample(position.worldPos, hint).segmentId).toBe(actual);
+  }
+});

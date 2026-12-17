@@ -1,5 +1,7 @@
 # KNOWN_ISSUES.md — Technical Limitations & Open Gaps
 
+The first fork shares a short approach with the ridge alternative. Endpoint hints now check connecting segments immediately. Steering by the current tangent alone can still select the ridge. Verify main-route steering and trailer clearance separately.
+
 This log records observed failures and unverified acceptance criteria. A feature present in source is not treated as certified gameplay.
 
 ## Phase 01 / Milestone 2B verification gates

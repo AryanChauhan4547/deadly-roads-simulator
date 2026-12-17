@@ -1,5 +1,7 @@
 # ROADMAP.md — 7-Phase Studio Production Roadmap
 
+Issue #1 route gate. Passing-bay reverse commitment and both directions of main junction sampling have regression coverage. Full loaded truck and passenger keyboard runs remain open.
+
 **DEADLY ROADS: WORLD TRUCK & BUS SIMULATOR** follows a browser-native 7-phase roadmap, moving from a deterministic Babylon.js WebGPU/WebGL2 Himalayan vertical slice to a scalable desktop and mobile web release.
 
 ---
