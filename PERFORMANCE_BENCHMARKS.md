@@ -75,3 +75,7 @@ The renderer submitted fewer draws in these samples. Frame pacing still exceeded
 Stationary cargo Chase at 1280×720, High, scale 1, 112 chunks, Chromium WebGL2 on Apple M3 ANGLE Metal. Used the cargo portion of scripts/frame-sample.mjs with a screenshot after the 120 measured frames. Before on ae89c5d, 1076 draw calls, 60.00 FPS, p50/p95/p99 16.7/17.5/17.7 ms. With detailed crates and tailgate, 1079 draw calls, 60.00 FPS, 16.7/17.6/17.7 ms. One sample per configuration. No sustained route or mobile inference.
 
 With instanced uphill rocks the same stationary M3 cargo sample measured 1079 draw calls and 60.00 FPS with 16.7/17.6/17.6 ms p50/p95/p99. These decorative rocks share one batch per chunk and do not change the collision mesh.
+
+### Frame counters during streaming
+
+Babylon may clear its active mesh list when a mesh is disposed between rendering and a UI snapshot. PerformanceGovernor now samples draw calls and vertex counts together immediately after rendering. tests/unit/frameTelemetry.test.ts reproduces the disposal interval and verifies that a subsequent empty render reports zero. The rolling frame interval retains stalls longer than 250 ms and reports zero FPS until a valid frame is measured. Compare older capped telemetry cautiously.
