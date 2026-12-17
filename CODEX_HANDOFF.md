@@ -65,16 +65,6 @@ Before modifying or adding code, verify you preserve:
 
 ---
 
-## 4. UE5 C++ Port Mapping Reference
+## 4. Browser Rendering and Compatibility
 
-When migrating from WebGPU/Babylon to native Unreal Engine 5 C++ (Phase 6):
-
-| TypeScript Module | Target UE5 C++ Module / Class | Migration Notes |
-| --- | --- | --- |
-| `src/schemas/*.ts` & `data/*.json` | `FVehicleSpecRow`, `FRoadGraphAsset`, `FMissionSpecRow` (`UDataAsset` / `FTableRowBase`) | Import JSON directly into UE5 DataTables; convert left-handed Babylon `Vec3` (`+Y` up, `+Z` fwd, `+X` right) to UE5 left-handed Z-up (`+Z` up, `+X` fwd, `+Y` right) in cm (`×100`). |
-| `RoadGraphSampler` | `ADeadlyRoadSplineActor` (`USplineComponent` + `ARoadGraphManager`) | Replace Barry-Goldman LUT sampling with UE5 `USplineComponent` arc-length queries; keep passing-bay bell curves & Dijkstra graph intact. |
-| `FloatingOriginManager` + `ChunkStreamer` | UE5 World Partition + Large World Coordinates (LWC) | Native double-precision LWC eliminates manual `500 m` rebasing in UE5. |
-| `HeavyVehiclePhysics` + `ComponentDamageSystem` | `UDeadlyVehicleMovementComponent` (extending `UChaosWheeledVehicleMovementComponent`) + `UVehicleDamageComponent` | Port custom air-brake PSI, brake thermal fade, water-ford quadratic drag, and 18-component fault modifiers directly into Chaos vehicle substeps. |
-| `PassingBayNegotiator` + `RockfallReactionPlanner` | `UPassingBayNegotiator` + `AAIHaulerController` (StateTree / BehaviorTree) | Port pure state transitions (`evaluateSingleLaneConflict`, `planAgentReaction`) directly to C++ with zero architectural change. |
-| `ProceduralPBRMaterials` + `SkyAndDayNightSystem` | Landscape Auto-Material + `ASkyAtmosphere` / Volumetric Clouds + Lumen | Replace procedural `DynamicTexture` noise with Nanite/photogrammetry meshes and virtual textures. |
-| `ProceduralAudioEngine` | MetaSounds (`UMetaSoundSource`) | Map RPM, throttle, retarder, air PSI, horn, and surface enum parameters to MetaSound graph inputs. |
+The shipped client is browser-native. `BabylonEngineManager` currently selects WebGL2 by default; `?renderer=webgpu` is a diagnostic opt-in. Visible Chromium initialized WebGPU but the scene reported a fragment-stage input limit error and rendered black. Keep WebGL2 as the working path until the WebGPU scene is corrected and verified. Choose the backend before constructing the scene, preserve offline PWA loading, and report physical GPU and SwiftShader results separately. Keep data contracts in `src/schemas/` free of browser/engine imports.
