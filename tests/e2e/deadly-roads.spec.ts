@@ -398,6 +398,13 @@ test.describe('Deadly Roads Vertical Slice E2E & Telemetry', () => {
     const recoveryModal = page.locator('[data-testid="recovery-modal"]');
     await expect(recoveryModal).toBeVisible({ timeout: 10_000 });
 
+    // Inspect the crash without repairing, resetting or losing the incident.
+    await page.getByTestId('recovery-cancel-btn').click();
+    await expect(recoveryModal).toBeHidden();
+    expect((await getDebugSnapshot(page)).vehicle.immobilized).toBe(true);
+    await page.keyboard.press('r');
+    await expect(recoveryModal).toBeVisible();
+
     // Click Winch recovery and verify safe placement back on road
     await page.locator('[data-testid="recovery-winch-btn"]').click();
     await expect(recoveryModal).toBeHidden();

@@ -157,8 +157,10 @@ export class MissionManager {
     this.state.evacuated = this.state.aboardPassengers;
     this.state.riders = [];
     this.state.aboardPassengers = 0;
-    this.state.status = 'failed';
-    this.state.failureReason = this.state.evacuated + ' passengers transferred to the rescue coach.';
+    // Rescue completes the passenger transfer. The driver can recover
+    // the empty bus and finish the route without a second boarding cycle.
+    this.state.currentStopIdx = Math.max(0, this.activeSpec.stopNodeIds.length - 1);
+    this.state.boardingSeconds = 0;
     this.emitUpdate();
   }
 
@@ -304,14 +306,6 @@ export class MissionManager {
         0,
         100,
       );
-    }
-
-    if (this.state.cargoIntegrityPct <= 0) {
-      this.state.cargoIntegrityPct = 0;
-      this.state.status = 'failed';
-      this.state.earnedCredits = 0;
-      this.state.failureReason = 'Cargo destroyed due to severe impacts';
-      return true;
     }
 
     const destNode = this.getNode(this.activeSpec.destinationNodeId);
@@ -470,7 +464,9 @@ export class MissionManager {
     );
     this.state.status = 'completed';
     this.state.rating = rating;
-    this.state.earnedCredits = computeEarnedCredits(
+    const lostLoad = (this.state.type === 'cargo' && this.state.cargoIntegrityPct <= 0)
+      || (this.state.evacuated ?? 0) > 0;
+    this.state.earnedCredits = lostLoad ? 0 : computeEarnedCredits(
       this.activeSpec.rewardCredits,
       rating,
     );

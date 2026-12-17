@@ -362,7 +362,7 @@ export const GameplayHud: React.FC<GameplayHudProps> = ({
           {missionState.type === 'cargo' && (
             <div className="dr-hud-card" data-testid="hud-cargo-card">
               <div className="dr-row-between" style={{ marginBottom: 6 }}>
-                <span className="dr-hud-metric-label">Cargo Integrity</span>
+                <span className="dr-hud-metric-label">{missionState.cargoIntegrityPct <= 0 ? 'Load lost · Continue to destination · 0 CR' : 'Cargo Integrity'}</span>
                 <span className="dr-mono" style={{ fontWeight: 700, fontSize: '0.88em' }}>
                   {Math.round(missionState.cargoIntegrityPct)}%
                 </span>
@@ -397,7 +397,7 @@ export const GameplayHud: React.FC<GameplayHudProps> = ({
             <div className="dr-hud-card" data-testid="hud-passenger-card">
               <div className="dr-row-between" style={{ marginBottom: 6 }}>
                 <span className="dr-hud-metric-label">
-                  Passengers ({missionState.aboardPassengers}) · G for doors
+                  {missionState.evacuated ? `${missionState.evacuated} evacuated · Finish empty · 0 CR` : `Passengers (${missionState.aboardPassengers}) · G for doors`}
                 </span>
                 <span
                   className={PANIC_BADGE_CLASSES[missionState.panicLevel]}

@@ -97,3 +97,22 @@ These are design observations from publicly available documentation and official
 - SwiftShader is CPU software rasterization. Its 4–7 FPS measurements in this project are useful for smoke-test diagnosis only and must not be compared with physical GPU performance.
 - The 60 FPS desktop goal means a mean frame budget of 16.67 ms; acceptance also needs p95/p99 frame-time captures, physics time, device model, resolution, preset, and a repeatable route/camera.
 - For current measured values and unresolved CI timeouts, see [`PERFORMANCE_BENCHMARKS.md`](../PERFORMANCE_BENCHMARKS.md) and [`KNOWN_ISSUES.md`](../KNOWN_ISSUES.md).
+
+## Driving, damage and recovery references
+
+Ten PC and console references selected for relevance. This is a review of published material, not a sales ranking or instrumented tests of the games. The right column contains design proposals for this browser project.
+
+| Reference | Published focus | Application to DEADLY ROADS |
+|---|---|---|
+| [SnowRunner](https://www.playstation.com/en-us/games/snowrunner/) | Hazardous freight routes through mud, snow and water | Keep load loss separate from driving. Let the driver select recovery. |
+| [MudRunner](https://store.steampowered.com/app/675010/MudRunner?l=english) | Terrain reacts to weight and movement | Drive rut depth from load and slip, with bounded per-chunk storage. |
+| [BeamNG.drive](https://www.beamng.com/game/about/physics/) | Structural node and beam simulation | Use breakable rigid components with local impact thresholds. Full soft bodies require a separate validated solver. |
+| [Gran Turismo 7](https://eu.gran-turismo.com/gb/gt7/news/00_1462138.html) | Suspension and tyre simulation changes | Test contact forces and steering response independently of mesh animation. |
+| [Euro Truck Simulator 2](https://eurotrucksimulator2.com/about.php) | Vehicle-specific truck recreation | Author different cab sightlines and steering travel for truck and coach. |
+| [American Truck Simulator](https://americantrucksimulator.com/) | Garages and fleet careers | Preserve damaged rigs across saves, with explicit repair costs. |
+| [Bus Simulator](https://www.bussimulator.com/en/) | Multiple bus types and passenger service | Check door operation and boarding against the selected vehicle. |
+| [RoadCraft](https://www.focus-entmt.com/en/games/roadcraft) | Debris removal and infrastructure repair | Give roadside debris physical occupancy until cleared. |
+| [Expeditions](https://www.focus-entmt.com/en/games/expeditions-a-mudrunner-game) | Off-road scouting tools | Make recovery selection accessible while inspecting the stranded vehicle. |
+| [Horizon Forbidden West PC](https://www.guerrilla-games.com/horizon-forbidden-west-complete-edition-pc-request-support) | Hardware-dependent PC requirements | Benchmark resolution and foliage density separately on each device. |
+
+The supplied visual references show subdued ground colours, haze separating mountain layers, framed windscreens and compact corner instruments. Use original geometry, materials and sound. Do not treat promotional screenshots as performance evidence.

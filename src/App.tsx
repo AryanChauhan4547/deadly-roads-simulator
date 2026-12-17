@@ -34,6 +34,10 @@ export const App: React.FC = () => {
   const [garageOpen, setGarageOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [recoveryOpen, setRecoveryOpen] = useState(false);
+  const immobilized = uiState?.recoveryStatus.immobilized ?? false;
+  useEffect(() => {
+    if (immobilized) setRecoveryOpen(true);
+  }, [immobilized]);
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [hudHidden, setHudHidden] = useState(false);
   const [forceTouchControls, setForceTouchControls] = useState(false);
@@ -82,7 +86,7 @@ export const App: React.FC = () => {
           setGarageOpen(false);
         } else if (settingsOpen) {
           setSettingsOpen(false);
-        } else if (recoveryOpen && !uiState?.recoveryStatus.immobilized) {
+        } else if (recoveryOpen) {
           setRecoveryOpen(false);
         } else if (uiState && !uiState.inMenu) {
           controllerRef.current?.openMenu();
