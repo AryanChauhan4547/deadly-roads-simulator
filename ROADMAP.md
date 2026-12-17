@@ -47,13 +47,23 @@
   - Live passing-bay negotiation between human drivers, CB radio / quick-ping callouts, and cooperative winch rescues.
   - Asynchronous ghost/leaderboard time & cargo-integrity challenges per corridor.
 
-## Phase 6 — Native Unreal Engine 5 Ports (PC / macOS / Console / Mobile)
-- **Goal:** Port the portable `src/schemas/` data contracts, road-graph splines, and AI negotiation algorithms to native Unreal Engine 5 C++ for AAA visual fidelity.
+## Phase 6 — Native Unreal Engine 5 Client (PC / macOS / Console / Mobile) *(Selected; native implementation not started)*
+- **Goal:** Build a separately verified native UE5 client for higher-fidelity rendering and Chaos vehicle physics while retaining the browser client. Start with the route/vehicle data bridge; do not claim native gameplay or platform support until the relevant gate is built and tested.
 - **Planned Scope:**
-  - Import `RoadGraphSpec` splines into UE5 Landscape & World Partition with Large World Coordinates (LWC).
+  - Import `RoadGraphSpec` splines into UE5 Landscape & World Partition with Large World Coordinates (LWC). The initial exporter and unit/axis contract are in `scripts/export-unreal-content.mjs` and `ENGINE_MIGRATION.md`.
   - Replace procedural Babylon primitives with high-detail photogrammetry rocks/foliage and licensed or bespoke studio hero CAD/GLB vehicles.
-  - Integrate Chaos Vehicles, Nanite, Lumen, and MetaSounds while retaining identical gameplay rules and telemetry contracts.
+  - Integrate Chaos Vehicles, platform-appropriate rendering, and MetaSounds while retaining identical gameplay rules and telemetry contracts. Nanite and Lumen are device-profile options, not universal requirements.
   - Target native builds: Windows/Linux (Steam), macOS (Apple Silicon Metal), PS5/Xbox Series X|S, and iOS/Android.
+
+### Native client gates
+
+1. **Toolchain and empty project:** Install and pin an Unreal Engine 5 minor version, create a buildable native project and CI/build procedure, and document licenses and required platform SDK access.
+2. **Vehicle proof:** Import both vehicle specifications; build a Chaos truck pawn with automatic steering-wheel/wheel animation, independent suspension, loaded/unloaded presets, and measured driving/braking/climbing/recovery behavior.
+3. **Route proof:** Import the real route graph with correct axis conversion and elevation, then drive the complete route without teleporting or synthetic mesh movement.
+4. **Content and AI:** Add original/licensed vehicle and character assets, cockpit and camera modes, mountain environment, and traffic AI with physical collision and blocked-road recovery.
+5. **Platform certification:** Capture reproducible frame-time, memory, input, and packaging results on representative hardware per target; preserve the browser client while gaps remain.
+
+See [ENGINE_MIGRATION.md](ENGINE_MIGRATION.md) for the decision, importer contract, and present verification blockers.
 
 ## Phase 7 — Production Launch, Live Ops & Post-Launch Expeditions
 - **Goal:** Full commercial release, telemetry-driven balance tuning, and ongoing regional expedition packs.

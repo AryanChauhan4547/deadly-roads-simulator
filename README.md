@@ -1,7 +1,7 @@
 # DEADLY ROADS: WORLD TRUCK & BUS SIMULATOR
 
-> **Web-First 3D Extreme Himalayan Single-Lane Off-Road Truck & Passenger Bus Driving Simulator**  
-> Powered by **Babylon.js 9**, **Havok WebAssembly Physics**, **React 19**, **TypeScript**, **VitePWA**, **Procedural Web Audio**, and **IndexedDB**.
+> **DEADLY ROADS: WORLD TRUCK & BUS SIMULATOR**
+> The current playable build is the browser client, powered by **Babylon.js 9**, **Havok WebAssembly Physics**, **React 19**, **TypeScript**, **VitePWA**, **Procedural Web Audio**, and **IndexedDB**. **Unreal Engine 5 is the selected native production target; its gameplay client is not implemented yet.**
 
 ---
 
@@ -51,6 +51,8 @@ This repository currently ships **Milestone 1 (Initial Web Playable Build)**: a 
 ---
 
 ## 3. Technology Stack
+
+The technology table below describes the existing browser client. The separate native target decision, portability rules, platform constraints, and migration gates are in [ENGINE_MIGRATION.md](ENGINE_MIGRATION.md). The browser build remains playable during the transition.
 
 | Layer | Technology | Purpose |
 | --- | --- | --- |
@@ -134,6 +136,8 @@ deadly_roads/
 ├── vitest.config.ts                  # Vitest jsdom unit/integration config
 ├── playwright.config.ts              # Desktop (1280x720) & Mobile (390x844) E2E config
 ├── scripts/copy-havok-wasm.mjs       # Copies HavokPhysics.wasm to public/wasm/
+├── scripts/export-unreal-content.mjs # Exports route and vehicle schema data for UE import
+├── scripts/export-unreal-content.mjs # Exports canonical route/vehicle schemas for UE import
 ├── public/icons/                     # 192x192 and 512x512 SVG + PNG PWA icons
 ├── src/
 │   ├── main.tsx                      # React 19 entry point
@@ -152,6 +156,7 @@ deadly_roads/
 └── tests/
     ├── unit/                         # roadAndTerrain, physicsAndDamage, missionsAndSave
     ├── integration/                  # livingWorld (passing bays, rockfalls, wildlife, dispatcher)
+    ├── smoke/                        # Fast SwiftShader boot and drive check
     └── e2e/                          # deadly-roads.spec.ts (Desktop & Mobile Playwright verification)
 ```
 
@@ -166,6 +171,7 @@ deadly_roads/
 | [`GAME_DESIGN_DOCUMENT.md`](GAME_DESIGN_DOCUMENT.md) | Full AAA game vision & Milestone 1 gameplay loop |
 | [`TECHNICAL_DESIGN_DOCUMENT.md`](TECHNICAL_DESIGN_DOCUMENT.md) | Physics equations, AI state machines, PBR shaders, audio, IndexedDB schema |
 | [`ROADMAP.md`](ROADMAP.md) | 7-Phase roadmap from Web-First Vertical Slice to 20,000+ km & native platforms |
+| [`ENGINE_MIGRATION.md`](ENGINE_MIGRATION.md) | UE5 native client decision, content conversion, platform constraints, and migration gates |
 | [`FEATURE_STATUS.md`](FEATURE_STATUS.md) | Granular matrix of Completed / Partially Implemented / Planned / Deferred features |
 | [`KNOWN_ISSUES.md`](KNOWN_ISSUES.md) | Honest log of current limitations & headless vs hardware distinctions |
 | [`ASSET_LICENSES.md`](ASSET_LICENSES.md) | Provenance & licensing register (100% original procedural assets + MIT/Apache-2.0 deps) |
@@ -201,7 +207,7 @@ npm run preview
 npx playwright install chromium   # First time only
 npm run test:e2e:smoke
 
-# Run full camera, mission, recovery, persistence and preset checks visibly
+# 8. Run the full functional suite in a visible desktop browser
 npm run test:e2e:full
 ```
 
@@ -215,11 +221,15 @@ npm run test:e2e:full
 | --- | --- |
 | ![Previous wheel inspection angle clipped into the wheel](docs/gameplay/cargo-wheel-before-2b.jpg) | ![Moved wheel camera showing the tire and axle](docs/gameplay/cargo-wheel-after-2b.jpg) |
 
-- **Repair verification:** `npm run typecheck`, `npm run test:unit` (28 passed), and `npm run build` passed. SwiftShader smoke passed boot and throttle displacement. The visible-browser suite passed three applicable tests, with mobile recovery skipped by its device guard. The latest main SwiftShader full suite failed two desktop tests after renderer stalls. See [`KNOWN_ISSUES.md`](KNOWN_ISSUES.md).
+- **Wheel camera verification:** The existing Milestone 2B draft PR captured the before/after inspection angle below. Its functional suite passed three applicable cases, with the mobile recovery case skipped by its device guard.
 - **Telemetry:**
   - *Headless Chromium SwiftShader (CPU WebGL2):* `4.6–4.7 FPS` desktop / `6.9–7.3 FPS` mobile, `physicsStepMs 1.9–4.0 ms`, `918–1,919` draw calls across `Low`/`High`/`Ultra`, `112` active chunks, `54.2 MB` JS heap.
-  - Physical GPU performance for this repair has not been independently measured.
+  - The fresh visible GPU run is summarized below; short 57–59 FPS samples do not certify sustained 60 FPS.
   - See [`PERFORMANCE_BENCHMARKS.md`](PERFORMANCE_BENCHMARKS.md) for full methodology and caveats.
+- **Verification on the Unreal-migration branch:** `npm test` passed (4 exporter tests, typecheck, 32 unit/integration tests, production build, and SwiftShader smoke); visible desktop gameplay passed 2/2 route/weather and bus/recovery/save scenarios. Fresh Apple M3 samples were 55.4/56.8/56.7 FPS at Low/High/Ultra. A four-second adaptive sample reached 60 FPS after scaling increased to 1.08; this does not certify sustained 60 FPS.
+- **Software renderer limit:** The separate full SwiftShader suite exceeded its unchanged 150 s budget during the desktop bus/recovery/save scenario; trace evidence indicates CPU rendering and slow UI actions/screenshots, while save/reload assertions completed. CI now runs only the short software-rendered boot/drive smoke, and the full functional suite remains available in a visible desktop browser.
+- **Current graphics:** Gameplay art remains primitive/procedural and does not approach the reference-game visual quality. See [`ENGINE_MIGRATION.md`](ENGINE_MIGRATION.md) for the selected Unreal native target and implementation gates.
+- See [`PERFORMANCE_BENCHMARKS.md`](PERFORMANCE_BENCHMARKS.md) and [`KNOWN_ISSUES.md`](KNOWN_ISSUES.md) for measurements and remaining limitations.
 
 ---
 

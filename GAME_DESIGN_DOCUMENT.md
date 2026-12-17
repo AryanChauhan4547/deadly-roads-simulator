@@ -4,6 +4,8 @@
 **Target Platforms:** Web-First PWA (Desktop & Mobile WebGPU/WebGL2) → Native PC / macOS / Console / Mobile (Unreal Engine 5)  
 **Core Fantasy:** Command multi-tonne commercial trucks and alpine passenger coaches across the world's most treacherous, unguarded mountain corridors—balancing mechanical survival, passenger/cargo nerves, and split-second passing-bay etiquette against sheer 400 m cliff drops.
 
+**Engine status:** The existing playable client is Babylon.js + Havok for browsers. Unreal Engine 5 with Chaos Vehicles is the selected native target for higher-fidelity PC and later platform builds; the native gameplay project is not implemented yet. Keep the browser client available until the native client passes the migration gates in [ENGINE_MIGRATION.md](ENGINE_MIGRATION.md).
+
 ---
 
 ## 1. Pillars of Gameplay

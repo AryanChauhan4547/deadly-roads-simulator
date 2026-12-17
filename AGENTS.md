@@ -39,6 +39,12 @@
    - Distinguish **headless Chromium SwiftShader** execution (`playwright.config.ts`) from **physical GPU** benchmarks.
    - Report exact commands run and exact observed pass/fail output; never claim a test suite passed unless executed after the final edit.
 
+8. **Dual-Client Engine Boundary**
+   - Keep the existing Babylon.js + Havok PWA as the browser client while the native Unreal Engine 5 client is developed separately. Do not remove the web client or claim feature parity until the native build meets the gameplay and verification gates in `ENGINE_MIGRATION.md`.
+   - `src/schemas/data/*.json` remains the canonical source for route, vehicle, mission, AI, weather, and economy data. Generate Unreal import data with `scripts/export-unreal-content.mjs`; do not hand-copy route coordinates or vehicle tuning into duplicate source files.
+   - The exporter rebases route geometry at the terminal node, maps Babylon `(right, up, forward)` axes to Unreal `(forward, right, up)`, and converts geometric lengths from metres to centimetres. It deliberately leaves spring and damper values in SI; tune Chaos parameters only in the Unreal layer and validate them with measured vehicle tests.
+   - Unreal content remains original or properly licensed. Nanite, Lumen, Pixel Streaming, and platform-specific renderers are optional by device profile; never promise universal photorealism or a fixed frame rate.
+
 ---
 
 ## 2. Build, Typecheck & Test Commands
@@ -52,9 +58,11 @@ Defined in `package.json`:
 | `npm run typecheck` | `tsc --noEmit` | Strict TypeScript check across `src` and `tests` (`strict: true`, `noUnusedLocals`, `noUnusedParameters`). |
 | `npm run build` | `tsc --noEmit && vite build` | Typechecks and builds ES2022 production bundle + Workbox PWA manifest. |
 | `npm run preview` | `vite preview --port 4173 --host 127.0.0.1` | Serves built `dist/` on `127.0.0.1:4173` (used by Playwright `webServer`). |
+| `npm run test:export:unreal` | `node --test scripts/export-unreal-content.test.mjs` | Verifies schema-to-Unreal coordinate, unit, and file export behavior without requiring Unreal Engine. |
 | `npm run test:unit` | `vitest run tests/unit tests/integration` | Runs Vitest (`jsdom` environment, `vitest.config.ts`). |
-| `npm run test:e2e` | `playwright test` | Runs Playwright against `desktop-chromium` (1280×720) and `mobile-chromium` (Pixel 7, 390×844) using SwiftShader WebGL flags (`playwright.config.ts`). |
-| `npm test` | `npm run typecheck && npm run test:unit && npm run build && npm run test:e2e` | Full CI gate. |
+| `npm run test:e2e:smoke` | Playwright + `playwright.smoke.config.ts` | SwiftShader browser boot/drive smoke test. Set `PLAYWRIGHT_PORT` to isolate the preview server from another checkout. Does not certify visual quality or GPU performance. |
+| `npm run test:e2e:full` | Playwright + `playwright.visible.config.ts` | Full functional desktop suite in a visible browser using the installed renderer; review GPU telemetry separately and record real hardware. |
+| `npm test` | Exporter tests, typecheck, unit tests, build, then SwiftShader smoke | Browser CI gate. Native UE build validation remains a separate gate requiring an installed engine. |
 
 
 ---
@@ -71,7 +79,7 @@ Defined in `package.json`:
 | `src/ai/` | Living-world traffic fleet, single-lane passing bay negotiation, rockfall rerouting, villagers, wildlife, co-driver/dispatcher | `LivingWorldEngine`, `TrafficAISystem`, `PassingBayNegotiator`, `RockfallReactionPlanner`, `PedestrianAndWildlifeAI`, `ScriptedDispatcherSystem`, `AIMeshFactory` |
 | `src/audio/` | Procedural Web Audio synthesis (diesel, turbo, retarder, air brakes, horn, weather, surface) | `ProceduralAudioEngine` |
 | `src/storage/` | Client-side IndexedDB persistence with `localStorage` fallback & migration | `IndexedDbStore`, `SaveManager` |
-| `scripts/` | Build support utilities | `copy-havok-wasm.mjs` |
+| `scripts/` | Build support utilities and native data import | `copy-havok-wasm.mjs`, `export-unreal-content.mjs` |
 | `public/` | Static PWA icons and Havok WASM binary | `icons/icon-{192,512}.{svg,png}`, `wasm/HavokPhysics.wasm` |
 
 ## Permanent development workflow
