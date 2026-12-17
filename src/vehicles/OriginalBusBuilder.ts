@@ -362,7 +362,7 @@ export function buildHimachalBusBundle(
     blade.material = mats.rubberMat;
     allMeshes.push(blade);
 
-    const restAngleRad = -0.82;
+    const restAngleRad = -1.46;
     piv.rotation.z = restAngleRad;
     wipers.push({
       pivot: piv,
@@ -537,7 +537,7 @@ export function buildHimachalBusBundle(
     scene,
   );
   dashFull.parent = bodyRoot;
-  dashFull.position.set(0, 1.66, 4.68);
+  dashFull.position.set(0, 1.56, 4.78);
   dashFull.material = mats.interiorTrimMat;
   allMeshes.push(dashFull);
 
@@ -564,7 +564,7 @@ export function buildHimachalBusBundle(
 
   const steeringColumnPivot = new TransformNode(`${prefix}-steer-col-piv`, scene);
   steeringColumnPivot.parent = bodyRoot;
-  steeringColumnPivot.rotation.x = 0.58;
+  steeringColumnPivot.rotation.x = -0.82;
 
   const steeringWheelPivot = new TransformNode(`${prefix}-steer-wheel-piv`, scene);
   steeringWheelPivot.parent = steeringColumnPivot;
@@ -597,7 +597,7 @@ export function buildHimachalBusBundle(
     baseY: driverBaseY,
     baseZ: driverBaseZ,
     cabCameraOffset: new Vector3(0, 0.96, -0.32),
-    cabLookOffset: new Vector3(0, 0.78, 9.0),
+    cabLookOffset: new Vector3(0, -0.55, 8.0),
     seatGroup,
     steeringColumnPivot,
     steeringWheelPivot,
@@ -803,7 +803,7 @@ export function buildHimachalBusBundle(
   const setDriveHand = (hand: DriveHand): void => {
     const x = hand === 'LHD' ? driverRig.lhdXOffset : driverRig.rhdXOffset;
     driverRig.seatGroup.position.set(x, driverRig.baseY, driverRig.baseZ);
-    driverRig.steeringColumnPivot.position.set(x, driverRig.baseY + 0.64, driverRig.baseZ + 0.42);
+    driverRig.steeringColumnPivot.position.set(x, driverRig.baseY + 0.55, driverRig.baseZ + 0.38);
     driverRig.dashClusterPivot.position.set(x, driverRig.baseY + 0.72, driverRig.baseZ + 0.66);
     driverRig.pedalsPivot.position.set(x, driverRig.baseY + 0.04, driverRig.baseZ + 0.58);
     driverRig.cabCameraAnchor.position.set(

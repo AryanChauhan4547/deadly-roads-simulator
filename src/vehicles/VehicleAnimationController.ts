@@ -178,18 +178,18 @@ export class VehicleAnimationController {
 
     // 5. Dashboard gauge needles (angles rotate around local Z from driver POV)
     const maxSpeed = this.bundle.category === 'bus' ? 100 : 110;
-    const speedNorm = clamp(telemetry.speedKmh / maxSpeed, 0, 1);
+    const speedNorm = clamp(Math.abs(telemetry.speedKmh) / maxSpeed, 0, 1);
     const rpmNorm = clamp(
-      (telemetry.rpm - this.spec.idleRpm) /
-        Math.max(1, this.spec.redlineRpm - this.spec.idleRpm),
+      telemetry.rpm /
+        Math.max(1, this.spec.redlineRpm),
       0,
       1,
     );
     const airNorm = clamp(telemetry.airPressurePsi / this.spec.airTankCapacityPsi, 0, 1);
     const fuelNorm = clamp(telemetry.fuelPct / 100, 0, 1);
 
-    const dialMinAngle = 2.15;
-    const dialSweep = -4.3;
+    const dialMinAngle = Math.PI * 0.75;
+    const dialSweep = -Math.PI * 1.5;
     this.bundle.gauges.speedNeedle.rotation.z = dialMinAngle + speedNorm * dialSweep;
     this.bundle.gauges.rpmNeedle.rotation.z = dialMinAngle + rpmNorm * dialSweep;
     this.bundle.gauges.airPsiNeedle.rotation.z = dialMinAngle + airNorm * dialSweep;

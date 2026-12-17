@@ -385,49 +385,53 @@ export function createDashboardWithNeedles(
 
   const dashFaceTexture = new DynamicTexture(
     `${prefix}-dash-tex`,
-    { width: 512, height: 192 },
+    { width: 1536, height: 576 },
     scene,
     true,
   );
   const ctx = dashFaceTexture.getContext() as unknown as CanvasRenderingContext2D;
-  ctx.fillStyle = '#0d1016';
+  ctx.scale(3, 3);
+  ctx.fillStyle = '#090e12';
   ctx.fillRect(0, 0, 512, 192);
 
-  const drawDial = (cx: number, cy: number, r: number, label: string, redZoneStart = 1.0) => {
-    ctx.strokeStyle = '#334155';
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.arc(cx, cy, r, Math.PI * 0.75, Math.PI * 2.25);
-    ctx.stroke();
-
-    if (redZoneStart < 1.0) {
-      ctx.strokeStyle = '#ef4444';
-      ctx.lineWidth = 5;
+  const drawDial = (cx: number, cy: number, r: number, label: string, max: number, steps: number) => {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(1, (192 * 0.62) / (512 * 0.2));
+    for (const [radius, color] of [[r + 4, '#87919a'], [r + 2, '#20282f'], [r, '#081116']] as const) {
+      ctx.fillStyle = color;
       ctx.beginPath();
-      ctx.arc(cx, cy, r - 3, Math.PI * (0.75 + 1.5 * redZoneStart), Math.PI * 2.25);
-      ctx.stroke();
+      ctx.arc(0, 0, radius, 0, 2 * Math.PI);
+      ctx.fill();
     }
-
-    for (let i = 0; i <= 8; i++) {
-      const a = Math.PI * 0.75 + (i / 8) * Math.PI * 1.5;
-      ctx.strokeStyle = i >= 7 && redZoneStart < 1 ? '#f87171' : '#f59e0b';
-      ctx.lineWidth = i % 2 === 0 ? 3 : 1.5;
-      ctx.beginPath();
-      ctx.moveTo(cx + Math.cos(a) * (r - 12), cy + Math.sin(a) * (r - 12));
-      ctx.lineTo(cx + Math.cos(a) * (r - 3), cy + Math.sin(a) * (r - 3));
-      ctx.stroke();
-    }
-
-    ctx.fillStyle = '#e2e8f0';
-    ctx.font = 'bold 14px monospace';
     ctx.textAlign = 'center';
-    ctx.fillText(label, cx, cy + r * 0.55);
+    ctx.textBaseline = 'middle';
+    ctx.font = 'bold 12px sans-serif';
+    for (let i = 0; i <= Math.floor(steps) * 4; i++) {
+      const fraction = i / (steps * 4);
+      const a = Math.PI * (0.75 + fraction * 1.5);
+      const x = Math.cos(a), y = Math.sin(a);
+      const major = i % 4 === 0;
+      ctx.strokeStyle = label === 'RPM' && fraction >= 0.85 ? '#ff623e' : '#e2eee9';
+      ctx.lineWidth = major ? 2.5 : 1;
+      ctx.beginPath();
+      ctx.moveTo(x * (r - 2), y * (r - 2));
+      ctx.lineTo(x * (r - (major ? 10 : 6)), y * (r - (major ? 10 : 6)));
+      ctx.stroke();
+      if (major && r > 40 && (i % 8 === 0 || fraction === 1)) {
+        ctx.fillStyle = '#edf8f6';
+        ctx.fillText(String(Math.round(max * fraction)), x * (r - 23), y * (r - 23));
+      }
+    }
+    ctx.fillStyle = '#ffca79';
+    ctx.fillText(label, 0, r * 0.56);
+    ctx.restore();
   };
 
-  drawDial(115, 98, 66, `KM/H ${maxSpeedKmh}`);
-  drawDial(265, 98, 66, `RPM ${Math.round(redlineRpm / 100)}x`, 0.8);
-  drawDial(388, 72, 38, 'AIR PSI');
-  drawDial(462, 122, 38, 'FUEL');
+  drawDial(112, 96, 71, 'km/h', maxSpeedKmh, maxSpeedKmh / 10);
+  drawDial(268, 96, 71, 'RPM', redlineRpm, redlineRpm / 200);
+  drawDial(393, 58, 40, 'PSI', 1, 4);
+  drawDial(462, 131, 40, 'FUEL', 1, 4);
   dashFaceTexture.update();
 
   const dashFaceMat = new StandardMaterial(`${prefix}-dash-face-mat`, scene);
@@ -438,13 +442,12 @@ export function createDashboardWithNeedles(
 
   const facePlane = CreatePlane(
     `${prefix}-dash-face`,
-    { width: 0.62, height: 0.18 },
+    { width: 0.62, height: 0.2 },
     scene,
   );
   facePlane.parent = parent;
   facePlane.position.set(0, 0.025, -0.055);
-  // Face toward driver (-Z)
-  facePlane.rotation.y = Math.PI;
+  // Babylon planes already face -Z in this scene.
   facePlane.material = dashFaceMat;
   allMeshes.push(facePlane);
 
@@ -472,11 +475,12 @@ export function createDashboardWithNeedles(
     return pivot;
   };
 
-  // Plane width 0.62 maps x in [-0.31, +0.31] when facing -Z (left on screen = -x from driver POV)
-  const speedNeedle = makeNeedle('speed', -0.17, 0.02, 0.058);
-  const rpmNeedle = makeNeedle('rpm', 0.012, 0.02, 0.058);
-  const airPsiNeedle = makeNeedle('air', 0.16, 0.048, 0.034);
-  const fuelNeedle = makeNeedle('fuel', 0.245, -0.002, 0.034);
+  const dialNeedle = (name: string, x: number, y: number, length: number) =>
+    makeNeedle(name, (x / 512 - 0.5) * 0.62, 0.025 + (0.5 - y / 192) * 0.2, length);
+  const speedNeedle = dialNeedle('speed', 112, 96, 0.08);
+  const rpmNeedle = dialNeedle('rpm', 268, 96, 0.08);
+  const airPsiNeedle = dialNeedle('air', 393, 58, 0.043);
+  const fuelNeedle = dialNeedle('fuel', 462, 131, 0.043);
 
   const warningLampMat = createEmissiveMaterial(
     scene,
@@ -526,7 +530,7 @@ export function createSteeringWheelAssembly(
 
   const rim = CreateTorus(
     `${prefix}-steer-rim`,
-    { diameter: 0.42, thickness: 0.034, tessellation: 20 },
+    { diameter: 0.42, thickness: 0.034, tessellation: 40 },
     scene,
   );
   rim.parent = wheelPivot;
@@ -542,7 +546,7 @@ export function createSteeringWheelAssembly(
   hub.material = mats.interiorTrimMat;
   allMeshes.push(hub);
 
-  const spokeAngles = [Math.PI * 0.5, Math.PI * 1.18, Math.PI * 1.82];
+  const spokeAngles = [-Math.PI * 0.5, Math.PI * 0.96, Math.PI * 0.04];
   for (let i = 0; i < spokeAngles.length; i++) {
     const a = spokeAngles[i];
     const spoke = CreateBox(
