@@ -56,7 +56,6 @@ Defined in `package.json`:
 | `npm run test:e2e` | `playwright test` | Runs Playwright against `desktop-chromium` (1280×720) and `mobile-chromium` (Pixel 7, 390×844) using SwiftShader WebGL flags (`playwright.config.ts`). |
 | `npm test` | `npm run typecheck && npm run test:unit && npm run build && npm run test:e2e` | Full CI gate. |
 
-> **Current Snapshot Note:** As of this repository inspection, `npm run typecheck` passes cleanly (`tsc --noEmit` exit code 0). The application entrypoint (`src/main.tsx` referenced by `index.html`), React HUD/UI shell, and `tests/` suite are not yet present in this directory snapshot and must be completed before `npm run build`, `test:unit`, and `test:e2e` can execute end-to-end.
 
 ---
 
@@ -74,3 +73,13 @@ Defined in `package.json`:
 | `src/storage/` | Client-side IndexedDB persistence with `localStorage` fallback & migration | `IndexedDbStore`, `SaveManager` |
 | `scripts/` | Build support utilities | `copy-havok-wasm.mjs` |
 | `public/` | Static PWA icons and Havok WASM binary | `icons/icon-{192,512}.{svg,png}`, `wasm/HavokPhysics.wasm` |
+
+## Permanent development workflow
+
+All Codex, Antigravity, Teamwork, Swarm and Boost contributors must use the existing private AryanChauhan4547/deadly-roads-simulator repository. Preserve history, authors and authorized assets. Verify gh authentication, ownership, visibility, origin, branch and GitHub-associated author email. Request authentication if absent. Never create a duplicate or push to an unintended account.
+
+Inspect status, worktrees, workers and uncommitted edits before touching files. Isolate each parallel task in a separate branch and Git worktree. Coordinate module ownership. Never overwrite other work, force push, rewrite shared history or fabricate commits, attribution, dates, evidence or performance. Keep main protected by review. Never merge the repair milestone before independent verification and user review.
+
+After every meaningful change inspect the complete diff and untracked files, run relevant checks, fix errors, update docs, stage only permitted paths and review the staged patch. Use conventional feat, fix, perf, refactor, test, docs, assets, ci, build or style commits. Push the feature branch and compare the remote SHA to HEAD. Record failures and blockers. Track genuine milestones with issues, reviewed PRs, changelog entries, actual gameplay evidence, CI and approved versioned releases. Record real co-authors only.
+
+Exclude secrets, personal information, dependencies, build output, private saves and unauthorized assets. Document provenance. Configure Git LFS before adding large licensed binary assets. Preserve all existing design and roadmap requirements. Verify keyboard play and rendered movement in a visible browser. Never weaken checks or extend timeouts to hide defects.

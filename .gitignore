@@ -9,3 +9,16 @@ public/wasm/HavokPhysics.wasm
 .env.*
 *.log
 .DS_Store
+
+# Local credentials, saves and tool state
+*.pem
+*.key
+*.p12
+*.pfx
+*.sqlite*
+*.tsbuildinfo
+.npmrc
+playwright/.auth/
+coverage/
+.idea/
+.vscode/
