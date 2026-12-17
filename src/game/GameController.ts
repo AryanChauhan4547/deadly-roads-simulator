@@ -286,6 +286,7 @@ export class GameController {
       });
 
       this.livingWorld = new LivingWorldEngine({
+        groundHeight: (x, z) => this.heightField.sampleGroundHeight(x, z),
         scene,
         roadGraph: this.roadGraph,
         eventBus: this.eventBus,

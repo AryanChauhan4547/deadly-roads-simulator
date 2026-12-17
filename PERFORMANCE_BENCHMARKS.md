@@ -79,3 +79,7 @@ With instanced uphill rocks the same stationary M3 cargo sample measured 1079 dr
 ### Frame counters during streaming
 
 Babylon may clear its active mesh list when a mesh is disposed between rendering and a UI snapshot. PerformanceGovernor now samples draw calls and vertex counts together immediately after rendering. tests/unit/frameTelemetry.test.ts reproduces the disposal interval and verifies that a subsequent empty render reports zero. The rolling frame interval retains stalls longer than 250 ms and reports zero FPS until a valid frame is measured. Compare older capped telemetry cautiously.
+
+### Village pedestrian and menu build
+
+node scripts/frame-sample.mjs on Apple M3 ANGLE Metal, WebGL2 High, 1280×720, hardware scaling 1 and 112 chunks. Stationary cargo averaged 59.985 FPS with 1079 draw calls. Passenger averaged 60.000 FPS with 1229 draw calls. Both had 16.7/17.6/17.7 ms p50/p95/p99 over 120 intervals. Frames exceeded 16.67 ms. This does not certify a 60 FPS lock.
