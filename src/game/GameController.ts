@@ -218,7 +218,7 @@ export class GameController {
         vegetationDensity: profile.vegetationDensity,
       });
 
-      this.skySystem = new SkyAndDayNightSystem(scene, this.saveGame.selectedPreset);
+      this.skySystem = new SkyAndDayNightSystem(scene, this.saveGame.selectedPreset, backend);
       this.weatherSystem = new WeatherAndDisasterSystem({
         scene,
         roadGraph: this.roadGraph,
