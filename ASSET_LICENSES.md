@@ -57,3 +57,5 @@ The five JPEGs under docs/gameplay were captured from this project's Chromium We
 FreightDetails.ts generates original cargo planks, webbing, steel bands, buckles and tailgate hardware from indexed box geometry. No external textures or models. docs/gameplay/freight-before.jpg and freight-after.jpg are browser captures of this project.
 
 TerrainChunkBuilder.ts generates rock outcrops from displaced Babylon.js icospheres, vertex tints and deterministic thin instances. freight-bank.jpg captures the production browser scene.
+
+The launch screen mountain mark is original inline SVG. launch-before.jpg, launch-desktop.jpg and launch-mobile.jpg show the project running in Chromium. The menu background is the live game scene.

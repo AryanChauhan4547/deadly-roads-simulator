@@ -138,6 +138,8 @@ export class GameController {
   private saveGame!: SaveGameV1;
   private paused = true;
   private inMenu = true;
+  private showcaseTime = 0;
+  private readonly reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   private cameraMode: CameraMode = 'chase';
   private initialized = false;
   private initError: string | null = null;
@@ -640,6 +642,35 @@ export class GameController {
   private updateCamera(dt: number, snap: boolean): void {
     if (!this.vehicleBundle || !this.camera) return;
 
+    if (this.inMenu) {
+      // Frame the current rig directly in the existing scene. Preserve the
+      // driver's camera choice, including orbit yaw and zoom, across menus.
+      const root = this.vehicleBundle.chassisRoot;
+      const world = root.computeWorldMatrix(true);
+      const aspect = this.camera.getEngine().getAspectRatio(this.camera);
+      const portrait = aspect < 1;
+      const length = this.vehiclePhysics?.spec.lengthM ?? 8;
+      this.showcaseTime += dt;
+      const drift = this.reduceMotion.matches ? 0 : Math.sin(this.showcaseTime * 0.16);
+      const distance = (length * 0.65 + 6.2) * (portrait ? 0.91 / aspect : 1);
+      const yaw = 0.54 + drift * 0.095;
+      const eye = Vector3.TransformCoordinates(new Vector3(Math.sin(yaw) * distance,
+        3.3 + drift * 0.14, Math.cos(yaw) * distance), world);
+      const origin = this.originManager.getOriginOffset();
+      eye.y = Math.max(eye.y, this.heightField.sampleGroundHeight(eye.x + origin.x, eye.z + origin.z) - origin.y + 1);
+      const target = root.position.clone();
+      target.y += portrait ? 1.6 - distance * 0.16 : 1.55;
+      if (!portrait) {
+        const offset = distance * Math.min(aspect * 0.142, 0.32);
+        const right = new Vector3(eye.z - target.z, 0, target.x - eye.x).normalize();
+        target.addInPlace(right.scale(offset));
+      }
+      this.camera.position.copyFrom(eye);
+      this.camera.setTarget(target);
+      this.camSmoothedReady = false;
+      return;
+    }
+
     if (this.cameraMode === 'orbit') {
       const rootPos = this.vehicleBundle.chassisRoot.position;
       const radius = this.orbitRadius * Math.cos(this.orbitPitch);
@@ -895,6 +926,7 @@ export class GameController {
 
     this.inMenu = false;
     this.paused = false;
+    this.updateCamera(0, true);
     this.emitUiState();
   }
 
@@ -902,6 +934,7 @@ export class GameController {
     void this.unlockAudio();
     this.inMenu = false;
     this.paused = false;
+    this.updateCamera(0, true);
     this.emitUiState();
   }
 
