@@ -338,6 +338,22 @@ export class TrafficAISystem implements IAICollisionProbe {
         }
       }
 
+      // Same-heading traffic follows the player instead of negotiating
+      // an oncoming pass. Keep bumper clearance even when backing up.
+      if (player.segmentId === agent.segmentId && player.direction === agent.direction &&
+          !playerInPassingBay) {
+        const gap = signedSegmentDistanceM(seg.lengthM, agent.sNorm, player.sNorm, agent.direction);
+        const clearance = Math.abs(gap) - (agent.lengthM + (player.lengthM ?? 8.2)) / 2;
+        if (reversing ? gap < 0 : gap > 0) {
+          const buffer = reversing ? 3 : this.config.platoonFollowDistanceM;
+          const safeSpeed = Math.max(0, (clearance - buffer) / 1.5);
+          if (targetSpeedMs > safeSpeed) {
+            targetSpeedMs = safeSpeed;
+            braking = true;
+          }
+        }
+      }
+
       // Update scalar kinematics smoothly
       const signedTargetSpeed = reversing ? -Math.abs(targetSpeedMs) : Math.max(0, targetSpeedMs);
       const accelRate = braking ? 9.5 : 4.2;
@@ -745,7 +761,8 @@ export class TrafficAISystem implements IAICollisionProbe {
         player.sNorm,
         agent.direction,
       );
-      if (dist >= -(agent.lengthM + (player.lengthM ?? 8.2)) * 0.5 - 3 && dist <= this.config.conflictDetectionDistanceM + 15) {
+      if (player.direction !== agent.direction &&
+          dist >= -(agent.lengthM + (player.lengthM ?? 8.2)) * 0.5 - 3 && dist <= this.config.conflictDetectionDistanceM + 15) {
         bestDistM = dist;
         bestTarget = {
           id: 'player',
@@ -769,6 +786,8 @@ export class TrafficAISystem implements IAICollisionProbe {
       const aheadNodeId = agent.direction === 1 ? seg.toNodeId : seg.fromNodeId;
       if (
         playerSeg &&
+        (player.direction === undefined ||
+          (player.direction === 1 ? playerSeg.toNodeId : playerSeg.fromNodeId) === aheadNodeId) &&
         distToNodeM <= this.config.conflictDetectionDistanceM &&
         (playerSeg.fromNodeId === aheadNodeId || playerSeg.toNodeId === aheadNodeId)
       ) {

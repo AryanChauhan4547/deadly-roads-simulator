@@ -82,3 +82,7 @@ Run npm run build, start npm run preview on 4173, then run node scripts/turn-aud
 ## Orbit controls
 
 GameController.bindOrbitControls handles canvas drag and wheel zoom in Orbit. The terrain check samples the destination only. Intervening cliffs can still obstruct the camera. Compare docs/gameplay/orbit-start.jpg and orbit-drag.jpg from headed Chromium at 960×540. Mouse drag and scroll verified. Physical touchscreen verification remains open. Build, 31 unit/integration tests and both desktop visible Playwright cases passed locally (32.8 s for Playwright).
+
+### Traffic verification for #1
+
+GameController projects chassis +Z onto the sampled road tangent. TrafficAISystem follows a same-heading player on the same segment and checks the direction toward a shared node for cross-segment conflicts. Tests in tests/integration/livingWorld.test.ts isolate an AI follower and a shared turnout queue. Traffic normally spawns at least six vehicles. Preserve that fleet for live route checks. Inspect the west fork separately because junction fallback targets are not surveyed passing bays.

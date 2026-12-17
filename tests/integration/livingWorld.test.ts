@@ -378,7 +378,7 @@ it('clears the second turnout for a waiting player when a follower blocks revers
   // Reproduce the stalled queue at the start of the test. Only the traffic
   // simulation changes poses after this fixture is initialized.
   const [truck, , car] = traffic['agents'];
-  traffic['agents'].splice(1, 1);
+  traffic['agents'].splice(0, traffic.getAgentCount(), truck, car);
   Object.assign(truck, { segmentId, direction: -1, speedMs: 0,
     sNorm: bay.sNorm - 21 / segment.lengthM, state: 'reversing_to_bay',
     targetBayId: bay.id, targetBaySNorm: bay.sNorm, targetBaySegmentId: segmentId,
@@ -418,5 +418,30 @@ it('clears the second turnout for a waiting player when a follower blocks revers
     expect(a.state).toBe('cruising');
     expect(a.speedMs).toBeGreaterThan(0);
   }
+  traffic.dispose();
+});
+
+it('follows a same-heading player and resumes when the player pulls away', () => {
+  const roadGraph = createHimalayanRoadGraphSampler();
+  const traffic = new TrafficAISystem({ scene: null, roadGraph, agentCount: 1 });
+  const truck = traffic['agents'][0];
+  traffic['agents'].splice(1);
+  const segmentId = 'seg-main-01';
+  Object.assign(truck, { segmentId, sNorm: 0.55, direction: -1, speedMs: 5 });
+  const weather = makeWeather();
+  const player = { segmentId, direction: -1 as const, speedMs: 0, sNorm: 0.53,
+    worldPos: roadGraph.sampleSegment(segmentId, 0.53).worldPos };
+  for (let i = 0; i < 40; i++) traffic.update(0.05, player, weather, []);
+  expect(truck.speedMs).toBe(0);
+  expect(truck.state).toBe('cruising');
+  expect(truck.targetBayId).toBeNull();
+  for (let i = 0; i < 120; i++) {
+    player.speedMs = 6;
+    player.sNorm -= 0.3 / roadGraph.getSegmentActualLengthM(segmentId);
+    player.worldPos = roadGraph.sampleSegment(segmentId, player.sNorm).worldPos;
+    traffic.update(0.05, player, weather, []);
+  }
+  expect(truck.speedMs).toBeGreaterThan(0);
+  expect(truck.reversing).toBe(false);
   traffic.dispose();
 });

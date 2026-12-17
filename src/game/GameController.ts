@@ -522,12 +522,20 @@ export class GameController {
     const updatedWeather = this.weatherSystem.getWeatherState();
 
     // 5. Autonomous Living World AI (traffic, passing bays, rockfall reroutes, wildlife, dispatcher)
+    // Project the chassis forward axis (+Z) onto the local road tangent.
+    // Heading stays defined while parked and when backing into a turnout.
+    const q = this.vehiclePhysics.getRotationQuat();
+    const tangent = roadSample.tangent;
+    const alongRoad = 2 * (q.x * q.z + q.w * q.y) * tangent.x
+      + 2 * (q.y * q.z - q.w * q.x) * tangent.y
+      + (1 - 2 * (q.x * q.x + q.y * q.y)) * tangent.z;
     this.latestLivingSnapshots = this.livingWorld.update({
       dt,
       playerPose: {
         worldPos: newWorldPos,
         segmentId: roadSample.segmentId,
         sNorm: roadSample.sNorm,
+        direction: alongRoad >= 0 ? 1 : -1,
         lengthM: this.vehiclePhysics.spec.lengthM,
       },
       vehicleTelemetry: telemetry,
