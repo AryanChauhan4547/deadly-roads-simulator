@@ -212,6 +212,7 @@ npm run test:e2e
 - **Vitest (`npm run test:unit`):** **8 files / 31 tests passed** after current edits.
 - **Production build (`npm run build`):** Passed after current edits.
 - **Headed desktop E2E:** `npx playwright test --config playwright.visible.config.ts --project desktop-chromium --reporter=line` passed **2/2** desktop cases in `3.4m`, covering camera/weather, passenger service, rockfall rerouting, cliff-fall recovery, and IndexedDB save/reload. It does not certify full-route journeys or physical GPU performance.
+- **GitHub Actions:** PR #7 run [50003992075](https://github.com/AryanChauhan4547/deadly-roads-simulator/actions/runs/50003992075) passed `3` E2E cases with `1` mobile recovery case skipped in `6.1m`; an earlier run on the same gameplay code timed out in desktop render-frame waits. Treat SwiftShader CI as variable and diagnostic, not as GPU performance evidence.
 - **Keyboard driving audit:** `node scripts/drive-audit.mjs` passed short truck/bus movement, steering, reverse, passenger boarding, and camera checks. It did not complete the 5.1 km route.
 - **WebGPU:** The scene renders black in the tested Chromium browser due to a fragment-input pipeline validation error. WebGL2 is the current default.
 - **Performance:** The latest main SwiftShader workflow timed out at about `4.2 FPS` / `240.56 ms` in a render-frame wait. A pre-change M3 WebGL2 sample averaged `56.2–59.0 FPS` across Low/High/Ultra without p95 data; it is not a current-branch 60 FPS certification. See [`PERFORMANCE_BENCHMARKS.md`](PERFORMANCE_BENCHMARKS.md).
