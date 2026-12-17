@@ -478,3 +478,51 @@ it('clears the west junction queue using a physical turnout', () => {
   expect(bus.segmentId).toBe('seg-main-03');
   traffic.dispose();
 });
+
+it('backs the third vehicle into the long turnout without blocking the first two', () => {
+  const roadGraph = createHimalayanRoadGraphSampler();
+  const traffic = new TrafficAISystem({ scene: null, roadGraph });
+  const segment = roadGraph.getGraph().segments[1];
+  const segmentId = segment.id;
+  const bay = segment.passingBays[1];
+  const [rear, , middle, , front] = traffic['agents'];
+  traffic['agents'].splice(0, traffic.getAgentCount(), rear, middle, front);
+  for (const agent of [rear, middle, front]) {
+    Object.assign(agent, { segmentId, speedMs: 0, direction: -1,
+      sNorm: agent === rear ? 0.72338 : agent === middle ? 0.71088 : 0.70466,
+      state: agent === rear ? 'cruising' : 'reversing_to_bay' });
+    if (agent !== rear) Object.assign(agent, { targetBayId: bay.id,
+      targetBaySNorm: bay.sNorm, targetBaySegmentId: segmentId,
+      targetBayWidthM: bay.bayWidthM, targetBaySide: bay.side });
+  }
+  const weather = makeWeather();
+  const player = { segmentId, direction: 1 as const, speedMs: 0, sNorm: 0.67,
+    worldPos: roadGraph.sampleSegment(segmentId, 0.67).worldPos };
+  for (let i = 0; i < 280; i++) {
+    traffic.update(0.05, player, weather, []);
+    for (const [a, b] of [[rear, middle], [middle, front]]) {
+      expect((a.sNorm - b.sNorm) * segment.lengthM).toBeGreaterThan((a.lengthM + b.lengthM) / 2);
+    }
+  }
+  for (const agent of [rear, middle, front]) {
+    expect(agent.state).toBe('waiting_in_bay');
+    expect(Math.abs(agent.lateralOffsetM)).toBeGreaterThan((agent.widthM + 2.5) / 2);
+    expect(agent.speedMs).toBe(0);
+  }
+  for (let i = 0; i < 560; i++) {
+    player.speedMs = 5;
+    player.sNorm += 0.25 / segment.lengthM;
+    player.worldPos = roadGraph.sampleSegment(segmentId, player.sNorm).worldPos;
+    traffic.update(0.05, player, weather, []);
+    for (const a of [rear, middle, front]) {
+      if (Math.abs(a.sNorm - player.sNorm) * segment.lengthM < (8.2 + a.lengthM) / 2) {
+        expect(Math.abs(a.lateralOffsetM)).toBeGreaterThan((a.widthM + 2.5) / 2);
+      }
+    }
+  }
+  for (const agent of [rear, middle, front]) {
+    expect(agent.state).toBe('cruising');
+    expect(agent.speedMs).toBeGreaterThan(0);
+  }
+  traffic.dispose();
+});

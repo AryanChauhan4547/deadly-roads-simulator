@@ -277,7 +277,9 @@ export class TrafficAISystem implements IAICollisionProbe {
         const turnout = leader && seg.passingBays.find(b => b.id === leader.targetBayId);
         if (turnout && sharedBaySlot(turnout, agent, this.agents) !== null) {
           const distance = signedSegmentDistanceM(seg.lengthM, agent.sNorm, turnout.sNorm, agent.direction);
-          if (distance <= 0 && distance >= -turnout.lengthM) {
+          // A follower already on the standing area may need to back
+          // farther than the midpoint to leave room for the queue.
+          if (distance <= turnout.lengthM * 0.3 && distance >= -turnout.lengthM) {
             agent.targetBayId = turnout.id;
             agent.targetBaySNorm = turnout.sNorm;
             agent.targetBaySegmentId = seg.id;
