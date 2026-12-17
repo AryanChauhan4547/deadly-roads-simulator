@@ -56,3 +56,16 @@ The M3 values are short averages from the baseline build, without p95/p99 frame 
 - Mobile: test named iOS and Android devices at their native resolutions and selected 30/60 FPS cap; report sustained thermal performance and memory.
 - Record browser/OS, GPU/driver, resolution, preset, render scale, warm-up period, route and camera, mean/p95/p99 frame time, physics time, and memory.
 - Keep SwiftShader smoke runs separate from physical GPU certification. Do not hide slow rendering by extending Playwright timeouts or disabling gameplay assertions.
+
+## Wheel geometry batching
+
+Headed Chromium, Apple M3 via ANGLE Metal, WebGL2, 1280×720 viewport, 112 chunks. Fresh stationary mission starts in Chase. Sample 120 requestAnimationFrame intervals after 30 warmup frames with node scripts/frame-sample.mjs against npm run preview. Draw calls are the final telemetry sample. The new build reported High and hardware scaling 1. The baseline used fresh defaults but did not log the preset or scale.
+
+| Mission | Build | Draw calls | Average FPS | p50 / p95 / p99 ms |
+| --- | --- | ---: | ---: | --- |
+| Cargo | 2d02030 | 1592 | 60.03 | 16.7 / 17.5 / 17.5 |
+| Cargo | Batched | 1076 | 60.00 | 16.7 / 17.3 / 17.6 |
+| Passenger | 2d02030 | 1547 | 60.00 | 16.7 / 17.4 / 17.6 |
+| Passenger | Batched | 1229 | 60.00 | 16.7 / 17.3 / 17.5 |
+
+The renderer submitted fewer draws in these samples. Frame pacing still exceeded 16.67 ms at p95. These short stationary runs cannot certify route performance or isolate small timing changes from noise. Check wheel-tread.jpg in docs/gameplay for the truck at right lock.

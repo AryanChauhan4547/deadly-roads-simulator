@@ -9,7 +9,7 @@ import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
 import { CreateCylinder } from '@babylonjs/core/Meshes/Builders/cylinderBuilder';
 import { CreatePlane } from '@babylonjs/core/Meshes/Builders/planeBuilder';
 import { CreateTorus } from '@babylonjs/core/Meshes/Builders/torusBuilder';
-import type { Mesh } from '@babylonjs/core/Meshes/mesh';
+import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
 import type { AxleSpec, DamageComponentId } from '../schemas/index.ts';
@@ -212,6 +212,8 @@ export function createDetailedWheelAssembly(
   wheelSpinPivot.parent = steerPivot;
 
   const wheelMeshes: Mesh[] = [];
+  const rubber: Mesh[] = [];
+  const chrome: Mesh[] = [];
   const tireCount = axle.dualTires ? 2 : 1;
   const singleTireWidth = axle.dualTires ? axle.wheelWidthM * 0.46 : axle.wheelWidthM;
   const dualGap = axle.dualTires ? singleTireWidth * 0.56 : 0;
@@ -246,15 +248,13 @@ export function createDetailedWheelAssembly(
       },
       scene,
     );
-    tire.parent = wheelSpinPivot;
     tire.rotation.z = Math.PI / 2;
     tire.position.x = xOff;
     tire.material = mats.rubberMat;
-    wheelMeshes.push(tire);
-    allMeshes.push(tire);
+    rubber.push(tire);
 
     // Sculpted deep-lug off-road tread blocks around circumference
-    const lugCount = 12;
+    const lugCount = 24;
     for (let l = 0; l < lugCount; l++) {
       const ang = (l / lugCount) * Math.PI * 2;
       const tread = CreateBox(
@@ -262,20 +262,18 @@ export function createDetailedWheelAssembly(
         {
           width: singleTireWidth * 0.88,
           height: 0.045,
-          depth: 0.11,
+          depth: 0.085,
         },
         scene,
       );
-      tread.parent = wheelSpinPivot;
       tread.position.set(
         xOff,
         Math.cos(ang) * (axle.wheelRadiusM - 0.015),
         Math.sin(ang) * (axle.wheelRadiusM - 0.015),
       );
-      tread.rotation.x = -ang;
+      tread.rotation.x = ang;
       tread.material = mats.rubberMat;
-      wheelMeshes.push(tread);
-      allMeshes.push(tread);
+      rubber.push(tread);
     }
 
     // Rim + hubcap on outer tire
@@ -305,12 +303,10 @@ export function createDetailedWheelAssembly(
         },
         scene,
       );
-      hub.parent = wheelSpinPivot;
       hub.rotation.z = Math.PI / 2;
       hub.position.x = xOff + sideSign * (singleTireWidth * 0.48);
       hub.material = mats.chromeMat;
-      wheelMeshes.push(hub);
-      allMeshes.push(hub);
+      chrome.push(hub);
 
       const lugBoltCount = 8;
       for (let b = 0; b < lugBoltCount; b++) {
@@ -320,7 +316,6 @@ export function createDetailedWheelAssembly(
           { height: 0.04, diameter: 0.032, tessellation: 6 },
           scene,
         );
-        lug.parent = wheelSpinPivot;
         lug.rotation.z = Math.PI / 2;
         lug.position.set(
           xOff + sideSign * (singleTireWidth * 0.49),
@@ -328,9 +323,18 @@ export function createDetailedWheelAssembly(
           Math.sin(bAng) * (axle.wheelRadiusM * 0.36),
         );
         lug.material = mats.chromeMat;
-        wheelMeshes.push(lug);
-        allMeshes.push(lug);
+        chrome.push(lug);
       }
+    }
+  }
+
+  // Merge in wheel space before parenting so the chassis transform is applied once.
+  for (const parts of [rubber, chrome]) {
+    const merged = Mesh.MergeMeshes(parts, true);
+    for (const mesh of merged ? [merged] : parts) {
+      mesh.parent = wheelSpinPivot;
+      wheelMeshes.push(mesh);
+      allMeshes.push(mesh);
     }
   }
 
