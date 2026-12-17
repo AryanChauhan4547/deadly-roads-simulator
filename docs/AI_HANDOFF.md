@@ -10,7 +10,7 @@ links there instead of duplicating them.
 ## Current branch state
 - Graphics/UI: `muse/graphics-ui-overhaul` — Milestone 1 (rendering/IBL/ACES,
   UI design system + cinematic menu/HUD, PBR materials) implemented and
-  validated; see `graphics-overhaul/MILESTONE_REPORT.md` and screenshots in
+  validated and pushed to `origin/muse/graphics-ui-overhaul` (verified at `5eb5175`, 2026-12-17); see `graphics-overhaul/MILESTONE_REPORT.md` and screenshots in
   `graphics-overhaul/screenshots/`.
 - Vehicle physics: separate worktree/branch `muse/vehicle-physics` (Codex).
   Do not overwrite `src/physics/*` from the graphics branch.
