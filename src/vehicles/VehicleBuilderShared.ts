@@ -97,7 +97,7 @@ export function createSharedVehicleMaterials(
     darkSteelMat: createPbrMaterial(scene, `${prefix}-dark-steel`, '#2a303a', 0.55, 0.55),
     rubberMat: createPbrMaterial(scene, `${prefix}-rubber`, '#17191d', 0.05, 0.88),
     alloyRimMat: createPbrMaterial(scene, `${prefix}-rim`, '#94a3b8', 0.78, 0.32),
-    glassMat: createPbrMaterial(scene, `${prefix}-glass`, '#1a2d3d', 0.12, 0.08, 0.36),
+    glassMat: createPbrMaterial(scene, `${prefix}-glass`, '#1a2d3d', 0.12, 0.08, 0.16),
     interiorTrimMat: createPbrMaterial(scene, `${prefix}-interior`, '#191d24', 0.08, 0.78),
     seatFabricMat: createPbrMaterial(scene, `${prefix}-seat`, '#2b313c', 0.04, 0.86),
     crateWoodMat: createPbrMaterial(scene, `${prefix}-crate`, '#8b5e34', 0.05, 0.82),

@@ -603,8 +603,9 @@ export function buildGarudaTruckBundle(
     rhdXOffset,
     baseY: driverBaseY,
     baseZ: driverBaseZ,
-    cabCameraOffset: new Vector3(0, 1.06, -0.08),
-    cabLookOffset: new Vector3(0, 0.96, 12.0),
+    // Keep the eye point inside the cab shell, ahead of the rear wall and behind the wheel.
+    cabCameraOffset: new Vector3(0, 0.98, -0.25),
+    cabLookOffset: new Vector3(0, 0.80, 8.0),
     seatGroup,
     steeringColumnPivot,
     steeringWheelPivot,
