@@ -176,3 +176,14 @@ describe('RoadGraphSampler & MountainHeightField (Himalayan Corridor)', () => {
     ).toThrow(/totalMainLengthM/);
   });
 });
+
+it('cuts the Baltal turnout into the wall without extending the cliff lip', () => {
+  const graph = createHimalayanRoadGraphSampler();
+  const field = new MountainHeightField(graph);
+  for (const t of [0.34,0.35]) {
+    const s = graph.sampleSegment('seg-main-01',t);
+    const surface = (x: number) => field.sampleSurfaceInfo(s.worldPos.x+x*s.right.x,s.worldPos.z+x*s.right.z);
+    expect(surface(3.8).height).toBeLessThan(s.worldPos.y-1);
+    if (t === 0.34) expect(surface(-4).isRoad).toBe(true);
+  }
+});

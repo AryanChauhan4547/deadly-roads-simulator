@@ -49,6 +49,7 @@ interface SpatialRoadEntry {
   rightX: number;
   rightZ: number;
   halfWidth: number;
+  offset: number;
   cliffSide: CliffSide;
   surface: SurfaceType;
 }
@@ -217,6 +218,7 @@ export class MountainHeightField {
           rightX: s.right.x,
           rightZ: s.right.z,
           halfWidth: s.widthM * 0.5,
+          offset: s.shelfOffsetM ?? 0,
           cliffSide: s.cliffSide,
           surface: s.surface,
         };
@@ -435,6 +437,11 @@ export class MountainHeightField {
     }
 
     // Check secondary cluster (switchback leg or junction merge)
+    // The nearest candidate can change as buckets are traversed.
+    if (bestBIdx !== -1 && this.entries[bestAIdx].segmentIdx === this.entries[bestBIdx].segmentIdx &&
+      Math.abs(this.entries[bestAIdx].sNorm - this.entries[bestBIdx].sNorm) * this.entries[bestAIdx].segmentLengthM < 75) {
+      bestBIdx = -1;
+    }
     if (bestBIdx !== -1 && bestBDistSq < searchRadius * searchRadius) {
       const refB = this.refineNearestOnSegment(bestBIdx, x, z);
       const shoulderHalfB = refB.halfWidth + 0.45;
@@ -509,7 +516,7 @@ export class MountainHeightField {
       localShelfY = refA.y + microRock * 1.4;
     } else if (isDropoffSide) {
       // Sheer Himalayan cliff dropoff directly off the road edge (ZERO barriers/ledges)
-      localShelfY = refA.y - 0.35 - Math.pow(beyondEdge, 1.38) * 1.45 + microRock * 2.2;
+      localShelfY = refA.y - 0.35 - Math.pow(beyondEdge, 1.38) * 1.45 + microRock * 2.2 * smoothstep(0, 4, beyondEdge);
     } else {
       // Steep cut Himalayan rock wall rising sharply on inner side
       localShelfY = refA.y + 0.28 + Math.pow(beyondEdge, 1.18) * 1.12 + microRock * 3.4;
@@ -604,7 +611,8 @@ export class MountainHeightField {
         bestX = px;
         bestZ = pz;
         bestY = lerp(a.y, b.y, t);
-        bestHalfW = lerp(a.halfWidth, b.halfWidth, t);
+        bestHalfW = lerp(a.halfWidth, b.halfWidth, t)
+          + Math.sign(dx*a.rightX + dz*a.rightZ) * lerp(a.offset, b.offset, t);
         const rx = lerp(a.rightX, b.rightX, t);
         const rz = lerp(a.rightZ, b.rightZ, t);
         const rLen = Math.hypot(rx, rz) || 1;

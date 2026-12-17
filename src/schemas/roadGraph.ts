@@ -55,6 +55,7 @@ export interface RoadSample {
   right: Vec3;
   normal: Vec3;
   widthM: number;
+  shelfOffsetM?: number;
   surface: SurfaceType;
   cliffSide: CliffSide;
   isPassingBay: boolean;

@@ -264,6 +264,7 @@ export class RoadGraphSampler implements IRoadGraphQuery {
       right,
       normal,
       widthM,
+      shelfOffsetM: (a.shelfOffsetM ?? 0) * (1-alpha) + (b.shelfOffsetM ?? 0) * alpha,
       surface: nearest.surface,
       cliffSide: nearest.cliffSide,
       isPassingBay: a.isPassingBay || b.isPassingBay,
@@ -323,9 +324,9 @@ export class RoadGraphSampler implements IRoadGraphQuery {
 
     let cliffEdgeDistM: number;
     if (s.cliffSide === 'right') {
-      cliffEdgeDistM = halfW - lateralOffsetM;
+      cliffEdgeDistM = halfW - lateralOffsetM + (s.shelfOffsetM ?? 0);
     } else if (s.cliffSide === 'left') {
-      cliffEdgeDistM = halfW + lateralOffsetM;
+      cliffEdgeDistM = halfW + lateralOffsetM - (s.shelfOffsetM ?? 0);
     } else if (s.cliffSide === 'both') {
       cliffEdgeDistM = halfW - Math.abs(lateralOffsetM);
     } else {
@@ -565,6 +566,7 @@ export class RoadGraphSampler implements IRoadGraphQuery {
 
       const baseWidth = this.evalWidthProfile(seg, sNorm);
       let widthM = baseWidth;
+      let shelfOffsetM = 0;
       let isPassingBay = false;
       let activeBayId: string | null = null;
 
@@ -577,6 +579,8 @@ export class RoadGraphSampler implements IRoadGraphQuery {
           const bayWidth = baseWidth + Math.max(0, bay.bayWidthM - baseWidth) * bell;
           if (bayWidth > widthM) {
             widthM = bayWidth;
+            const wallSide = seg.cliffSide === 'right' ? -1 : seg.cliffSide === 'left' ? 1 : 0;
+            shelfOffsetM = wallSide * (bay.side === 'wall' ? 1 : -1) * (widthM-baseWidth)/2;
           }
           if (bell > 0.35) {
             isPassingBay = true;
@@ -597,6 +601,7 @@ export class RoadGraphSampler implements IRoadGraphQuery {
         right,
         normal,
         widthM,
+        shelfOffsetM,
         surface,
         cliffSide,
         isPassingBay,
@@ -680,6 +685,7 @@ export class RoadGraphSampler implements IRoadGraphQuery {
       right: { ...s.right },
       normal: { ...s.normal },
       widthM: s.widthM,
+      shelfOffsetM: s.shelfOffsetM ?? 0,
       surface: s.surface,
       cliffSide: s.cliffSide,
       isPassingBay: s.isPassingBay,

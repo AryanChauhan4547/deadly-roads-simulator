@@ -123,3 +123,5 @@ Unlocks on first `pointerdown`, `keydown`, or `touchstart` and synthesizes 8 con
 ## Driving audit
 
 Active road triangles split down to 0.7 m maximum edge length on the shelf. Render and Havok use one mesh. Normal maps use height differences. The origin manager owns player rebasing. Keyboard driving still requires steering through the opening bend. Full corridor certification is pending.
+
+Wall-side passing bays widen toward the cut. Wheel contact forces follow terrain normals so steep banks cannot provide vertical suspension support. Off-road falls still require explicit recovery.

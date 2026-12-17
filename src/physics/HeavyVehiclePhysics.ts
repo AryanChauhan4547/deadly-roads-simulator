@@ -525,6 +525,7 @@ export class HeavyVehiclePhysics {
       const comps: [number, number] = [0, 0];
       const forces: [number, number] = [0, 0];
       const hitPoints: [Vector3, Vector3] = [Vector3.Zero(), Vector3.Zero()];
+      const normals = [Vector3.Up(), Vector3.Up()];
 
       for (let sideIdx = 0; sideIdx < 2; sideIdx++) {
         const wheelIdx = axleIdx * 2 + sideIdx;
@@ -594,6 +595,7 @@ export class HeavyVehiclePhysics {
           comps[sideIdx] = compression;
           forces[sideIdx] = springForce;
           hitPoints[sideIdx].copyFrom(hitPoint);
+          normals[sideIdx].copyFrom(hitNormal).normalize();
 
           this.wheelGrounded[wheelIdx] = true;
           this.wheelNormalLoadsN[wheelIdx] = springForce;
@@ -615,14 +617,14 @@ export class HeavyVehiclePhysics {
 
       if (this.wheelGrounded[axleIdx * 2]) {
         this.applyWorldForceAtPoint(
-          this.tmpUp.scale(fLeft),
+          normals[0].scale(fLeft),
           hitPoints[0],
           safeDt,
         );
       }
       if (this.wheelGrounded[axleIdx * 2 + 1]) {
         this.applyWorldForceAtPoint(
-          this.tmpUp.scale(fRight),
+          normals[1].scale(fRight),
           hitPoints[1],
           safeDt,
         );
@@ -885,7 +887,8 @@ export class HeavyVehiclePhysics {
     if (groundedCount > 0) {
       if (speedAbs < 1.2) {
         // Low-speed lateral damping & smooth kinematic yaw
-        totalLatForce += -vRight * this.totalMassKg * 8.5;
+        const limit = effectiveMu * normalLoadForTraction;
+        totalLatForce += clamp(-vRight * this.totalMassKg * 8.5, -limit, limit);
         const targetYawRate = (vForward / Math.max(2.0, this.spec.wheelbaseM)) * Math.tan(this.steerAngleRad);
         yawTorqueNm = (targetYawRate - this.tmpAngVel.y) * this.inertiaTensor.y * 8.0;
 
@@ -1149,8 +1152,8 @@ export class HeavyVehiclePhysics {
       dx * roadSample.right.x + dy * roadSample.right.y + dz * roadSample.right.z;
     const halfRoad = roadSample.widthM * 0.5;
     const halfVeh = this.spec.widthM * 0.5;
-    const distRight = halfRoad - signedRightM - halfVeh;
-    const distLeft = halfRoad + signedRightM - halfVeh;
+    const distRight = halfRoad - signedRightM - halfVeh + (roadSample.shelfOffsetM ?? 0);
+    const distLeft = halfRoad + signedRightM - halfVeh - (roadSample.shelfOffsetM ?? 0);
 
     let raw = 25;
     if (roadSample.cliffSide === 'right') raw = distRight;
