@@ -151,6 +151,7 @@ export class GameController {
     recentAlerts: [],
   };
   private audioVolume = 0.72;
+  private lastRiders?: ReturnType<MissionManager['getState']>['riders'];
   private orbitYaw = 0.55;
   private readonly camPosSmoothed = new Vector3();
   private readonly camLookSmoothed = new Vector3();
@@ -347,7 +348,7 @@ export class GameController {
           : 0;
     const initialPax =
       activeMission.type === 'passenger'
-        ? Math.min(activeMission.passengerCount, spec.passengerCapacity)
+        ? Math.min(this.missionManager.getState().aboardPassengers, spec.passengerCapacity)
         : 0;
 
     this.vehiclePhysics = new HeavyVehiclePhysics(spec, {
@@ -386,6 +387,7 @@ export class GameController {
     this.vehicleBundle.setCargoLoadRatio(
       spec.maxPayloadKg > 0 ? Math.min(1, initialCargoKg / spec.maxPayloadKg) : 0,
     );
+    this.lastRiders = undefined;
     this.vehicleBundle.setPassengerCount(initialPax);
 
     this.vehicleAnim = new VehicleAnimationController(scene, this.vehicleBundle, spec);
@@ -537,7 +539,21 @@ export class GameController {
     this.lastCollisionImpulse = 0;
 
     if (this.vehicleBundle.category === 'bus') {
-      this.vehicleBundle.setPassengerCount(missionState.aboardPassengers);
+      const riders = missionState.riders;
+      if (riders && this.lastRiders !== riders) {
+        this.lastRiders = riders;
+        let baggage = 0, x = 0, z = 0;
+        this.vehicleBundle.dynamicLoad.passengerMeshes.forEach((mesh, seat) => {
+          const rider = riders.find(r => r.seat === seat);
+          mesh.isVisible = !!rider;
+          for (const child of mesh.getChildMeshes()) child.isVisible = !!rider;
+          if (!rider) return;
+          baggage += rider.luggageKg;
+          x += mesh.position.x * (72 + rider.luggageKg);
+          z += mesh.position.z * (72 + rider.luggageKg);
+        });
+        this.vehiclePhysics.setCabinLoad(baggage, riders.length, {x,z});
+      }
     }
     if (missionState.status === 'completed' && missionState.earnedCredits > 0) {
       const mId = this.missionManager.getActiveSpec().id;
@@ -549,7 +565,7 @@ export class GameController {
       if (!prevRating || rankOrder[missionState.rating] > rankOrder[prevRating]) {
         this.saveGame.bestMissionRatings[mId] = missionState.rating;
       }
-      this.saveGame.credits += missionState.earnedCredits;
+      this.saveGame.credits += this.missionManager.takeReward();
       // Avoid re-granting credits on subsequent ticks by zeroing mission reward once banked
       missionState.earnedCredits = 0;
       void this.persistSaveNow();
@@ -620,7 +636,7 @@ export class GameController {
       }
     }
 
-    if (snap || !this.camSmoothedReady || this.cameraMode === 'cab' || this.cameraMode === 'hood') {
+    if (snap || !this.camSmoothedReady || this.cameraMode === 'cab' || this.cameraMode === 'hood' || this.cameraMode === 'passenger' || this.cameraMode === 'wheel') {
       this.camPosSmoothed.copyFrom(desiredPos);
       this.camLookSmoothed.copyFrom(desiredLook);
       this.camSmoothedReady = true;
@@ -864,8 +880,9 @@ export class GameController {
   }
 
   public cycleCameraMode(): void {
-    const idx = CAMERA_ORDER.indexOf(this.cameraMode);
-    this.cameraMode = CAMERA_ORDER[(idx + 1) % CAMERA_ORDER.length];
+    const modes: readonly CameraMode[] = this.vehicleBundle?.category === 'bus'
+      ? [...CAMERA_ORDER, 'wheel', 'passenger'] : [...CAMERA_ORDER, 'wheel'];
+    this.cameraMode = modes[(modes.indexOf(this.cameraMode) + 1) % modes.length];
     this.camSmoothedReady = false;
     this.updateCamera(0.016, true);
     this.emitUiState();

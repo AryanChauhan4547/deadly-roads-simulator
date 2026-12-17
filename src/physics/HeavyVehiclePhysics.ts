@@ -120,6 +120,12 @@ export class HeavyVehiclePhysics {
 
   private cargoKg: number;
   private passengerCount: number;
+  private cabinMoment = {x: 0, z: 0};
+
+  public setCabinLoad(luggageKg: number, count: number, moment: {x: number; z: number}): void {
+    this.cabinMoment = moment;
+    this.setPayload(luggageKg, count);
+  }
   private totalMassKg: number;
   private centerOfMassOffset: Vec3;
   private inertiaTensor: Vec3;
@@ -320,9 +326,9 @@ export class HeavyVehiclePhysics {
       0.24 * paxRatio;
 
     const centerOfMass: Vec3 = {
-      x: this.spec.centerOfMassOffset.x,
+      x: this.spec.centerOfMassOffset.x + this.cabinMoment.x / totalMass,
       y: this.spec.centerOfMassOffset.y + cgShiftY,
-      z: this.spec.centerOfMassOffset.z + cgShiftZ,
+      z: this.spec.centerOfMassOffset.z + cgShiftZ + this.cabinMoment.z / totalMass,
     };
 
     const inertia = this.computeInertiaTensor(totalMass);
@@ -679,7 +685,7 @@ export class HeavyVehiclePhysics {
     const totalDriveRatio = activeGearRatio * this.spec.finalDriveRatio * lowRangeMult;
 
     const avgWheelRadius = this.spec.axles[0].wheelRadiusM;
-    const driveInput = this.gear === -1 ? brake : throttle;
+    const driveInput = this.doorsOpen ? 0 : this.gear === -1 ? brake : throttle;
     const hasFuel = this.fuelPct > 0.01;
     const wheelOmega = vForward / avgWheelRadius;
     const coupledRpm =
@@ -769,7 +775,7 @@ export class HeavyVehiclePhysics {
     }
 
     // Air Brake PSI depletion & engine compressor recovery
-    const activeServiceBrake = this.gear === -1 ? throttle : brake;
+    const activeServiceBrake = this.doorsOpen ? 1 : this.gear === -1 ? throttle : brake;
     const brakePressed = activeServiceBrake > 0.08;
     if (brakePressed && !this.prevBrakePressed) {
       this.airPressurePsi = Math.max(0, this.airPressurePsi - 1.8);
@@ -1115,7 +1121,7 @@ export class HeavyVehiclePhysics {
           this.wipersActive = !this.wipersActive;
           break;
         case 'toggle_doors':
-          if (this.spec.category === 'bus') {
+          if (this.spec.category === 'bus' && Math.abs(this.getTelemetry().speedKmh) < 0.5) {
             this.doorsOpen = !this.doorsOpen;
           }
           break;

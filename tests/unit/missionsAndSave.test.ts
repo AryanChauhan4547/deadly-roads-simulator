@@ -126,12 +126,15 @@ describe('MissionManager & SaveManager', () => {
     const stop2 = roadGraph.getNode('node-summit-village')!;
 
     // Board at origin stop 0 (speed < 4 km/h)
-    const afterBoard = mgr.update(
-      0.2,
-      stop0.position,
-      makeTelemetry({ category: 'bus', vehicleId: busSpec.id, speedKmh: 1.5 }),
-      0,
-    );
+    const service = (position: typeof stop0.position) => {
+      const bus = makeTelemetry({ category: 'bus', vehicleId: busSpec.id, speedKmh: 0, doorsOpen: true });
+      const before = mgr.getState();
+      for (let i = 0; i < 6; i++) mgr.update(0.25,position,{...bus,doorsOpen:false},0);
+      expect(mgr.getState().aboardPassengers).toBe(before.aboardPassengers);
+      for (let i = 0; i < 78; i++) mgr.update(0.25,position,bus,0);
+      return mgr.getState();
+    };
+    const afterBoard = service(stop0.position);
     expect(afterBoard.stopsCompleted).toBe(1);
     expect(afterBoard.currentStopIdx).toBe(1);
     expect(afterBoard.aboardPassengers).toBe(26);
@@ -157,23 +160,15 @@ describe('MissionManager & SaveManager', () => {
     expect(scared.panicLevel).toBe('terrified');
 
     // Intermediate stop at Chorten Tea-House Shelter
-    const midStop = mgr.update(
-      0.2,
-      stop1.position,
-      makeTelemetry({ category: 'bus', vehicleId: busSpec.id, speedKmh: 2.0 }),
-      0,
-    );
+    const midStop = service(stop1.position);
+    expect(new Set(midStop.riders?.map(r => r.seat)).size).toBe(26);
+    expect(midStop.riders?.filter(r => r.ticket.startsWith(stop1.id))).toHaveLength(13);
     expect(midStop.stopsCompleted).toBe(2);
     expect(midStop.currentStopIdx).toBe(2);
     expect(midStop.aboardPassengers).toBe(26);
 
     // Final alighting at Gompa Summit Village
-    const finished = mgr.update(
-      0.2,
-      stop2.position,
-      makeTelemetry({ category: 'bus', vehicleId: busSpec.id, speedKmh: 1.0 }),
-      0,
-    );
+    const finished = service(stop2.position);
     expect(finished.status).toBe('completed');
     expect(finished.stopsCompleted).toBe(3);
     expect(finished.aboardPassengers).toBe(0);

@@ -12,7 +12,7 @@ import type { RockfallRuntimeState, WeatherId } from './weather.ts';
 import type { Quat, SurfaceType, Vec3 } from './world.ts';
 
 export type RendererBackend = 'webgpu' | 'webgl2';
-export type CameraMode = 'chase' | 'cab' | 'hood' | 'orbit';
+export type CameraMode = 'chase' | 'cab' | 'hood' | 'orbit' | 'passenger' | 'wheel';
 export type TurnSignalState = 'none' | 'left' | 'right';
 
 export interface VehicleTelemetry {

@@ -35,6 +35,8 @@ export interface MissionRuntimeState {
   currentStopIdx: number;
   stopsCompleted: number;
   aboardPassengers: number;
+  riders?: { ticket: string; seat: number; destination: string; luggageKg: number }[];
+  boardingSeconds?: number;
   cargoIntegrityPct: number;
   passengerComfortPct: number;
   panicLevel: PanicLevel;

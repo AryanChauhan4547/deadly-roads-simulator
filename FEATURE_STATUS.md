@@ -49,3 +49,7 @@
 ## Unreleased repair branch
 
 Wheel hubs now follow contact travel. Each wheel integrates a rolling speed estimate with yaw, steering, slip and brake lock. Turbo derating above 1,800 m is approximate. These are uncalibrated models.
+
+## Coach service
+
+Stop within 24 m at under 0.5 km/h and open the doors with G. Each ticket takes 0.75 simulated seconds. Close doors to regain drive. The manifest supplies luggage and seat moments. Cycle C past orbit for wheel and bus interior views. Passenger figures and reactions are provisional.

@@ -47,6 +47,8 @@ const CAMERA_LABELS: Record<CameraMode, string> = {
   cab: 'Cab',
   hood: 'Hood',
   orbit: 'Orbit',
+  wheel: 'Wheel',
+  passenger: 'Passenger',
 };
 
 const WEATHER_LABELS: Record<WeatherId, string> = {
@@ -377,7 +379,7 @@ export const GameplayHud: React.FC<GameplayHudProps> = ({
             <div className="dr-hud-card" data-testid="hud-passenger-card">
               <div className="dr-row-between" style={{ marginBottom: 6 }}>
                 <span className="dr-hud-metric-label">
-                  Passengers ({missionState.aboardPassengers})
+                  Passengers ({missionState.aboardPassengers}) · G for doors
                 </span>
                 <span
                   className={PANIC_BADGE_CLASSES[missionState.panicLevel]}

@@ -32,7 +32,7 @@ const DEFAULT_FALLBACK_MISSION: MissionSpec =
 const CARGO_FINISH_RADIUS_M = 28;
 const CARGO_FINISH_MAX_SPEED_KMH = 8;
 const PASSENGER_STOP_RADIUS_M = 24;
-const PASSENGER_STOP_MAX_SPEED_KMH = 4;
+const PASSENGER_STOP_MAX_SPEED_KMH = 0.5;
 
 function clamp(v: number, min: number, max: number): number {
   return v < min ? min : v > max ? max : v;
@@ -115,6 +115,7 @@ export class MissionManager {
       currentStopIdx: initialStopIdx,
       stopsCompleted: 0,
       aboardPassengers: 0,
+      riders: [],
       cargoIntegrityPct: 100,
       passengerComfortPct: 100,
       panicLevel: 'calm',
@@ -148,6 +149,12 @@ export class MissionManager {
       this.activeSpec.type === 'passenger' ? this.activeSpec.passengerCount : 0;
     this.state = { ...snapshot };
     this.emitUpdate();
+  }
+
+  public takeReward(): number {
+    const credits = this.state.earnedCredits;
+    this.state.earnedCredits = 0;
+    return credits;
   }
 
   public recordRecovery(): void {
@@ -382,18 +389,32 @@ export class MissionManager {
       if (stopNode) {
         const dist = vec3Distance(playerWorldPos, stopNode.position);
         const stopped = Math.abs(telemetry.speedKmh) < PASSENGER_STOP_MAX_SPEED_KMH;
-        if (dist <= PASSENGER_STOP_RADIUS_M && stopped) {
-          const isFinalStop = this.state.currentStopIdx >= stops.length - 1;
+        if (dist <= PASSENGER_STOP_RADIUS_M && stopped && telemetry.doorsOpen) {
+          const idx = this.state.currentStopIdx;
+          const final = idx === stops.length - 1;
+          const riders = this.state.riders ?? Array.from({length: this.state.aboardPassengers},
+            (_,seat) => ({ticket: 'legacy-' + seat, seat, destination: stops[stops.length-1], luggageKg: 0}));
+          this.state.boardingSeconds = (this.state.boardingSeconds ?? 0) + dtS;
+          if (this.state.boardingSeconds < 0.75) return false;
+          this.state.boardingSeconds -= 0.75;
+          const leaving = riders.find(r => final || r.destination === targetNodeId);
+          if (leaving) {
+            this.state.riders = riders.filter(r => r !== leaving);
+          } else if (!final && riders.length < this.targetPassengerCapacity) {
+            let seat = 0;
+            while (riders.some(r => r.seat === seat)) seat++;
+            const destination = stops[idx + 1 + seat % (stops.length - idx - 1)];
+            const ticket = {ticket: targetNodeId + '-' + seat, seat, destination, luggageKg: 3 + seat % 12};
+            this.state.riders = [...riders, ticket];
+          } else this.state.riders = riders;
+          this.state.aboardPassengers = this.state.riders.length;
+          if (final ? this.state.aboardPassengers > 0 : this.state.aboardPassengers < this.targetPassengerCapacity) return true;
           this.state.stopsCompleted += 1;
-
-          if (isFinalStop) {
-            this.state.aboardPassengers = 0;
+          this.state.boardingSeconds = 0;
+          if (final) {
             this.completeMission(this.state.passengerComfortPct);
             return true;
           }
-
-          // Board at origin or exchange mountaineers at intermediate stops
-          this.state.aboardPassengers = this.targetPassengerCapacity;
           this.state.currentStopIdx += 1;
           return true;
         }

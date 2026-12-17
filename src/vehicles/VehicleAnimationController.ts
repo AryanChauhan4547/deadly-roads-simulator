@@ -159,6 +159,15 @@ export class VehicleAnimationController {
       this.bundle.busDoors.rearLeafPivot.rotation.y = -swingAngle;
     }
 
+    if (cameraMode === 'passenger' || cameraMode === 'orbit') {
+      for (const [i, torso] of this.bundle.dynamicLoad.passengerMeshes.entries()) {
+        if (!torso.isVisible) continue;
+        const response = 1 - Math.exp(-safeDt * (4 + i % 5));
+        torso.rotation.x += (telemetry.brake * 0.26 - torso.rotation.x) * response;
+        torso.rotation.z += (telemetry.steerAngleRad * 0.35 - torso.rotation.z) * response;
+      }
+    }
+
     // 5. Dashboard gauge needles (angles rotate around local Z from driver POV)
     const maxSpeed = this.bundle.category === 'bus' ? 100 : 110;
     const speedNorm = clamp(telemetry.speedKmh / maxSpeed, 0, 1);
