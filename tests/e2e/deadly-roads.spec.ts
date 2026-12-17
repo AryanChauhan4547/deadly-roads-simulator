@@ -174,6 +174,8 @@ test.describe('Deadly Roads Vertical Slice E2E & Telemetry', () => {
     expect((await getDebugSnapshot(page)).cameraMode).toBe('orbit');
     await expect(cameraBtn).toContainText('Orbit');
 
+    await cameraBtn.click();
+    await expect(cameraBtn).toContainText('Wheel');
     // Return to Chase camera and advance slightly for clean driving screenshot
     await cameraBtn.click();
     await page.evaluate(() => {

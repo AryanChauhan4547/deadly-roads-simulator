@@ -117,7 +117,8 @@ Orchestrated by **`LivingWorldEngine`** (`src/ai/LivingWorldEngine.ts`):
 | Manual Gear Down / Up | `,` / `.` | Works alongside or independent of Auto-Shift |
 | Headlights / Hazards / Signals | `F` / `Z` / `Q` & `E` | Required in night/fog blind corners |
 | Horn / Wipers / Bus Doors / LHD-RHD | `H` / `V` / `G` / `T` | Horn scatters wildlife and signals AI at blind turns |
-| Cycle Camera | `C` | Cycles `Chase` → `Cab (Cockpit)` → `Hood` → `Orbit` |
+| Cycle Camera | `C` | Cycles `Chase` → `Cab (Cockpit)` → `Hood` → `Orbit` → `Wheel` → `Passenger` (bus only) |
+| Orbit camera | Drag on scene / scroll | Rotate and tilt with mouse or touch. Scroll to zoom. |
 | Toggle No-HUD Mode | `Shift + H` | Clean immersive view with unobtrusive restore button |
 | Dev AI & Rockfall Inspector | `F9` | Inspect live AI states, FPS/memory, trigger rockfalls/weather |
 | Recovery Dispatch / Pause Menu | `R` / `Esc` | Winch/Tow dispatch & Main Menu |

@@ -76,3 +76,7 @@ Road shows conditions, More opens settings and recovery, Systems exposes gauges 
 ## Havok steering regression for #1
 
 Run npm run build, start npm run preview on 4173, then run node scripts/turn-audit.mjs. Headed Chromium uses W with 1.2 seconds of deterministic advancement followed by A or D with 0.75 seconds of advancement. Live frames may also occur between input events. On d259f3c both vehicles slid about 0.53–0.56 m sideways with only about 0.000022 rad of heading change. Passing unit mass moments to Havok with chassis-aligned axes produced about ±0.177 rad for cargo and ±0.129 rad for passenger. All four checks and 31 unit/integration tests passed locally. Recheck pitch, roll, braking, collisions and full routes because all rotational axes changed. Keep mass-scaled moments in the analytical integrator.
+
+## Orbit controls
+
+GameController.bindOrbitControls handles canvas drag and wheel zoom in Orbit. The terrain check samples the destination only. Intervening cliffs can still obstruct the camera. Compare docs/gameplay/orbit-start.jpg and orbit-drag.jpg from headed Chromium at 960×540. Mouse drag and scroll verified. Physical touchscreen verification remains open. Build, 31 unit/integration tests and both desktop visible Playwright cases passed locally (32.8 s for Playwright).

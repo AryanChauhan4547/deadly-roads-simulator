@@ -117,6 +117,7 @@ export const App: React.FC = () => {
           height: '100vh',
           display: 'block',
           outline: 'none',
+          touchAction: uiState?.debugSnapshot.cameraMode === 'orbit' ? 'none' : 'auto',
         }}
       />
 

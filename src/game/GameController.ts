@@ -155,6 +155,40 @@ export class GameController {
   private audioVolume = 0.72;
   private lastRiders?: ReturnType<MissionManager['getState']>['riders'];
   private orbitYaw = 0.55;
+  private orbitPitch = 0.28;
+  private orbitRadius = 13.5;
+
+  private bindOrbitControls(): void {
+    const canvas = this.canvas;
+    const events = new AbortController();
+    const { signal } = events;
+    let drag: { id: number; x: number; y: number } | undefined;
+    const active = () => this.cameraMode === 'orbit' && !this.inMenu && !this.paused;
+    canvas.addEventListener('pointerdown', e => {
+      if (!active() || drag || e.button !== 0) return;
+      canvas.setPointerCapture(e.pointerId);
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    }, { signal });
+    canvas.addEventListener('pointermove', e => {
+      if (!active() || drag?.id !== e.pointerId) return;
+      this.orbitYaw -= (e.clientX - drag.x) * 0.007;
+      this.orbitPitch = Math.max(0.04, Math.min(1.25,
+        this.orbitPitch + (e.clientY - drag.y) * 0.006));
+      drag.x = e.clientX;
+      drag.y = e.clientY;
+    }, { signal });
+    canvas.addEventListener('lostpointercapture', e => {
+      if (drag?.id === e.pointerId) drag = undefined;
+    }, { signal });
+    canvas.addEventListener('wheel', e => {
+      if (!active() || e.ctrlKey) return;
+      e.preventDefault();
+      const pixels = e.deltaY * (e.deltaMode === 0 ? 1 : e.deltaMode === 1 ? 16 : canvas.clientHeight);
+      this.orbitRadius = Math.max(8, Math.min(25, this.orbitRadius * Math.exp(pixels * 0.001)));
+    }, { passive: false, signal });
+    this.unsubs.push(() => events.abort());
+  }
+
   private readonly camPosSmoothed = new Vector3();
   private readonly camLookSmoothed = new Vector3();
   private camSmoothedReady = false;
@@ -163,6 +197,7 @@ export class GameController {
   constructor(canvas: HTMLCanvasElement, onUiState: (state: UIStateSnapshot) => void) {
     this.canvas = canvas;
     this.onUiState = onUiState;
+    this.bindOrbitControls();
   }
 
   public async init(): Promise<void> {
@@ -604,15 +639,15 @@ export class GameController {
     if (!this.vehicleBundle || !this.camera) return;
 
     if (this.cameraMode === 'orbit') {
-      this.orbitYaw += dt * 0.3;
       const rootPos = this.vehicleBundle.chassisRoot.position;
-      const r = 13.5;
-      const targetPos = new Vector3(
-        rootPos.x + Math.sin(this.orbitYaw) * r,
-        rootPos.y + 4.4,
-        rootPos.z + Math.cos(this.orbitYaw) * r,
-      );
+      const radius = this.orbitRadius * Math.cos(this.orbitPitch);
+      const x = rootPos.x + Math.sin(this.orbitYaw) * radius;
+      const z = rootPos.z + Math.cos(this.orbitYaw) * radius;
+      const origin = this.originManager.getOriginOffset();
+      const ground = this.heightField.sampleGroundHeight(x + origin.x, z + origin.z) - origin.y;
       const lookAt = new Vector3(rootPos.x, rootPos.y + 1.4, rootPos.z);
+      const targetPos = new Vector3(x,
+        Math.max(ground + 0.65, lookAt.y + this.orbitRadius * Math.sin(this.orbitPitch)), z);
       if (snap || !this.camSmoothedReady) {
         this.camPosSmoothed.copyFrom(targetPos);
         this.camLookSmoothed.copyFrom(lookAt);
