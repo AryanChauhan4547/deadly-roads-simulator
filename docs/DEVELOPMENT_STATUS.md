@@ -39,3 +39,6 @@ unchanged at 77/110 (traffic was already counted; quality improved within it).
 
 ## M4b (2026-12-18)
 Truck steering actually turns (browser heading evidence), 60 FPS render lock default, recovery dialog removed/gated. 73/73 unit tests, typecheck+build pass, zero console errors in browser QA. Mac GPU FPS unverified.
+
+## Milestone 5 (2026-12-18)
+AI cap 5 + side-pass-first negotiation; outer-damage-only (internal damage off, no speed effect); fleet GLBs regenerated Blender-grade parametric (not Blender-made, Blender unavailable); visual sky/foliage/terrain contrast pass; browser frame generation (async timewarp reprojection, Settings Off/Auto/On default Auto, honest rendered-vs-presented telemetry, not DLSS). Typecheck clean, 97/97 tests, fleet 150/150, build pass. Mac GPU FPS/frame-gen engagement unverified. Report: docs/graphics-overhaul/MILESTONE5_REPORT.md

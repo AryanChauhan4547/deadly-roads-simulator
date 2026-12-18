@@ -325,8 +325,10 @@ export class SkyAndDayNightSystem {
   private nightActive = false;
   private currentTimeHours = 9.5;
 
-  private readonly cDayZenith = new Color3(0.12, 0.37, 0.67);
-  private readonly cDayHorizon = new Color3(0.56, 0.77, 0.92);
+  // M5: deeper high-altitude zenith + cleaner horizon so the sky stops
+  // reading as washed-out pale blue in chase view.
+  private readonly cDayZenith = new Color3(0.05, 0.26, 0.62);
+  private readonly cDayHorizon = new Color3(0.42, 0.68, 0.9);
   private readonly cDayGround = new Color3(0.23, 0.27, 0.3);
   private readonly cGoldenZenith = new Color3(0.16, 0.22, 0.4);
   private readonly cGoldenHorizon = new Color3(0.95, 0.56, 0.32);

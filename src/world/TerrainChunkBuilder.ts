@@ -198,10 +198,10 @@ export class TerrainChunkBuilder {
             r = 0.57 + meso * 0.035 + macro * 0.02;
             g = 0.49 + meso * 0.03 + macro * 0.015;
             b = 0.38 + meso * 0.022;
-            const rutDark = 1 - rutBand * 0.26;
+            const rutDark = 1 - rutBand * 0.38;
             r *= rutDark;
-            g *= rutDark * 0.99;
-            b *= 1 - rutBand * 0.19;
+            g *= rutDark * 0.98;
+            b *= 1 - rutBand * 0.28;
           }
           const edgeDark = 1 - edgeBand * 0.34;
           r *= edgeDark;
@@ -239,8 +239,10 @@ export class TerrainChunkBuilder {
           const scree = clamp01(1 - Math.abs(slope - 0.55) / 0.48);
           // Vertical gully streaks down steep faces (noise stretched in Y).
           const gully = clamp01((-fbm2D((wx + wz) * 0.016, wy * 0.0035, 2) - 0.06) * 1.9);
+          // M5: darker, higher-contrast cliff rock so valley walls read
+          // as geology instead of pale washed slopes.
           const rockLum =
-            0.345 + meso * 0.038 + macro * 0.032 - steep * 0.075 + scree * 0.085;
+            0.3 + meso * 0.05 + macro * 0.042 - steep * 0.1 + scree * 0.095;
           r = rockLum * (0.9 + band * 0.24 + bandFine * 0.09 + rust * 0.42);
           g = rockLum * (0.93 + band * 0.08 + bandFine * 0.04 + rust * 0.09);
           b = rockLum * (1.07 - band * 0.14 - bandFine * 0.05 - rust * 0.24);
@@ -259,9 +261,9 @@ export class TerrainChunkBuilder {
             clamp01(info.distToRoadEdgeM / 3.5);
           if (grassMask > 0.01) {
             const dry = clamp01((wy - 3060) / 340) * 0.65 + clamp01(meso * 1.4 + 0.2) * 0.35;
-            r = lerp(r, lerp(0.2, 0.42, dry), grassMask * 0.88);
-            g = lerp(g, lerp(0.34, 0.39, dry), grassMask * 0.88);
-            b = lerp(b, lerp(0.16, 0.22, dry), grassMask * 0.88);
+            r = lerp(r, lerp(0.14, 0.4, dry), grassMask * 0.92);
+            g = lerp(g, lerp(0.36, 0.4, dry), grassMask * 0.92);
+            b = lerp(b, lerp(0.11, 0.19, dry), grassMask * 0.92);
           }
           // Olive scrub clinging to moderate slopes below the grass line.
           const scrubMask =

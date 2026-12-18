@@ -71,3 +71,6 @@ Next: Mac physical-GPU + traffic behaviour test by Aryan.
 
 ## M4b (2026-12-18)
 Steering fixed via bicycle-model yaw drive in HeavyVehiclePhysics (Havok torque did not rotate body; heading was frozen). 60 FPS render lock default (Settings 30 FPS option kept; no speed cap). Recovery dialog gated off (RECOVERY_DIALOG_ENABLED=false, deferred to end per Aryan). Report: docs/graphics-overhaul/MILESTONE4_PHYSICS_FPS_REPORT.md. Next: Aryan Mac playtest for steering feel + real FPS.
+
+## Milestone 5 (2026-12-18)
+AI cap 5 + side-pass-first negotiation; outer-damage-only (internal damage off, no speed effect); fleet GLBs regenerated Blender-grade parametric (not Blender-made, Blender unavailable); visual sky/foliage/terrain contrast pass; browser frame generation (async timewarp reprojection, Settings Off/Auto/On default Auto, honest rendered-vs-presented telemetry, not DLSS). Typecheck clean, 97/97 tests, fleet 150/150, build pass. Mac GPU FPS/frame-gen engagement unverified. Report: docs/graphics-overhaul/MILESTONE5_REPORT.md

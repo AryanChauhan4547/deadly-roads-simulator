@@ -1031,7 +1031,9 @@ export class ProceduralPBRMaterials {
     this.materials.push(this.pineTrunkMaterial);
 
     this.pineFoliageMaterial = new PBRMaterial('mat-pine-foliage', scene);
-    this.pineFoliageMaterial.albedoColor = new Color3(0.16, 0.31, 0.17);
+    // M5: needle-speckle albedo so canopies stop reading as flat cones.
+    this.pineFoliageMaterial.albedoTexture = sets.alpineGrass.albedo;
+    this.pineFoliageMaterial.albedoColor = new Color3(0.34, 0.62, 0.34);
     // Canopy local Y spans roughly -3.3..3.3 (see pineCanopyMesh).
     this.windPlugins.push(new WindSwayPlugin(this.pineFoliageMaterial, 0.055, -3.3, 6.6));
     this.pineFoliageMaterial.bumpTexture = sets.alpineGrass.bump;

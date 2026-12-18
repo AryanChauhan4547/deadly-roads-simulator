@@ -60,3 +60,6 @@
   8.6 -> 32.8 deg in 1.6 s. Recovery modal absent. Zero console errors.
   Screenshot `m4b-steering-turn.png`. Headless FPS is CPU raster, not GPU;
   Mac 60 FPS unverified. Full E2E suite not run for M4b.
+
+## Milestone 5 (2026-12-18)
+AI cap 5 + side-pass-first negotiation; outer-damage-only (internal damage off, no speed effect); fleet GLBs regenerated Blender-grade parametric (not Blender-made, Blender unavailable); visual sky/foliage/terrain contrast pass; browser frame generation (async timewarp reprojection, Settings Off/Auto/On default Auto, honest rendered-vs-presented telemetry, not DLSS). Typecheck clean, 97/97 tests, fleet 150/150, build pass. Mac GPU FPS/frame-gen engagement unverified. Report: docs/graphics-overhaul/MILESTONE5_REPORT.md
