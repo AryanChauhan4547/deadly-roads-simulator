@@ -47,3 +47,16 @@
   'reversing to passing bay'). Menu load: zero console errors; the long
   SwiftShader QA run logged 25 console errors (not isolated; no page crash).
   Full `npm run test:e2e` suite not run for M4a — stated honestly.
+
+## 2026-12-18 — Milestone 4b steering physics + 60 FPS lock + recovery dialog removal
+- `npm run typecheck` — PASS
+- `npm run test:unit` — PASS, 16 files / 73 tests (new heading-change
+  steering regression + yaw-model sign/reverse/grip-cap assertions;
+  frame-pacing tests verify 60 FPS render cap at 60/75/120/144 Hz)
+- `npm run build` — PASS
+- Browser (Playwright Chromium + SwiftShader, Low): before fix heading
+  frozen at 8.6 deg under full lock; after fix right lock 8.6 -> 92.8 deg
+  in 4 s at ~29 km/h, left lock 8.6 -> -42 deg, partial steer
+  8.6 -> 32.8 deg in 1.6 s. Recovery modal absent. Zero console errors.
+  Screenshot `m4b-steering-turn.png`. Headless FPS is CPU raster, not GPU;
+  Mac 60 FPS unverified. Full E2E suite not run for M4b.

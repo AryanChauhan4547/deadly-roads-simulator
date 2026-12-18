@@ -148,9 +148,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
             <div className="dr-toggle-row" style={{ marginTop: 4 }}>
               <div>
-                <div style={{ fontWeight: 600, fontSize: '0.86em' }}>Mobile FPS Target</div>
+                <div style={{ fontWeight: 600, fontSize: '0.86em' }}>Frame Rate Lock</div>
                 <div style={{ fontSize: '0.75em', color: 'var(--dr-text-muted)' }}>
-                  Cap mobile thermal load at 30 FPS or run full 60 FPS
+                  Locked at 60 FPS by default on desktop and mobile; 30 FPS saves battery
                 </div>
               </div>
               <div style={{ display: 'flex', gap: 6 }}>

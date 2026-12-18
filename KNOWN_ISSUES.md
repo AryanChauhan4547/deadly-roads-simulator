@@ -41,3 +41,14 @@ This log documents verified architectural gaps, browser/headless constraints, an
 - **Multiplayer Convoys & Authoritative Physics Sync:** Deferred to Phase 5; current simulation is strictly single-player local-authoritative.
 - **Native UE5 C++ / Chaos Vehicles / MetaSounds / World Partition:** Deferred to Phase 6; current codebase targets WebGPU/WebGL2 + Havok WASM.
 - **Articulated Semi-Trailers & Multi-Corridor Streaming (>5.1 km):** Deferred to Phases 3–4; `validateVehicleSpec()` currently enforces `axles.length` of `2` or `3` per single chassis, and `RoadGraphSampler` loads the single `himalayan_route.json` graph.
+
+## Deferred to end (Aryan, 2026-12-18)
+- VEHICLE IMMOBILIZED / ENGINE DESTROYED winch/tow recovery dialog removed
+  for now ("abhi kaam ka nahi hai, end me dalenge"). Gated by
+  `RECOVERY_DIALOG_ENABLED=false` in `src/game/featureFlags.ts`; damage and
+  recovery systems remain in code, immobilization no longer traps player.
+  Re-enable at the end by flipping the flag and re-testing the modal flow.
+- Havok body angular velocity did not respond to yaw torque (~91 kNm ->
+  ~0.0001 rad/s, heading frozen); worked around with a deterministic
+  bicycle-model yaw drive in HeavyVehiclePhysics (M4b). Engine-level cause
+  not isolated.

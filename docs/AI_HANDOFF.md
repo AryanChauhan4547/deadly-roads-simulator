@@ -68,3 +68,6 @@ recycling, pedestrian/wildlife slowdown, tractor/tipper/coach AI templates.
 72/72 unit tests, typecheck+build PASS, browser negotiation evidence
 (SwiftShader). Details: graphics-overhaul/MILESTONE4_TRAFFIC_REPORT.md.
 Next: Mac physical-GPU + traffic behaviour test by Aryan.
+
+## M4b (2026-12-18)
+Steering fixed via bicycle-model yaw drive in HeavyVehiclePhysics (Havok torque did not rotate body; heading was frozen). 60 FPS render lock default (Settings 30 FPS option kept; no speed cap). Recovery dialog gated off (RECOVERY_DIALOG_ENABLED=false, deferred to end per Aryan). Report: docs/graphics-overhaul/MILESTONE4_PHYSICS_FPS_REPORT.md. Next: Aryan Mac playtest for steering feel + real FPS.

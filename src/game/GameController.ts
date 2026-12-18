@@ -1,4 +1,5 @@
 import type { BootStage } from './bootStages.ts';
+import { RECOVERY_DIALOG_ENABLED } from './featureFlags.ts';
 import { RescueDispatch } from '../ai/RescueDispatch.ts';
 import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
@@ -170,7 +171,9 @@ export class GameController {
   private readonly saveManager = new SaveManager();
   private readonly inputManager = new InputManager();
   private readonly audio = new ProceduralAudioEngine();
-  private readonly fixedLoop = new FixedTimestepLoop();
+  // Render locked to 60 FPS by default on desktop and mobile (Aryan,
+  // 2026-12-18); Settings can still select 30 FPS. Physics stays 120 Hz.
+  private readonly fixedLoop = new FixedTimestepLoop(60);
   private readonly recoverySystem = new RecoverySystem(this.eventBus);
 
   private engineManager: BabylonEngineManager | null = null;
@@ -615,7 +618,9 @@ export class GameController {
         this.saveGame.playerPose.rotationQuat,
         this.originManager.getOriginOffset(),
       );
-      this.vehiclePhysics.setImmobilized(this.saveGame.playerPose.immobilized);
+      this.vehiclePhysics.setImmobilized(
+        RECOVERY_DIALOG_ENABLED && this.saveGame.playerPose.immobilized,
+      );
     } else if (currentPose) {
       this.vehiclePhysics.placeAtWorldPose(
         currentPose.worldPos,
@@ -821,7 +826,11 @@ export class GameController {
     this.audio.update(telemetry, updatedWeather.weather, dt);
 
     // 7. Recovery & Mission progression
-    const incident = this.recoverySystem.update(dt, telemetry, newWorldPos, roadSample, this.vehiclePhysics);
+    // Recovery dialog/immobilization gated off for now (Aryan, 2026-12-18:
+    // remove it, add at the end). Systems stay in code; see featureFlags.ts.
+    const incident = RECOVERY_DIALOG_ENABLED
+      ? this.recoverySystem.update(dt, telemetry, newWorldPos, roadSample, this.vehiclePhysics)
+      : this.recoverySystem.getStatus();
     if (incident.immobilized && !this.response.call) {
       const mechanical = incident.reason === 'out_of_fuel' || incident.reason === 'engine_destroyed';
       this.response.request(roadSample, mechanical, mechanical ? 0 : this.missionManager.getState().aboardPassengers);

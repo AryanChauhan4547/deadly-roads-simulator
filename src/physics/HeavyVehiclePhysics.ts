@@ -37,6 +37,24 @@ function sign(v: number): number {
   return v >= 0 ? 1 : -1;
 }
 
+/**
+ * Bicycle-model target yaw rate (rad/s) for a steered heavy vehicle.
+ * Positive steer (D / right) at forward speed gives a positive yaw rate
+ * (nose turns right in Babylon left-handed space); reversing flips it.
+ * Capped by available tyre grip so full lock at speed plows progressively
+ * instead of spinning or flipping the truck.
+ */
+export function computeTargetYawRate(
+  vForwardMs: number,
+  wheelbaseM: number,
+  steerAngleRad: number,
+  effectiveMu: number,
+): number {
+  const bicycle = (vForwardMs / Math.max(2.0, wheelbaseM)) * Math.tan(steerAngleRad);
+  const gripCap = (0.6 * Math.max(0.15, effectiveMu) * GRAVITY) / Math.max(3, Math.abs(vForwardMs));
+  return clamp(bicycle, -gripCap, gripCap);
+}
+
 export interface IWorldEnvironmentQuery {
   sampleRoad(worldPos: Vec3, hintSegmentId?: string): RoadSample;
   getWeatherState(): WeatherState;
@@ -640,10 +658,13 @@ export class HeavyVehiclePhysics {
 
     // 2. Steering angle (speed-sensitive + damage lock reduction + directional pull)
     const baseMaxSteerRad = this.spec.category === 'bus' ? 0.62 : 0.6;
-    const speedRatio = clamp(speedAbs / 24, 0, 1);
+    // Strong speed-sensitive lock: full keyboard lock stays usable at
+    // speed (0.60 rad at standstill, ~0.32 at 30 km/h, ~0.20 at 72 km/h)
+    // instead of the old near-constant 27 degrees that would spin the
+    // truck once yaw actually responded.
     let maxSteerRad =
       baseMaxSteerRad *
-      (1 - 0.56 * speedRatio) *
+      (1 / (1 + speedAbs / 10)) *
       damageMods.steeringLockMultiplier;
     if (this.diffLock && (roadSample.surface === 'tarmac' || roadSample.surface === 'rock')) {
       maxSteerRad *= 0.84;
@@ -930,7 +951,10 @@ export class HeavyVehiclePhysics {
         const rSat = Math.abs(rawRear) > maxRearLat ? 1 - maxRearLat / (Math.abs(rawRear) + 1) : 0;
         latSlip = clamp(Math.max(fSat, rSat), 0, 1);
 
-        totalLatForce += frontLat + rearLat;
+        // Scaled so tyres provide centripetal force for the yaw drive
+        // without the old sideways-slide (vRight reached ~4 m/s at 30 km/h
+        // while the nose stayed straight).
+        totalLatForce += (frontLat + rearLat) * 0.62 - vRight * this.totalMassKg * 0.55;
         // Left-handed (+Z fwd, +X right): frontLat > 0 (+X right) induces +Y clockwise yaw torque
         yawTorqueNm =
           (frontLat * halfWB - rearLat * halfWB) +
@@ -951,6 +975,35 @@ export class HeavyVehiclePhysics {
     if (Math.abs(yawTorqueNm) > 1e-3) {
       this.tmpTorque.copyFrom(this.tmpUp).scaleInPlace(yawTorqueNm);
       this.applyWorldTorque(this.tmpTorque, safeDt);
+    }
+
+    // Yaw drive (M4b steering fix): measured in-browser, the Havok body's
+    // angular velocity stayed ~0.0001 rad/s under ~91,000 Nm of yaw torque
+    // (heading frozen while the truck slid sideways), so torque alone does
+    // not turn the vehicle. Drive the grounded yaw rate directly toward the
+    // bicycle-model target, preserving pitch/roll angular velocity. This is
+    // deterministic (fixed-dt) and keeps Havok for translation/collisions.
+    if (groundedCount > 0 && !this.immobilized) {
+      const targetYawRate = computeTargetYawRate(
+        vForward,
+        this.spec.wheelbaseM,
+        this.steerAngleRad,
+        effectiveMu,
+      );
+      const currentYawRate = Vector3.Dot(this.tmpAngVel, this.tmpUp);
+      const blend = 1 - Math.exp(-(speedAbs < 4 ? 7.0 : 4.5) * safeDt);
+      const nextYawRate = currentYawRate + (targetYawRate - currentYawRate) * blend;
+      // Perpendicular (pitch/roll) angular velocity, lightly damped.
+      const perp = this.tmpAngVel
+        .subtract(this.tmpUp.scale(currentYawRate))
+        .scaleInPlace(Math.exp(-1.2 * safeDt));
+      const nextAngVel = perp.addInPlace(this.tmpUp.scale(nextYawRate));
+      if (this.physicsBody) {
+        this.physicsBody.setAngularVelocity(nextAngVel);
+      } else {
+        this.fallbackAngVel.copyFrom(nextAngVel);
+      }
+      this.tmpAngVel.copyFrom(nextAngVel);
     }
 
     // Step analytical fallback body if no Havok body is present

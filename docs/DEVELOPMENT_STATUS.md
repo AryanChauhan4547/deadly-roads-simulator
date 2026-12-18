@@ -36,3 +36,6 @@ slowdown, 7 AI templates incl. tractor. Typecheck PASS, 72/72 unit tests,
 build PASS, browser negotiation evidence (SwiftShader). Report:
 docs/graphics-overhaul/MILESTONE4_TRAFFIC_REPORT.md. Overall ROADMAP count
 unchanged at 77/110 (traffic was already counted; quality improved within it).
+
+## M4b (2026-12-18)
+Truck steering actually turns (browser heading evidence), 60 FPS render lock default, recovery dialog removed/gated. 73/73 unit tests, typecheck+build pass, zero console errors in browser QA. Mac GPU FPS unverified.

@@ -376,7 +376,7 @@ export const GameplayHud: React.FC<GameplayHudProps> = ({
       {/* Cliff-fall emergency warning */}
       {cliffFall && (
         <div className="dr-cliff-fall-banner" role="alert" data-testid="hud-cliff-fall-warning">
-          WARNING: OFF CLIFF EDGE — ENGAGE BRAKES / RECOVERY (R)
+          WARNING: OFF CLIFF EDGE — ENGAGE BRAKES, STEER TOWARD MOUNTAIN WALL
         </div>
       )}
 

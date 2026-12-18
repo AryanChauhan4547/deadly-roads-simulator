@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { BootStage } from './game/bootStages.ts';
 import { ExpeditionBoot } from './ui/ExpeditionBoot.tsx';
 import { MISSIONS_CATALOG } from './missions/MissionManager.ts';
+import { RECOVERY_DIALOG_ENABLED } from './game/featureFlags.ts';
 import {
   ECONOMY_CONFIG,
   FLEET_VEHICLES,
@@ -139,7 +140,7 @@ export const App: React.FC = () => {
           ev.preventDefault();
           setHudHidden((v) => !v);
         }
-      } else if (ev.code === 'KeyR' && !typing && uiState && !uiState.inMenu) {
+      } else if (ev.code === 'KeyR' && RECOVERY_DIALOG_ENABLED && !typing && uiState && !uiState.inMenu) {
         setRecoveryOpen(true);
       } else if (ev.code === 'Escape') {
         if (uiState?.photoMode) {
@@ -224,7 +225,7 @@ export const App: React.FC = () => {
                   setSettingsOpen(true);
                 }}
                 onOpenMenu={() => ctrl?.openMenu()}
-                onOpenRecovery={() => setRecoveryOpen(true)}
+                onOpenRecovery={RECOVERY_DIALOG_ENABLED ? () => setRecoveryOpen(true) : undefined}
                 onToggleAudioMute={() => ctrl?.toggleAudioMute()}
                 onToggleLowRange={() => ctrl?.triggerDiscreteAction('toggle_low_range')}
                 onToggleDiffLock={() => ctrl?.triggerDiscreteAction('toggle_diff_lock')}
@@ -335,6 +336,7 @@ export const App: React.FC = () => {
             }}
           />
 
+          {RECOVERY_DIALOG_ENABLED && (
           <RecoveryModal
             isOpen={recoveryOpen && !uiState.inMenu}
             recoveryStatus={uiState.recoveryStatus}
@@ -350,6 +352,7 @@ export const App: React.FC = () => {
             }}
             onClose={() => setRecoveryOpen(false)}
           />
+          )}
 
           <DevInspectorDrawer
             isOpen={inspectorOpen}

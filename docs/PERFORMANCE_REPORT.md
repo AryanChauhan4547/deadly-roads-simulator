@@ -48,3 +48,6 @@ scalar checks + one lookahead road sample per frame. Menu capture during QA:
 1,269 draw calls / 244,381 active vertices at 1280x720 (SwiftShader CPU
 raster, ~0.8 FPS in that capture — not GPU FPS). Physical-GPU test on
 Aryan's Mac still required.
+
+## M4b frame-rate lock (2026-12-18)
+Render capped at 60 FPS by default on desktop+mobile via FixedTimestepLoop deadline pacing (physics 120 Hz fixed, dynamic resolution targets 16.67 ms). Frame-pacing unit tests verify cap at 60/75/120/144 Hz displays. Headless SwiftShader numbers are CPU raster, not GPU; physical 60 FPS on Aryan's Mac unverified.

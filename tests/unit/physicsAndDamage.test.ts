@@ -4,6 +4,7 @@ import weatherPresetsJson from '../../src/schemas/data/weather_presets.json' wit
 import { EventBus } from '../../src/engine/EventBus.ts';
 import {
   HeavyVehiclePhysics,
+  computeTargetYawRate,
   type IWorldEnvironmentQuery,
 } from '../../src/physics/HeavyVehiclePhysics.ts';
 import { ComponentDamageSystem } from '../../src/physics/ComponentDamageSystem.ts';
@@ -117,6 +118,44 @@ describe('HeavyVehiclePhysics, ComponentDamageSystem & RecoverySystem', () => {
       expect(physics.wheelAngles).toHaveLength(spec.axles.length * 2);
       for (const angle of physics.wheelAngles) expect(angle).toBeGreaterThan(1);
       expect(physics.wheelAngles[0]).not.toBeCloseTo(physics.wheelAngles[1]);
+      physics.dispose();
+    }
+  });
+
+  it('actually changes heading when steering (M4b regression: truck went straight)', () => {
+    // Pure yaw-rate model: sign, reverse flip, grip cap.
+    expect(computeTargetYawRate(8, 4.45, 0.45, 0.72)).toBeGreaterThan(0.3);
+    expect(computeTargetYawRate(8, 4.45, -0.45, 0.72)).toBeLessThan(-0.3);
+    expect(computeTargetYawRate(-3, 4.45, 0.45, 0.72)).toBeLessThan(0);
+    expect(Math.abs(computeTargetYawRate(25, 4.45, 0.6, 0.72))).toBeLessThan(0.25);
+    expect(computeTargetYawRate(8, 4.45, 0, 0.72)).toBe(0);
+
+    const yawOf = (p: HeavyVehiclePhysics) => {
+      const q = p.getRotationQuat();
+      return Math.atan2(
+        2 * (q.w * q.y + q.x * q.z),
+        1 - 2 * (q.y * q.y + q.z * q.z),
+      );
+    };
+    for (const steer of [1, -1]) {
+      const { env } = createFlatRoadEnv('clear');
+      const physics = new HeavyVehiclePhysics(truckSpec);
+      physics.placeAtWorldPose(
+        { x: 0, y: 2840.25, z: 0 },
+        { x: 0, y: 0, z: 0, w: 1 },
+        { x: 0, y: 0, z: 0 },
+      );
+      for (let i = 0; i < 120; i++) {
+        physics.step(1 / 60, { throttle: 0.85, brake: 0, steer: 0, horn: false }, env);
+      }
+      const yawBefore = yawOf(physics);
+      for (let i = 0; i < 180; i++) {
+        physics.step(1 / 60, { throttle: 0.7, brake: 0, steer, horn: false }, env);
+      }
+      const yawDelta = yawOf(physics) - yawBefore;
+      // Heading must visibly rotate toward the steered side, not stay frozen.
+      expect(Math.sign(yawDelta)).toBe(steer);
+      expect(Math.abs(yawDelta)).toBeGreaterThan(0.35);
       physics.dispose();
     }
   });

@@ -100,7 +100,7 @@ requirements tracker. Last updated: 2026-12-18, Milestone 3 fleet/UI/environment
 - [In Progress] HUD navigation/route objectives/warnings completeness
 - [Tested] Pause/settings with persistence (pre-existing)
 - [In Progress] Graphics/controls/audio/accessibility settings completeness
-- [Tested] Mission selection, recovery interface (pre-existing)
+- [Tested] Mission selection, recovery interface (pre-existing) — recovery dialog DEFERRED TO END 2026-12-18 per Aryan, gated off via RECOVERY_DIALOG_ENABLED, systems retained in code
 - [In Progress] Career progression / trip completion / accident reporting UI
 - [In Progress] Dynamic event warnings
 - [Implemented] Motion design with reduced-motion respect
@@ -135,3 +135,6 @@ requirements tracker. Last updated: 2026-12-18, Milestone 3 fleet/UI/environment
 - [Implemented] Ambient birds, distant snow-ridge haze, settlements, landslide closure signage, ford foam
 - [In Progress] Replay system, fatigue/rest, UI audio, multiplayer, mod loader, structured tutorial (see AAA matrix)
 - [Not Started] Bridges and tunnels; snowfall (unchanged from above)
+
+- [Tested] M4b steering yaw drive + speed-sensitive lock (heading-change regression test, browser evidence m4b-steering-turn.png)
+- [Tested] 60 FPS render lock default desktop+mobile (frame-pacing tests 60/75/120/144 Hz; Mac GPU FPS unverified)
