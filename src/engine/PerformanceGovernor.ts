@@ -66,6 +66,11 @@ export class PerformanceGovernor {
   private dynamicMaxScalingCap = 2.0;
   private dynamicLastAppliedScaling = 1;
   private dynamicTargetFrameMs = 1000 / 60;
+  // Presented-frame pacing target (the FPS lock). Separate from the
+  // dynamic-resolution target: with frame generation active, presented
+  // frames arrive at the 60 FPS lock while real renders get a 33.3 ms
+  // budget, and pacing telemetry must keep reporting against the lock.
+  private pacingTargetFrameMs = 1000 / 60;
   private dynamicEmaFrameMs = 1000 / 60;
   private dynamicWarmupFrames = 0;
   private dynamicCooldownS = 0;
@@ -80,7 +85,19 @@ export class PerformanceGovernor {
     if (typeof document !== 'undefined') document.addEventListener('visibilitychange', this.onVisibilityChange);
   }
 
-  public recordFrame(frameMs: number, physicsStepMs: number, activeChunks: number): void {
+  /**
+   * @param frameMs presented-frame interval (drives FPS/pacing telemetry)
+   * @param renderedFrameMs interval between real scene renders, when it
+   * differs from the presented interval (frame generation). Dynamic
+   * resolution judges load by this, so it targets the rendered budget
+   * instead of fighting frame generation back to native 60.
+   */
+  public recordFrame(
+    frameMs: number,
+    physicsStepMs: number,
+    activeChunks: number,
+    renderedFrameMs?: number,
+  ): void {
     this.lastPhysicsStepMs = physicsStepMs;
     this.lastActiveChunks = activeChunks;
     if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
@@ -97,7 +114,11 @@ export class PerformanceGovernor {
     this.nextFrameIndex = (this.nextFrameIndex + 1) % this.maxSamples;
 
     if (this.dynamicResolutionEnabled) {
-      this.updateDynamicResolution(Math.min(frameMs, 250));
+      const loadMs =
+        renderedFrameMs !== undefined && Number.isFinite(renderedFrameMs) && renderedFrameMs > 0
+          ? renderedFrameMs
+          : frameMs;
+      this.updateDynamicResolution(Math.min(loadMs, 250));
     }
   }
 
@@ -173,6 +194,28 @@ export class PerformanceGovernor {
     this.dynamicEmaFrameMs = this.dynamicTargetFrameMs;
     this.dynamicWarmupFrames = DYNAMIC_RESOLUTION_WARMUP_FRAMES;
     this.dynamicCooldownS = 0;
+  }
+
+  /**
+   * Retarget dynamic resolution without touching the preset baseline
+   * (frame generation toggling between a 16.7 ms native budget and a
+   * 33.3 ms rendered budget). Resets the EMA/warmup so the governor
+   * re-measures under the new budget instead of reacting to stale frames.
+   */
+  public setDynamicResolutionTargetMs(targetFrameMs: number): void {
+    if (!Number.isFinite(targetFrameMs) || targetFrameMs <= 0) return;
+    if (Math.abs(targetFrameMs - this.dynamicTargetFrameMs) < 0.01) return;
+    this.dynamicTargetFrameMs = targetFrameMs;
+    this.dynamicEmaFrameMs = targetFrameMs;
+    this.dynamicWarmupFrames = DYNAMIC_RESOLUTION_WARMUP_FRAMES;
+    this.dynamicCooldownS = 0;
+  }
+
+  /** Presented-frame pacing target for telemetry (1000 / FPS lock). */
+  public setPacingTargetMs(targetFrameMs: number): void {
+    if (Number.isFinite(targetFrameMs) && targetFrameMs > 0) {
+      this.pacingTargetFrameMs = targetFrameMs;
+    }
   }
 
   public getDynamicResolutionState(): DynamicResolutionState {
@@ -266,7 +309,7 @@ export class PerformanceGovernor {
       rendererBackend: this.backend,
       fps,
       frameMs: Math.round(avgFrameMs * 100) / 100,
-      framePacing: summarizeFramePacing(this.frameWindowMs, this.dynamicTargetFrameMs),
+      framePacing: summarizeFramePacing(this.frameWindowMs, this.pacingTargetFrameMs),
       physicsStepMs: Math.round(this.lastPhysicsStepMs * 100) / 100,
       drawCalls: Math.round(this.instrumentation.drawCallsCounter.current),
       activeVertices,

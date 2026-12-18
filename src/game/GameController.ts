@@ -16,7 +16,12 @@ import {
   EventBus,
   FIXED_DT,
   FixedTimestepLoop,
+  FrameGenerationController,
+  FrameGenerationPresenter,
   GraphicsPresetManager,
+  computeWarpUniforms,
+  isWarpSafe,
+  type CameraPoseSample,
   InputManager,
   PerformanceGovernor,
   type DiscreteInputAction,
@@ -39,6 +44,7 @@ import {
   type DeadlyRoadsDebugAPI,
   type DeadlyRoadsDebugSnapshot,
   type EconomyConfigSpec,
+  type FrameGenerationMode,
   type GarageUpgradeId,
   type GraphicsPreset,
   type MissionSpec,
@@ -187,6 +193,14 @@ export class GameController {
   private weatherSystem!: WeatherAndDisasterSystem;
   private presetManager!: GraphicsPresetManager;
   private perfGovernor!: PerformanceGovernor;
+  // Browser frame generation (M5): scene renders at half rate, alternate
+  // presented frames are camera-motion-reprojected. See FrameGeneration.ts.
+  private readonly frameGen = new FrameGenerationController('auto');
+  private frameGenPresenter: FrameGenerationPresenter | null = null;
+  private frameGenLastRealPose: CameraPoseSample | null = null;
+  private frameGenLastRealAtMs = 0;
+  private frameGenWasActive = false;
+  private msSinceRealRender = 0;
   private livingWorld!: LivingWorldEngine;
   private response!: RescueDispatch;
   private missionManager!: MissionManager;
@@ -398,6 +412,19 @@ export class GameController {
       this.perfGovernor.setDynamicResolutionEnabled(true, {
         targetFrameMs: this.saveGame.mobileFpsMode === 30 ? 1000 / 30 : 1000 / 60,
       });
+      this.perfGovernor.setPacingTargetMs(
+        this.saveGame.mobileFpsMode === 30 ? 1000 / 30 : 1000 / 60,
+      );
+      // Frame generation presenter: detached (zero overhead) until the
+      // controller actually engages. Presets without a post pipeline get
+      // MSAA on the off-screen target so real frames keep canvas AA.
+      this.frameGen.setMode(this.saveGame.frameGenerationMode ?? 'auto');
+      this.frameGenPresenter = new FrameGenerationPresenter(
+        engine,
+        scene,
+        this.camera,
+        profile.fxaaEnabled || profile.pipelineSamples > 1 ? 1 : 4,
+      );
 
       this.onInitProgress?.('Waking the living world', 6 / 8);
       this.livingWorld = new LivingWorldEngine({
@@ -438,6 +465,7 @@ export class GameController {
         // their own (position mutation does not dirty a frozen world
         // matrix); refresh them after every rebase, before the next render.
         this.eventBus.on('origin:rebase', () => {
+          this.frameGen.resetHistory();
           this.refreshFrozenStaticMeshes();
           this.camSmoothedReady = false;
           this.camPrevHeading = null;
@@ -894,7 +922,83 @@ export class GameController {
 
   private onFrameRendered(frameMs: number, physicsMs: number): void {
     if (!this.engineManager || !this.perfGovernor) return;
-    this.updateShadowAndStaticRegistry(frameMs / 1000);
+    const nowMs = performance.now();
+    this.msSinceRealRender += frameMs;
+
+    // Frame generation only while actually driving at the 60 FPS lock:
+    // never in menus, pause, photo mode or the garage showroom, and never
+    // overriding a user's 30 FPS lock. Physics (120 Hz) and DOM HUD are
+    // unaffected either way; they already run at presented cadence.
+    const presenter = this.frameGenPresenter;
+    const eligible =
+      !this.paused &&
+      !this.inMenu &&
+      !this.photoMode &&
+      !this.showroomActive &&
+      this.saveGame.mobileFpsMode === 60 &&
+      presenter !== null &&
+      presenter.isReady();
+    const kind = this.frameGen.nextFrame({
+      eligible,
+      presentedIntervalMs: frameMs,
+      nowMs,
+    });
+    const fgActive = this.frameGen.isActive();
+    if (fgActive !== this.frameGenWasActive) {
+      this.frameGenWasActive = fgActive;
+      // While generating, real renders get a 33.3 ms budget: dynamic
+      // resolution stops chasing native 60 (frame generation covers the
+      // gap) and can recover sharpness. Native again when it disengages.
+      this.perfGovernor.setDynamicResolutionTargetMs(
+        fgActive || this.saveGame.mobileFpsMode === 30 ? 1000 / 30 : 1000 / 60,
+      );
+      if (!fgActive) presenter?.detach();
+    }
+
+    if (kind === 'generated' && presenter && this.frameGenLastRealPose) {
+      const currentPose = presenter.captureCameraPose();
+      if (isWarpSafe(this.frameGenLastRealPose, currentPose)) {
+        // Cab-family cameras carry large camera-locked geometry (dash,
+        // wheel) that must not swim: soften the warp there.
+        const strengthScale =
+          this.cameraMode === 'cab' || this.cameraMode === 'passenger' || this.cameraMode === 'wheel'
+            ? 0.6
+            : 1;
+        presenter.presentGeneratedFrame(
+          computeWarpUniforms(this.frameGenLastRealPose, currentPose, strengthScale),
+        );
+        this.perfGovernor.recordFrame(
+          frameMs,
+          physicsMs,
+          this.chunkStreamer.activeChunkCount,
+          Math.max(frameMs, nowMs - this.frameGenLastRealAtMs),
+        );
+        return;
+      }
+      // Camera cut/teleport since the last real frame: never warp stale
+      // history across it — fall through to a real render.
+      this.frameGen.resetHistory();
+    }
+
+    this.updateShadowAndStaticRegistry(this.msSinceRealRender / 1000);
+    this.msSinceRealRender = 0;
+    if (fgActive && presenter && presenter.beginRealFrame()) {
+      this.engineManager.scene.render();
+      presenter.presentRealFrame();
+      this.frameGenLastRealPose = presenter.captureCameraPose();
+      const renderedIntervalMs = Math.max(frameMs, nowMs - this.frameGenLastRealAtMs);
+      this.frameGenLastRealAtMs = nowMs;
+      this.perfGovernor.recordFrame(
+        frameMs,
+        physicsMs,
+        this.chunkStreamer.activeChunkCount,
+        renderedIntervalMs,
+      );
+      return;
+    }
+    presenter?.detach();
+    this.frameGenLastRealPose = null;
+    this.frameGenLastRealAtMs = nowMs;
     this.engineManager.scene.render();
     this.perfGovernor.recordFrame(frameMs, physicsMs, this.chunkStreamer.activeChunkCount);
   }
@@ -1227,6 +1331,7 @@ export class GameController {
           jsHeapUsedMb: null,
         };
 
+    perf.frameGeneration = this.frameGen.getTelemetry();
     const originOffset = this.originManager?.getOriginOffset() ?? { x: 0, y: 2840, z: 0 };
     const worldPos = this.vehiclePhysics?.getWorldPosition(originOffset) ?? { x: 0, y: 2840, z: 0 };
     const localPos = this.vehiclePhysics?.getLocalPosition() ?? { x: 0, y: 0, z: 0 };
@@ -1493,6 +1598,7 @@ export class GameController {
 
   public setPaused(paused: boolean): void {
     this.paused = paused;
+    if (paused) this.frameGen.resetHistory();
     this.emitUiState();
   }
 
@@ -1516,6 +1622,7 @@ export class GameController {
       this.vehicleBundle.setCameraMode(this.cameraMode);
     }
     this.camSmoothedReady = false;
+    this.frameGen.resetHistory();
     this.updateCamera(0.016, true);
     this.emitUiState();
   }
@@ -1558,6 +1665,7 @@ export class GameController {
 
   public setShowroomMode(active: boolean): void {
     this.showroomActive = active;
+    this.frameGen.resetHistory();
     this.camSmoothedReady = false;
     this.emitUiState();
   }
@@ -1566,6 +1674,8 @@ export class GameController {
   public setPhotoMode(active: boolean): void {
     if (active === this.photoMode) return;
     this.photoMode = active;
+    this.frameGen.resetHistory();
+    this.frameGenPresenter?.detach();
     if (active) {
       this.photoWasPaused = this.paused;
       this.paused = true;
@@ -1589,6 +1699,9 @@ export class GameController {
    */
   public capturePhotoDataUrl(): string | null {
     if (!this.engineManager) return null;
+    // Photo capture reads the canvas: render directly, never via the
+    // frame-generation target.
+    this.frameGenPresenter?.detach();
     this.updateCamera(0.016, true);
     this.engineManager.scene.render();
     return this.canvas.toDataURL('image/png');
@@ -1751,8 +1864,15 @@ export class GameController {
       this.chunkStreamer.setVegetationDensity(profile.vegetationDensity, false);
       this.weatherSystem?.setParticleMultiplier(profile.particleMultiplier);
       this.perfGovernor?.setDynamicResolutionEnabled(true, {
-        targetFrameMs: this.saveGame.mobileFpsMode === 30 ? 1000 / 30 : 1000 / 60,
+        targetFrameMs:
+          this.frameGen.isActive() || this.saveGame.mobileFpsMode === 30
+            ? 1000 / 30
+            : 1000 / 60,
       });
+      this.frameGenPresenter?.setSamples(
+        profile.fxaaEnabled || profile.pipelineSamples > 1 ? 1 : 4,
+      );
+      this.frameGen.resetHistory();
     }
     void this.persistSaveNow();
     this.emitUiState();
@@ -1761,6 +1881,16 @@ export class GameController {
   public setMobileFpsMode(mode: MobileFpsMode): void {
     this.saveGame.mobileFpsMode = mode;
     this.fixedLoop.setMobileFpsMode(mode);
+    this.perfGovernor?.setPacingTargetMs(mode === 30 ? 1000 / 30 : 1000 / 60);
+    this.frameGen.resetHistory();
+    void this.persistSaveNow();
+    this.emitUiState();
+  }
+
+  public setFrameGenerationMode(mode: FrameGenerationMode): void {
+    this.saveGame.frameGenerationMode = mode;
+    this.frameGen.setMode(mode);
+    if (mode === 'off') this.frameGenPresenter?.detach();
     void this.persistSaveNow();
     this.emitUiState();
   }
@@ -1847,6 +1977,7 @@ export class GameController {
     this.saveGame = await this.saveManager.reset();
     this.setGraphicsPreset(this.saveGame.selectedPreset);
     this.setMobileFpsMode(this.saveGame.mobileFpsMode);
+    this.frameGen.setMode(this.saveGame.frameGenerationMode ?? 'auto');
     this.weatherSystem.setWeather(this.saveGame.weather);
     this.weatherSystem.setTimeOfDay(this.saveGame.worldTimeHours);
     this.weatherSystem.loadRockfallStates([]);
@@ -1881,6 +2012,8 @@ export class GameController {
     this.worldShadowCasters.clear();
     this.frozenStaticMeshes.clear();
     this.playerMeshSet.clear();
+    this.frameGenPresenter?.dispose();
+    this.frameGenPresenter = null;
     this.presetManager?.dispose();
     this.perfGovernor?.dispose();
     this.inputManager.dispose();

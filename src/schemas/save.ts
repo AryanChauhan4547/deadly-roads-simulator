@@ -14,6 +14,15 @@ import type { Quat, Vec3 } from './world.ts';
 
 export const SAVE_SCHEMA_VERSION = 1;
 
+/**
+ * Browser frame generation (Milestone 5): 'off' never generates, 'on'
+ * generates whenever driving at the 60 FPS lock, 'auto' (default) engages
+ * only under sustained sub-50 rendered FPS and disengages when native
+ * 60 FPS is sustained again. See src/engine/FrameGeneration.ts.
+ */
+export type FrameGenerationMode = 'off' | 'on' | 'auto';
+export const FRAME_GENERATION_MODES: readonly FrameGenerationMode[] = ['off', 'on', 'auto'];
+
 export interface PlayerPoseSave {
   worldPos: Vec3;
   rotationQuat: Quat;
@@ -41,6 +50,7 @@ export interface SaveGameV1 {
   selectedVehicleId: string;
   selectedPreset: GraphicsPreset;
   mobileFpsMode: MobileFpsMode;
+  frameGenerationMode: FrameGenerationMode;
   accessibility: AccessibilitySettings;
   playerPose: PlayerPoseSave;
   activeRockfalls: RockfallRuntimeState[];
@@ -65,6 +75,7 @@ export function createDefaultSaveGame(
     selectedVehicleId: 'garuda-k650',
     selectedPreset: 'High',
     mobileFpsMode: 60,
+    frameGenerationMode: 'auto',
     accessibility: { ...DEFAULT_ACCESSIBILITY_SETTINGS },
     playerPose: {
       worldPos: { ...startPos },
@@ -145,6 +156,9 @@ export function validateAndMigrateSaveGame(raw: unknown): SaveGameV1 | null {
       ...fallback.vehicleFuelPct,
       ...(obj.vehicleFuelPct ?? {}),
     },
+    frameGenerationMode: FRAME_GENERATION_MODES.includes(obj.frameGenerationMode as FrameGenerationMode)
+      ? (obj.frameGenerationMode as FrameGenerationMode)
+      : fallback.frameGenerationMode,
     completedMissionIds: Array.isArray(obj.completedMissionIds) ? obj.completedMissionIds : [],
     bestMissionRatings: obj.bestMissionRatings ?? {},
   };

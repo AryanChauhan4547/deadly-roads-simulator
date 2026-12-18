@@ -8,6 +8,7 @@ import type { GraphicsPreset, MobileFpsMode } from './economy.ts';
 import type { MissionRuntimeState } from './mission.ts';
 import type { RoadSample } from './roadGraph.ts';
 import type { DriveHand, VehicleCategory, VehicleDamageState } from './vehicle.ts';
+import type { FrameGenerationMode } from './save.ts';
 import type { RockfallRuntimeState, WeatherId } from './weather.ts';
 import type { Quat, SurfaceType, Vec3 } from './world.ts';
 
@@ -59,6 +60,23 @@ export interface FramePacingTelemetry {
   hitchFrames: number;
 }
 
+/**
+ * Honest frame-generation telemetry: renderedFps counts only real scene
+ * renders, presentedFps counts every frame shown (real + generated).
+ * generatedFrames/realFrames are session totals since boot/mode change.
+ */
+export interface FrameGenerationTelemetry {
+  mode: FrameGenerationMode;
+  /** True while generated frames are actually being presented. */
+  active: boolean;
+  renderedFps: number;
+  presentedFps: number;
+  realFrames: number;
+  generatedFrames: number;
+  /** Interpolation factor of the most recent generated frame, 0..1. */
+  lastInterpolationAlpha: number;
+}
+
 export interface PerformanceTelemetry {
   rendererBackend: RendererBackend;
   fps: number;
@@ -71,6 +89,7 @@ export interface PerformanceTelemetry {
   dpr: number;
   hardwareScaling: number;
   jsHeapUsedMb: number | null;
+  frameGeneration?: FrameGenerationTelemetry;
 }
 
 export interface DeadlyRoadsDebugSnapshot {

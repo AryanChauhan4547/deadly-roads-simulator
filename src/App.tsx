@@ -311,6 +311,8 @@ export const App: React.FC = () => {
             savedAtIso={uiState.saveGame.savedAtIso}
             onChangePreset={(p) => ctrl?.setGraphicsPreset(p)}
             onChangeMobileFps={(m) => ctrl?.setMobileFpsMode(m)}
+            frameGenerationMode={uiState.saveGame.frameGenerationMode ?? 'auto'}
+            onChangeFrameGeneration={(m) => ctrl?.setFrameGenerationMode(m)}
             onChangeWeather={(w) => ctrl?.setWeather(w)}
             onChangeTimeOfDay={(h) => ctrl?.setTimeOfDay(h)}
             onChangeAccessibility={(patch) => ctrl?.updateAccessibility(patch)}

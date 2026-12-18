@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { GRAPHICS_PRESETS } from '../schemas/index.ts';
 import type {
   AccessibilitySettings,
+  FrameGenerationMode,
   GraphicsPreset,
   MobileFpsMode,
   WeatherId,
@@ -21,6 +22,8 @@ export interface SettingsModalProps {
   savedAtIso?: string;
   onChangePreset: (preset: GraphicsPreset) => void;
   onChangeMobileFps: (fps: MobileFpsMode) => void;
+  frameGenerationMode?: FrameGenerationMode;
+  onChangeFrameGeneration?: (mode: FrameGenerationMode) => void;
   onChangeWeather: (weather: WeatherId) => void;
   onChangeTimeOfDay: (hours: number) => void;
   onChangeAccessibility: (patch: Partial<AccessibilitySettings>) => void;
@@ -65,6 +68,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   savedAtIso,
   onChangePreset,
   onChangeMobileFps,
+  frameGenerationMode = 'auto',
+  onChangeFrameGeneration,
   onChangeWeather,
   onChangeTimeOfDay,
   onChangeAccessibility,
@@ -165,6 +170,32 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     onClick={() => onChangeMobileFps(fps)}
                   >
                     {fps} FPS
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="dr-toggle-row" style={{ marginTop: 4 }}>
+              <div>
+                <div style={{ fontWeight: 600, fontSize: '0.86em' }}>Frame Generation</div>
+                <div style={{ fontSize: '0.75em', color: 'var(--dr-text-muted)' }}>
+                  Renders the scene at half rate and generates the in-between
+                  frames for a smoother 60 FPS. Auto engages only when FPS
+                  drops; HUD always stays native.
+                </div>
+              </div>
+              <div style={{ display: 'flex', gap: 6 }}>
+                {(['off', 'auto', 'on'] as FrameGenerationMode[]).map((mode) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    className={`dr-btn dr-btn-sm ${
+                      frameGenerationMode === mode ? 'dr-btn-primary' : ''
+                    }`}
+                    data-testid={`settings-framegen-${mode}`}
+                    onClick={() => onChangeFrameGeneration?.(mode)}
+                  >
+                    {mode === 'off' ? 'Off' : mode === 'auto' ? 'Auto' : 'On'}
                   </button>
                 ))}
               </div>
