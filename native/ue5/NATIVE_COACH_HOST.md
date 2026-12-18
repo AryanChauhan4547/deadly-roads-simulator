@@ -5,43 +5,52 @@ retained for the offline-compatible level bootstrap if it passes the same
 capability probe. No Unreal compile, editor import, playable coach, native
 package or Mac timing has been verified in this checkout.
 
-## Report the engine and host before changing anything
+## A. Report, compile the Editor, then import
 
-Use an authorized host with its already available Editor. These commands report
-versions and launch no installer. Do not infer the active version from a Launcher
-label or run a different Unreal version against generated assets.
+On an authorized Apple Silicon host, use the actual installed path, not a
+Launcher label. Run from the clean repository root. The wrapper neither
+installs nor switches tools and does not access an Epic account.
 
 ```sh
+export UE_ROOT="/Users/Shared/Epic Games/UE_5.9" # replace if installed elsewhere
 git rev-parse HEAD
 git status --short
-uname -m
-sw_vers                         # On the Mac only.
-python3 - "$UE_ROOT/Engine/Build/Build.version" <<'PY'
-import json, sys
-from pathlib import Path
-v = json.loads(Path(sys.argv[1]).read_text())
-print(f"Installed UE: {v['MajorVersion']}.{v['MinorVersion']}.{v['PatchVersion']}; "
-      f"changelist: {v.get('Changelist', 'unknown')}")
-assert (v['MajorVersion'], v['MinorVersion']) == (5, 9), "Select the actual UE 5.9 install"
-PY
+python3 native/ue5/Scripts/ue59_mac_host.py report
 ```
 
-The [UE 5.9 release notes](https://dev.epicgames.com/documentation/en-us/unreal-engine/unreal-engine-5-9-release-notes?application_version=5.9)
-list Xcode 26.1.1 as recommended; their minimum differs for non-App-Store and
-Mac App Store builds. Check the actual host's `xcodebuild -version`,
-`xcode-select -p`, and `xcrun --sdk macosx --show-sdk-version` before attempting
-a compile or package. Do not install, switch developer tools or request signing
-credentials automatically. This is a C++ project now: **a clean Editor launch
-with this branch may need UBT to build its Editor target first**. To isolate
-import from the C++ gate, run the unchanged asset-only parent **ac8e1de6** code
-with this branch's version-checking bootstrap script under the exact same
-reported Editor in a separate working copy; import commands are in the README.
-Do not copy older-version cooked assets from 5.6 into the 5.9 production build.
+Save the result locally. Expect 5.9.0 for the first run, the engine changelist,
+arm64, actual macOS, and whether the Editor binary, Mac build script and
+toolchain are available. The [UE 5.9 release notes](https://dev.epicgames.com/documentation/en-us/unreal-engine/unreal-engine-5-9-release-notes?application_version=5.9)
+recommend Xcode 26.1.1; leave SDK acceptance to the installed version of Unreal
+Build Tool. The report does not certify or alter the installed toolchain.
 
-## Stage A: actual UE import, before packaging
+```sh
+# Close other Editors of this worktree first; preserve the full UBT/UHT output.
+python3 native/ue5/Scripts/ue59_mac_host.py compile-editor
+# Supply the clean validated fixture-export directory from the README.
+python3 native/ue5/Scripts/ue59_mac_host.py import-road \
+  --inputs "$PWD/tests/artifacts/native/spike" \
+  --import-report "$PWD/tests/artifacts/native/ue59-editor-road.json"
+```
+
+These are separate, opt-in commands. A compiler failure must stop the native
+run; do not substitute an old binary. The import command launches the installed
+full Editor with the [official Python script flag](https://dev.epicgames.com/documentation/en-us/unreal-engine/scripting-the-unreal-editor-using-python);
+the Editor closes after the import script. It only accepts a new report path and
+a clean generated-content directory. Confirm actual loaded version, matching
+road hash, saved map and saved mesh. A successful UBT or Editor exit alone
+does not certify gameplay. For an import-only diagnostic before the C++
+toolchain is available, use a separate asset-only worktree from **ac8e1de6**
+with the current bootstrap script and the Editor Scripting Utilities plugin
+enabled. Unreal 5.6 in this separate route does not validate the production
+target; do not copy older cooked assets into 5.9.
+
+## B. Open the saved road in the Editor
 
 Pin the source commit and retain report + generated GLB SHA, editor version,
-clean level package path and real saved asset paths. The bootstrap refuses
+clean level package path and real saved asset paths. Reopen the installed
+Editor on `native/ue5/DeadlyRoadsParity.uproject` and open
+`/Game/DRParityGenerated/L_Parity_LowerGorge` from Content Browser. The bootstrap refuses
 unsupported engine lines or missing reflected methods before importing. Verify
 the regenerated, gitignored Lower Gorge map opens in the same Editor, road
 orientation and spawn match the offline plan, and the road collision supports
@@ -50,12 +59,10 @@ indices and a flat material, not UVs or authored normals/tangents. Build the
 first native wet material with world-space mapping rather than pretending the
 browser texture bank is a native asset.
 
-## Stage B: UBT compile and real coach in PIE
+## C. First native coach drive in PIE
 
-On the authorized 5.9 host after confirming the active toolchain, generate
-project files or build the **DeadlyRoadsParityEditor** Development target and
-retain UBT/UHT output. This is distinct from the package's **DeadlyRoadsParity**
-game target. [Epic's 5.9 Xcode workflow](https://dev.epicgames.com/documentation/en-us/unreal-engine/using-modern-xcode-in-unreal-engine?application_version=5.9)
+Use the previously compiled **DeadlyRoadsParityEditor** Development target.
+The later package uses the distinct **DeadlyRoadsParity** game target. [Epic's 5.9 Xcode workflow](https://dev.epicgames.com/documentation/en-us/unreal-engine/using-modern-xcode-in-unreal-engine?application_version=5.9)
 and [5.9 Chaos vehicle setup](https://dev.epicgames.com/documentation/en-us/unreal-engine/how-to-set-up-vehicles-in-unreal-engine?application_version=5.9)
 describe these editor-side steps.
 
@@ -73,14 +80,31 @@ describe these editor-side steps.
   and the RHD camera/animations. The repository does not assign a skeletal asset,
   calibrate the torque curve, spring rate, damping, braking forces or differential split,
   generate controls, or bind the coach to the diagnostic map.
-- Verify real frame-by-frame contact, wheel rotation, steering and loaded brake/
-  intentional reverse behavior on the grade. Inspect the RHD cab while moving.
-  Recording debug transforms from an asset or test cannot replace this.
-- Keep wet ground, actual Chaos contact, native audio/UI, and loose-soil/Niagara
-  features separately gated until this coach drives. Do not call the native demo
-  playable from the diagnostic scene or exported dimensions alone.
+- For the smallest dry gate, duplicate the diagnostic level locally. Use one
+  placed child Blueprint of the native coach pawn and set its Auto Possess
+  Player to Player 0 only on that test instance. Do not spawn a second pawn.
+  Assign the accepted skeletal FBX version and record its SHA. Use a
+  Vehicle Animation Blueprint with Wheel Controller and a view camera
+  **attached to the coach** at its recorded RHD eye offset, not the detached
+  bootstrap camera. Author a torque curve and calibrate the provisional
+  springs, drivetrain and brakes before opting the Blueprint's movement into
+  Chaos; no browser spring numbers are assumed to have the same units.
+- Confirm the same run without the authoring opt-in cannot simulate. Then opt
+  in and capture one uninterrupted dry 30–60 s run at the Lower Gorge approach:
+  (1) valid ground contacts for all four wheels while the settled coach is still;
+  (2) driver input accelerates it at least one wheelbase, the front joints visibly
+  steer, all wheels roll, and the camera remains in the cab; (3) hold the service
+  brake two seconds from a stop without selecting reverse or applying negative
+  drive torque; (4) deliberate separate reverse input really selects reverse.
+  A brief rollback from grade is not itself a reverse-gear event. Record
+  contact states, gear, speed, position and a cab recording. Distinguish a
+  blocked input path from a simulation failure.
+- Establish wheel and cab proof first. Wet physical materials, native audio/UI,
+  terrain beyond the diagnostic strip, and loose soil/Niagara remain
+  independent opt-in gates. No passing bays, collision walls or new road
+  dimensions are added by this runbook.
 
-## Stage C: only then package
+## D. Only then package
 
 Set the regenerated saved map as Game Default Map; cook it explicitly. Use the
 [5.9 packaging guide](https://dev.epicgames.com/documentation/en-us/unreal-engine/packaging-your-project?application_version=5.9)

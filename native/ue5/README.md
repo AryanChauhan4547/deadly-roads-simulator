@@ -1,6 +1,6 @@
-# Deadly Roads · Unreal Engine 5 parity starter
+# Deadly Roads · Unreal Engine 5.9 production starter
 
-**State: import inputs and offline level plan verified. Unreal Editor import, native driving, a packaged Mac application and physical FPS have not been tested.** This is an isolated experiment; the existing browser game is unchanged.
+**State: import inputs and offline level plan verified. Unreal Editor import, native driving, a packaged Mac application and physical FPS have not been tested.** This is the native production source, with a scoped diagnostic starting point. The browser playtest is separate.
 
 ## Generate the two Unreal import inputs
 
@@ -18,8 +18,8 @@ This emits `SM_Parity_LowerGorge.glb` plus `ue5-parity-import.json` (hashes, axe
 
 ## Generate the diagnostic level (Unreal Editor run pending)
 
-Target **UE 5.9.0** first; the bootstrap also accepts UE 5.6.x only when the reflected Editor APIs are present. Report exact version and check the [native coach/host build gates](NATIVE_COACH_HOST.md) before running the editor build. Use a clean copy of this dedicated project
-and the default glTF asset pipeline with [Interchange](https://dev.epicgames.com/documentation/en-us/unreal-engine/importing-assets-using-interchange-in-unreal-engine) enabled. The Python plugin is editor-only.
+Target **UE 5.9.0** first. Production C++ targets use 5.9 build defaults. The bootstrap script accepts 5.6.x only for a separate asset-only diagnostic copy. Start with the [native UE 5.9 Mac runbook](NATIVE_COACH_HOST.md) for the version report, explicit Editor compile, import and first coach drive. Use a clean copy of this dedicated project
+and the default glTF asset pipeline with [Interchange](https://dev.epicgames.com/documentation/en-us/unreal-engine/importing-assets-using-interchange-in-unreal-engine) enabled. The Python and Editor Scripting Utilities plugins are enabled for the Editor only.
 
 ```sh
 python3 native/ue5/Scripts/bootstrap_lower_gorge.py --check-only \
@@ -37,7 +37,7 @@ export DR_UE5_REPORT="$PWD/tests/artifacts/native/editor-level.json"
 ```
 
 Require **editor-level-saved** in the report; exit status alone is not sufficient.
-The script uses [AssetImportTask](https://dev.epicgames.com/documentation/en-us/unreal-engine/python-api/class/AssetImportTask?application_version=5.6), [LevelEditorSubsystem](https://dev.epicgames.com/documentation/en-us/unreal-engine/python-api/class/LevelEditorSubsystem?application_version=5.6), and [EditorActorSubsystem](https://dev.epicgames.com/documentation/en-us/unreal-engine/python-api/class/EditorActorSubsystem?application_version=5.6).
+The script uses [AssetImportTask](https://dev.epicgames.com/documentation/en-us/unreal-engine/python-api/class/AssetImportTask?application_version=5.9), [LevelEditorSubsystem](https://dev.epicgames.com/documentation/en-us/unreal-engine/python-api/class/LevelEditorSubsystem?application_version=5.9), and [EditorActorSubsystem](https://dev.epicgames.com/documentation/en-us/unreal-engine/python-api/class/EditorActorSubsystem?application_version=5.9).
 It checks the road hash and source geometry, rejects imported bounds that differ by
 more than 2 cm, and adds the graded road, PlayerStart, fixed RHD eye reference and
 diagnostic daylight. It refuses existing generated assets or dirty map work. Use

@@ -1,12 +1,13 @@
 using UnrealBuildTool;
-using System.Collections.Generic;
 
 public class DeadlyRoadsParityEditorTarget : TargetRules
 {
     public DeadlyRoadsParityEditorTarget(TargetInfo Target) : base(Target)
     {
         Type = TargetType.Editor;
-        DefaultBuildSettings = BuildSettingsVersion.V5;
+        // The 5.9 host preflight pins the engine before invoking UBT.
+        DefaultBuildSettings = BuildSettingsVersion.Latest;
+        IncludeOrderVersion = EngineIncludeOrderVersion.Latest;
         ExtraModuleNames.Add("DeadlyRoadsRuntime");
     }
 }

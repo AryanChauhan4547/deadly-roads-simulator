@@ -111,13 +111,15 @@ EDITOR_METHODS = (
     'EditorAssetSubsystem.does_directory_exist', 'EditorAssetSubsystem.set_dirty_flag',
     'EditorAssetSubsystem.save_directory',
     'AssetToolsHelpers.get_asset_tools', 'AssetTools.import_asset_tasks', 'AssetImportTask.get_objects',
+    'AssetImportTask.set_editor_property',
     'StaticMesh.get_bounding_box', 'StaticMeshComponent.set_static_mesh',
     'StaticMeshComponent.set_collision_profile_name',
     'LevelEditorSubsystem.new_level', 'LevelEditorSubsystem.save_current_level',
     'EditorActorSubsystem.spawn_actor_from_class', 'CameraComponent.set_field_of_view',
 )
 EDITOR_SYMBOLS = ('Vector','Rotator','StaticMeshActor','PlayerStart','CameraActor','DirectionalLight',
-                  'CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE')
+                  'EditorAssetSubsystem','LevelEditorSubsystem','EditorActorSubsystem','StaticMesh','StaticMeshComponent',
+                  'CameraComponent','CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE')
 
 
 def check_editor_capabilities(u, report):

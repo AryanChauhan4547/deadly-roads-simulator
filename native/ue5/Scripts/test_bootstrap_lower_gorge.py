@@ -112,7 +112,8 @@ class EditorCapabilities(unittest.TestCase):
                 if not hasattr(node,name):
                     setattr(node,name,SimpleNamespace())
                 node = getattr(node,name)
-            setattr(node,key,Mock())
+            if not hasattr(node, key):
+                setattr(node, key, Mock() if path in boot.EDITOR_METHODS else SimpleNamespace())
         return unreal
 
     def test_590_confirms_real_reported_version_and_reflected_apis(self):

@@ -1,10 +1,18 @@
 {
   "FileVersion": 3,
+  "EngineAssociation": "5.9",
   "Category": "Games",
   "Description": "Deadly Roads native Unreal development. Editor and packaged gameplay gates pending.",
   "Plugins": [
     {
       "Name": "PythonScriptPlugin",
+      "Enabled": true,
+      "TargetAllowList": [
+        "Editor"
+      ]
+    },
+    {
+      "Name": "EditorScriptingUtilities",
       "Enabled": true,
       "TargetAllowList": [
         "Editor"
