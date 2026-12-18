@@ -10,7 +10,14 @@
     <title>DEADLY ROADS: World Truck &amp; Bus Simulator</title>
   </head>
   <body style="margin:0;padding:0;background:#0b0d10;color:#f3f4f6;overflow:hidden;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;">
-    <div id="root"></div>
+    <div id="root">
+      <!-- Visible before the engine bundle is available; React replaces this on mount. -->
+      <div role="status" style="position:fixed;inset:0;display:grid;align-content:center;padding:0 7vw;background:#101918;color:#f4eddf">
+        <strong style="color:#efac51;letter-spacing:.16em">DEADLY ROADS</strong>
+        <span style="margin-top:.5rem">Opening Himalayan dispatch…</span>
+        <noscript>JavaScript is required to start the simulator.</noscript>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

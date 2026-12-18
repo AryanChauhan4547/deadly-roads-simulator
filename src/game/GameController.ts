@@ -1,3 +1,4 @@
+import type { BootStage } from './bootStages.ts';
 import { RescueDispatch } from '../ai/RescueDispatch.ts';
 import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
@@ -85,7 +86,6 @@ export function getVehicleSpecById(id: string): VehicleSpec {
 
 export interface UIStateSnapshot {
   initialized: boolean;
-  initError: string | null;
   paused: boolean;
   inMenu: boolean;
   saveGame: SaveGameV1;
@@ -147,7 +147,7 @@ export class GameController {
   private inMenu = true;
   private cameraMode: CameraMode = 'chase';
   private initialized = false;
-  private initError: string | null = null;
+  private disposed = false;
 
   private inputOverride: Partial<{ throttle: number; brake: number; steer: number }> | null = null;
   private prevHandbrake = false;
@@ -191,18 +191,28 @@ export class GameController {
     this.onUiState = onUiState;
   }
 
-  public async init(): Promise<void> {
+  public async init(onStage?: (stage: BootStage) => void): Promise<void> {
     try {
+      onStage?.('journal');
       this.saveGame = await this.saveManager.load();
+      if (this.disposed) return;
+
+      onStage?.('renderer');
 
       this.engineManager = await BabylonEngineManager.create(this.canvas, {
         antialias: true,
       });
+      if (this.disposed) {
+        this.engineManager.dispose();
+        return;
+      }
       const { engine, scene, backend } = this.engineManager;
+      onStage?.('physics');
 
       const havokInstance = await HavokPhysics({
         locateFile: () => '/wasm/HavokPhysics.wasm',
       });
+      if (this.disposed) return;
       const havokPlugin = new HavokPlugin(true, havokInstance);
       scene.enablePhysics(new Vector3(0, -9.81, 0), havokPlugin);
       // Step Havok in 1:1 lockstep inside stepSimulation(dt) so fixed-timestep forces
@@ -211,6 +221,13 @@ export class GameController {
       havokPlugin.setTimeStep(FIXED_DT);
       scene.physicsEnabled = false;
 
+      onStage?.('route');
+      // Yield to the browser before the synchronous procedural route build.
+      // No timed progress, minimum screen time or artificial completion gate.
+      if (typeof window !== 'undefined' && document.visibilityState === 'visible') {
+        await new Promise<void>(done => requestAnimationFrame(() => setTimeout(done, 0)));
+        if (this.disposed) return;
+      }
       this.roadGraph = createHimalayanRoadGraphSampler();
       this.heightField = new MountainHeightField(this.roadGraph);
 
@@ -338,10 +355,11 @@ export class GameController {
       this.installDebugApi();
       this.initialized = true;
       this.emitUiState();
-    } catch (err) {
-      this.initError = err instanceof Error ? err.message : String(err);
-      this.initialized = true;
-      this.emitUiState();
+    } catch (error) {
+      // A failure can occur before a save/mission exists. Don't build a
+      // debug snapshot from partial state; the boot screen owns this error.
+      this.dispose();
+      throw error;
     }
   }
 
@@ -1057,7 +1075,6 @@ export class GameController {
 
     this.onUiState({
       initialized: this.initialized,
-      initError: this.initError,
       paused: this.paused,
       inMenu: this.inMenu,
       saveGame: { ...this.saveGame },
@@ -1456,6 +1473,8 @@ export class GameController {
   }
 
   public dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
     this.fixedLoop.stop();
     for (const unsub of this.unsubs) unsub();
     this.unregisterOriginVehicle?.();
