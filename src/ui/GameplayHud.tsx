@@ -225,6 +225,13 @@ export const GameplayHud: React.FC<GameplayHudProps> = ({
             </span>
           </div>
 
+          {vehicle.waterImmersionM >= 0.01 && (
+            <div className="dr-hud-metric" data-testid="hud-ford-depth">
+              <span className="dr-hud-metric-label">Water at wheels</span>
+              <span className="dr-hud-metric-value dr-mono">{Math.round(vehicle.waterImmersionM * 100)} cm</span>
+            </div>
+          )}
+
           <div className="dr-hud-divider" />
 
           <div

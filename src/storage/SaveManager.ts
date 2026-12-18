@@ -27,7 +27,8 @@ export class SaveManager {
 
   public async save(state: SaveGameV1): Promise<SaveGameV1> {
     const stamped: SaveGameV1 = {
-      ...state,
+      // Freeze nested equipment as well as the matching credit balance before async storage.
+      ...structuredClone(state),
       schemaVersion: 1,
       savedAtIso: new Date().toISOString(),
     };

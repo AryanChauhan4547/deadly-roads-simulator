@@ -35,9 +35,9 @@
     },
     {
       "id": "node-west-shelf",
-      "name": "Zoji West Shelf Turnout",
+      "name": "Zoji West Shelf",
       "position": { "x": -65, "y": 3416, "z": 3645 },
-      "kind": "passing_bay",
+      "kind": "waypoint",
       "elevationM": 3416
     },
     {
@@ -75,28 +75,11 @@
       "widthProfile": [4.2, 3.9, 3.6, 3.5, 3.8, 4.0, 3.7, 3.4, 3.6, 3.8],
       "surfaceProfile": [
         { "sStart": 0.0, "sEnd": 0.585, "surface": "gravel" },
-        { "sStart": 0.585, "sEnd": 0.65, "surface": "water_crossing" },
+        { "sStart": 0.585, "sEnd": 0.65, "surface": "water_crossing", "fordDepthM": 0.45 },
         { "sStart": 0.65, "sEnd": 1.0, "surface": "gravel" }
       ],
       "cliffSide": "right",
-      "passingBays": [
-        {
-          "id": "bay-m1-a",
-          "segmentId": "seg-main-01",
-          "sNorm": 0.34,
-          "side": "wall",
-          "bayWidthM": 7.3,
-          "lengthM": 34
-        },
-        {
-          "id": "bay-m1-b",
-          "segmentId": "seg-main-01",
-          "sNorm": 0.78,
-          "side": "wall",
-          "bayWidthM": 7.2,
-          "lengthM": 32
-        }
-      ],
+      "inlandShoulderProfileM": [0, 0, 0.2, 1, 2.2, 2.7, 1.1, 0.2, 0, 0, 0, 0, 0, 0.4, 1.1, 0.5, 0, 0, 0.2, 0.3, 1.9, 3.1, 2.6, 0.7, 0.3, 0, 0],
       "blindCornerZones": [
         { "sStart": 0.24, "sEnd": 0.32 },
         { "sStart": 0.72, "sEnd": 0.84 }
@@ -133,24 +116,7 @@
         { "sStart": 0.75, "sEnd": 1.0, "surface": "gravel" }
       ],
       "cliffSide": "right",
-      "passingBays": [
-        {
-          "id": "bay-m2-a",
-          "segmentId": "seg-main-02",
-          "sNorm": 0.28,
-          "side": "wall",
-          "bayWidthM": 7.0,
-          "lengthM": 30
-        },
-        {
-          "id": "bay-m2-b",
-          "segmentId": "seg-main-02",
-          "sNorm": 0.72,
-          "side": "wall",
-          "bayWidthM": 7.1,
-          "lengthM": 32
-        }
-      ],
+      "inlandShoulderProfileM": [0, 0, 0.3, 0.8, 0.4, 0, 0, 0.2, 1.4, 2.9, 3.2, 1.5, 0.2, 0, 0, 0, 0, 0.1, 0.6, 0.4, 0, 0, 0.7, 2.1, 1.2, 0.4, 0],
       "blindCornerZones": [
         { "sStart": 0.42, "sEnd": 0.56 }
       ],
@@ -185,16 +151,7 @@
         { "sStart": 0.5, "sEnd": 1.0, "surface": "gravel" }
       ],
       "cliffSide": "left",
-      "passingBays": [
-        {
-          "id": "bay-alt-a",
-          "segmentId": "seg-alt-ridge",
-          "sNorm": 0.5,
-          "side": "wall",
-          "bayWidthM": 7.2,
-          "lengthM": 34
-        }
-      ],
+      "inlandShoulderProfileM": [0, 0, 0.4, 0.9, 0.2, 0, 0, 0, 0.1, 1.2, 2.2, 3.2, 2.9, 1.1, 0.4, 0, 0, 0, 0.3, 0.7, 0.9, 0.4, 0],
       "blindCornerZones": [
         { "sStart": 0.3, "sEnd": 0.45 },
         { "sStart": 0.65, "sEnd": 0.78 }
@@ -234,32 +191,7 @@
         { "sStart": 0.68, "sEnd": 1.0, "surface": "gravel" }
       ],
       "cliffSide": "right",
-      "passingBays": [
-        {
-          "id": "bay-m3-a",
-          "segmentId": "seg-main-03",
-          "sNorm": 0.22,
-          "side": "wall",
-          "bayWidthM": 7.0,
-          "lengthM": 30
-        },
-        {
-          "id": "bay-m3-b",
-          "segmentId": "seg-main-03",
-          "sNorm": 0.52,
-          "side": "wall",
-          "bayWidthM": 7.4,
-          "lengthM": 34
-        },
-        {
-          "id": "bay-m3-c",
-          "segmentId": "seg-main-03",
-          "sNorm": 0.82,
-          "side": "wall",
-          "bayWidthM": 7.1,
-          "lengthM": 32
-        }
-      ],
+      "inlandShoulderProfileM": [0, 0.2, 0.3, 0.1, 0, 0.3, 1.5, 3.2, 3.4, 1.9, 0.4, 0, 0, 0.3, 0.5, 0.1, 0, 0, 0.5, 1.2, 2.1, 1.8, 0.3, 0, 0],
       "blindCornerZones": [
         { "sStart": 0.18, "sEnd": 0.28 },
         { "sStart": 0.44, "sEnd": 0.56 },
@@ -295,24 +227,7 @@
         { "sStart": 0.6, "sEnd": 1.0, "surface": "gravel" }
       ],
       "cliffSide": "right",
-      "passingBays": [
-        {
-          "id": "bay-m4-a",
-          "segmentId": "seg-main-04",
-          "sNorm": 0.3,
-          "side": "wall",
-          "bayWidthM": 6.9,
-          "lengthM": 30
-        },
-        {
-          "id": "bay-m4-b",
-          "segmentId": "seg-main-04",
-          "sNorm": 0.74,
-          "side": "wall",
-          "bayWidthM": 7.0,
-          "lengthM": 32
-        }
-      ],
+      "inlandShoulderProfileM": [0, 0, 0.1, 0.5, 0.8, 0, 0, 0.2, 1.2, 2.5, 3.4, 2.7, 1.1, 0.2, 0, 0, 0, 0.5, 0.8, 0.3, 0, 0, 0.1, 0.2, 0],
       "blindCornerZones": [
         { "sStart": 0.35, "sEnd": 0.55 }
       ],
@@ -343,21 +258,11 @@
       "widthProfile": [3.2, 3.3, 3.6, 3.5, 3.1, 3.0, 3.2, 3.6, 4.2],
       "surfaceProfile": [
         { "sStart": 0.0, "sEnd": 0.18, "surface": "gravel" },
-        { "sStart": 0.18, "sEnd": 0.28, "surface": "water_crossing" },
+        { "sStart": 0.18, "sEnd": 0.28, "surface": "water_crossing", "fordDepthM": 0.49 },
         { "sStart": 0.28, "sEnd": 0.72, "surface": "rock" },
         { "sStart": 0.72, "sEnd": 1.0, "surface": "gravel" }
       ],
       "cliffSide": "both",
-      "passingBays": [
-        {
-          "id": "bay-m5-a",
-          "segmentId": "seg-main-05",
-          "sNorm": 0.56,
-          "side": "wall",
-          "bayWidthM": 7.2,
-          "lengthM": 32
-        }
-      ],
       "blindCornerZones": [
         { "sStart": 0.45, "sEnd": 0.65 }
       ],

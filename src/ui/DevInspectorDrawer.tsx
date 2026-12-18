@@ -100,7 +100,7 @@ export const DevInspectorDrawer: React.FC<DevInspectorDrawerProps> = ({
 
         {/* Interactive Hazard & Environment Triggers */}
         <section>
-          <div className="dr-menu-section-label">Rockfall &amp; Environment Controls</div>
+          <div className="dr-menu-section-label">Road Obstructions &amp; Environment</div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             <button
               type="button"
@@ -120,11 +120,19 @@ export const DevInspectorDrawer: React.FC<DevInspectorDrawerProps> = ({
             </button>
             <button
               type="button"
+              className="dr-btn dr-btn-amber-outline dr-btn-sm"
+              data-testid="inspector-trigger-fallen-tree"
+              onClick={() => onTriggerRockfall('windthrow-lower-gorge')}
+            >
+              Trigger Fallen Tree (Lower Gorge)
+            </button>
+            <button
+              type="button"
               className="dr-btn dr-btn-sm"
               data-testid="inspector-clear-rockfalls"
               onClick={onClearAllRockfalls}
             >
-              Clear All Rockfalls
+              Clear All Obstructions
             </button>
           </div>
 
@@ -194,16 +202,16 @@ export const DevInspectorDrawer: React.FC<DevInspectorDrawerProps> = ({
               Wildlife: <strong data-testid="inspector-wildlife-count">{wildlife.length}</strong>
             </div>
             <div className="dr-kv-cell">
-              Rockfalls: <strong data-testid="inspector-rockfall-count">{rockfalls.length}</strong>
+              Hazard zones: <strong data-testid="inspector-rockfall-count">{rockfalls.length}</strong>
             </div>
           </div>
         </section>
 
         {/* Rockfall States */}
         <section>
-          <div className="dr-menu-section-label">Rockfall Zones ({rockfalls.length})</div>
+          <div className="dr-menu-section-label">Road Obstruction Zones ({rockfalls.length})</div>
           {rockfalls.length === 0 ? (
-            <div style={{ color: 'var(--dr-text-dim)' }}>No active rockfall zones reported.</div>
+            <div style={{ color: 'var(--dr-text-dim)' }}>No road obstruction zones reported.</div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
               {rockfalls.map((rf) => (
@@ -223,7 +231,7 @@ export const DevInspectorDrawer: React.FC<DevInspectorDrawerProps> = ({
                     </span>
                   </div>
                   <div style={{ fontSize: '0.88em', color: 'var(--dr-text-muted)' }}>
-                    seg: {rf.segmentId} · blocked: {rf.elapsedSinceBlockingS.toFixed(1)}s · boulders:{' '}
+                    seg: {rf.segmentId} · blocked: {rf.elapsedSinceBlockingS.toFixed(1)}s · debris pieces:{' '}
                     {rf.boulderPositions.length} {rf.work && `· Crane ${rf.work.phase} · ${rf.work.removed} clear`}
                   </div>
                 </div>
@@ -245,11 +253,10 @@ export const DevInspectorDrawer: React.FC<DevInspectorDrawerProps> = ({
                     <strong>
                       {ai.id} ({ai.role})
                     </strong>
-                    <span className="dr-badge dr-badge-amber">{ai.state}</span>
+                    <span className="dr-badge dr-badge-amber">{ai.state.split('_').join(' ')}</span>
                   </div>
                   <div style={{ fontSize: '0.86em', color: 'var(--dr-text-muted)' }}>
-                    seg: {ai.segmentId} · {ai.speedKmh.toFixed(1)} km/h · bay:{' '}
-                    {ai.targetBayId ?? 'none'} · alt: {ai.hasAlternateRoute ? 'yes' : 'no'}
+                    seg: {ai.segmentId} · {ai.speedKmh.toFixed(1)} km/h · alt: {ai.hasAlternateRoute ? 'yes' : 'no'}
                   </div>
                 </div>
               ))}

@@ -30,3 +30,21 @@ it.each([['both', 0], ['left', 1], ['right', 1]] as const)(
     } finally { scene.dispose(); engine.dispose(); }
   },
 );
+
+it('never places retaining masonry on a natural shoulder even if the bank rises immediately behind it', () => {
+  const engine = new NullEngine();
+  const scene = new Scene(engine);
+  try {
+    const terrain = { sampleSurfaceInfo(x: number) {
+      const clearance = -x - 3.35;
+      return { isRoad: clearance <= 0, distToRoadEdgeM: clearance, height: clearance <= 0 ? 0 : 1 };
+    } } as unknown as MountainHeightField;
+    const samples: RoadCenterlineSample[] = [0, 10].map(z => ({
+      x: 0, y: 0, z, halfWidth: 2, cliffSide: 'right', surface: 'gravel',
+      tangentX: 0, tangentZ: 1, rightX: 1, rightZ: 0, arcM: z,
+    }));
+    const detail = buildRoadsideDetail(scene, terrain, {} as ProceduralPBRMaterials,
+      samples, { x: 0, y: 0, z: 0 }, new Mesh('natural-widening', scene), 'natural-widening', () => 0.75);
+    expect(detail.wallSegments).toBe(0);
+  } finally { scene.dispose(); engine.dispose(); }
+});

@@ -1,3 +1,4 @@
+import { RoadCrewLookout } from './RoadCrewLookout.ts';
 import type { Scene } from '@babylonjs/core/scene';
 import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
@@ -19,6 +20,9 @@ export function workStep(order: WorkOrder, dt: number, graph: IRoadGraphQuery,
   const stop = Math.max(0, spec.sNorm * length - 10);
   const site = graph.sampleSegment(spec.segmentId,spec.sNorm);
   const velocity = storm ? 3 : 5;
+  // Treat long timber conservatively: clearing its center is not enough.
+  // Leave the full trunk (and short broken limbs) outside the carriageway.
+  const extraHalfSpan = spec.timber ? spec.timber.lengthM * 0.5 + spec.timber.radiusM : 0;
   const change = (phase: WorkOrder['phase']) => { order.phase = phase; order.seconds = 0; };
   order.seconds += dt;
   let target: Vec3 | undefined;
@@ -36,8 +40,8 @@ export function workStep(order: WorkOrder, dt: number, graph: IRoadGraphQuery,
       {
         const dx = rock.x-site.worldPos.x, dz = rock.z-site.worldPos.z;
         const side = site.cliffSide === 'left' ? -1 : 1;
-        const lateral = side * (dx*site.right.x + dz*site.right.z);
-        if (rock.y < site.worldPos.y - 6 || lateral > site.widthM/2+4) {
+        const lateral = side * (dx*site.right.x + dz*site.right.z - (site.shelfOffsetM ?? 0));
+        if (rock.y < site.worldPos.y - 6-extraHalfSpan || lateral > site.widthM/2+4+extraHalfSpan) {
           order.removed++;
           order.seconds = 0;
           break;
@@ -51,8 +55,8 @@ export function workStep(order: WorkOrder, dt: number, graph: IRoadGraphQuery,
       break;
     case 'inspection':
       if (order.seconds >= 45) {
-        const obstruction = rocks.findIndex(p => p.y > site.worldPos.y-4 &&
-          Math.abs((p.x-site.worldPos.x)*site.right.x+(p.z-site.worldPos.z)*site.right.z) < site.widthM/2+2);
+        const obstruction = rocks.findIndex(p => p.y > site.worldPos.y-4-extraHalfSpan &&
+          Math.abs((p.x-site.worldPos.x)*site.right.x+(p.z-site.worldPos.z)*site.right.z - (site.shelfOffsetM ?? 0)) < site.widthM/2+2+extraHalfSpan);
         if (obstruction >= 0) { order.removed = obstruction; change('clearance'); }
         else change('return');
       }
@@ -67,12 +71,14 @@ export function workStep(order: WorkOrder, dt: number, graph: IRoadGraphQuery,
 
 export class CraneView {
   private root: TransformNode;
+  private lookout: RoadCrewLookout;
   private boom: TransformNode;
   private paint: StandardMaterial;
   private rubber: StandardMaterial;
   private wheels: TransformNode[] = [];
   constructor(scene: Scene) {
     this.root = new TransformNode('mobile-crane',scene);
+    this.lookout = new RoadCrewLookout(scene, this.root);
     this.paint = new StandardMaterial('maintenance-ochre',scene);
     this.paint.diffuseColor = new Color3(1,0.52,0.035);
     this.rubber = new StandardMaterial('crane-trim',scene);
@@ -99,6 +105,7 @@ export class CraneView {
     }
   }
   update(origin: FloatingOriginManager, step: ReturnType<typeof workStep>, order: WorkOrder) {
+    this.lookout.update(step.pose, order);
     const p = origin.worldToLocal(step.pose.worldPos);
     this.root.position.set(p.x,p.y,p.z);
     this.root.rotation.y = Math.atan2(step.pose.tangent.x,step.pose.tangent.z);
@@ -115,5 +122,5 @@ export class CraneView {
     this.boom.scaling.z = Vector3.Distance(base,end);
     this.boom.lookAt(end);
   }
-  dispose() { this.root.dispose(); this.paint.dispose(); this.rubber.dispose(); }
+  dispose() { this.lookout.dispose(); this.root.dispose(); this.paint.dispose(); this.rubber.dispose(); }
 }

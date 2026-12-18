@@ -4,7 +4,7 @@ export interface RoadNode {
   id: string;
   name: string;
   position: Vec3;
-  kind: 'terminal' | 'junction' | 'village' | 'passing_bay' | 'summit';
+  kind: 'terminal' | 'junction' | 'village' | 'waypoint' | 'passing_bay' | 'summit';
   elevationM: number;
 }
 
@@ -28,8 +28,11 @@ export interface RoadSegment {
   widthMinM: number;
   widthMaxM: number;
   widthProfile: number[];
-  surfaceProfile: Array<{ sStart: number; sEnd: number; surface: SurfaceType }>;
+  surfaceProfile: Array<{ sStart: number; sEnd: number; surface: SurfaceType; fordDepthM?: number }>;
   cliffSide: CliffSide;
+  /** Continuous extra width at evenly spaced chainages, cut into the inland wall only. */
+  inlandShoulderProfileM?: number[];
+  /** Legacy schema-v1 records; no longer authored or used as traffic rights of way. */
   passingBays: PassingBaySpec[];
   blindCornerZones: Array<{ sStart: number; sEnd: number }>;
   rockfallZoneIds: string[];
@@ -107,7 +110,21 @@ export function validateRoadGraphSpec(graph: RoadGraphSpec): string[] {
         errors.push(`Segment ${seg.id} widthProfile[${i}]=${w} outside [2.8, 4.5]`);
       }
     }
-    for (const bay of seg.passingBays) {
+    const shoulder = seg.inlandShoulderProfileM;
+    if (shoulder !== undefined && (
+      shoulder.length < 2 || shoulder[0] !== 0 || shoulder[shoulder.length - 1] !== 0 ||
+      shoulder.some(w => !Number.isFinite(w) || w < 0 || w > 3.5) ||
+      (seg.cliffSide !== 'left' && seg.cliffSide !== 'right' && shoulder.some(w => w > 0))
+    )) {
+      errors.push(`Segment ${seg.id} invalid inland shoulder profile; endpoints must be zero and extra width requires an inland wall`);
+    }
+    for (const band of seg.surfaceProfile) {
+      if (band.fordDepthM !== undefined && (band.surface !== 'water_crossing'
+        || !Number.isFinite(band.fordDepthM) || band.fordDepthM <= 0 || band.fordDepthM > 2)) {
+        errors.push(`Segment ${seg.id} fordDepthM must be in (0, 2] on a water_crossing band`);
+      }
+    }
+    for (const bay of seg.passingBays ?? []) {
       if (bay.segmentId !== seg.id) {
         errors.push(`PassingBay ${bay.id} segmentId mismatch (${bay.segmentId} vs ${seg.id})`);
       }

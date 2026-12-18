@@ -18,7 +18,7 @@ import type {
   WeatherState,
   WildlifeSnapshot,
 } from '../schemas/index.ts';
-import { PassingBayNegotiator } from './PassingBayNegotiator.ts';
+import { TrafficNegotiator } from './TrafficNegotiator.ts';
 import { PedestrianAndWildlifeAI } from './PedestrianAndWildlifeAI.ts';
 import { RockfallReactionPlanner } from './RockfallReactionPlanner.ts';
 import { ScriptedDispatcherSystem } from './ScriptedDispatcherSystem.ts';
@@ -42,8 +42,8 @@ export interface LivingWorldUpdateContext {
     sNorm: number;
     direction?: 1 | -1;
     lateralOffsetM?: number;
-    inPassingBay?: boolean;
     lengthM?: number;
+    widthM?: number;
   };
   vehicleTelemetry: Pick<
     VehicleTelemetry,
@@ -69,7 +69,7 @@ const DEFAULT_AI_CONFIG = aiConfigJson as AIConfigSpec;
 const DEFAULT_WEATHER_CATALOG = weatherPresetsJson as WeatherCatalogSpec;
 
 export class LivingWorldEngine implements IAICollisionProbe {
-  public readonly negotiator: PassingBayNegotiator;
+  public readonly negotiator: TrafficNegotiator;
   public readonly rockfallPlanner: RockfallReactionPlanner;
   public readonly trafficAI: TrafficAISystem;
   public readonly pedestrianAndWildlife: PedestrianAndWildlifeAI;
@@ -79,7 +79,7 @@ export class LivingWorldEngine implements IAICollisionProbe {
     const config = options.config ?? DEFAULT_AI_CONFIG;
     const rockfallZones = options.rockfallZones ?? DEFAULT_WEATHER_CATALOG.rockfallZones;
 
-    this.negotiator = new PassingBayNegotiator(
+    this.negotiator = new TrafficNegotiator(
       config.conflictDetectionDistanceM,
       config.platoonFollowDistanceM,
     );
@@ -125,8 +125,8 @@ export class LivingWorldEngine implements IAICollisionProbe {
       sNorm: ctx.playerPose.sNorm,
       direction: ctx.playerPose.direction,
       lateralOffsetM: ctx.playerPose.lateralOffsetM,
-      inPassingBay: ctx.playerPose.inPassingBay,
       lengthM: ctx.playerPose.lengthM,
+      widthM: ctx.playerPose.widthM,
     };
 
     this.trafficAI.update(ctx.dt, playerTraffic, ctx.weather, ctx.rockfalls);

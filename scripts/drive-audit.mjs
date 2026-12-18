@@ -35,7 +35,13 @@ try {
     const drive = await snapshot();
     assert(drive.playerPose.worldPos.z > initial.playerPose.worldPos.z + 1);
     await page.keyboard.down('s');
-    await waitFor(()=>window.__DEADLY_ROADS_DEBUG__.getSnapshot().vehicle.speedKmh < 2);
+    await waitFor(()=>window.__DEADLY_ROADS_DEBUG__.getSnapshot().vehicle.speedKmh < 0.5);
+    assert.notEqual((await snapshot()).vehicle.gear, -1, 'Service brake should not select reverse');
+    await page.keyboard.up('s');
+    // Wait for an actual sampled release, rather than a wall-clock sleep
+    // that can expire between frames on a software renderer.
+    await waitFor(()=>window.__DEADLY_ROADS_DEBUG__.getSnapshot().vehicle.brake === 0);
+    await page.keyboard.down('s');
     await waitFor(()=>window.__DEADLY_ROADS_DEBUG__.getSnapshot().vehicle.gear === -1);
     const stop = await snapshot();
     await waitFor(()=>window.__DEADLY_ROADS_DEBUG__.getSnapshot().vehicle.speedKmh > 5);

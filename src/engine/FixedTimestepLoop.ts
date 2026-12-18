@@ -2,6 +2,8 @@ import type { MobileFpsMode } from '../schemas/index.ts';
 
 export const FIXED_DT = 1 / 120;
 export const MAX_SUBSTEPS_PER_FRAME = 4;
+// RAF timestamps and fixed seconds can straddle the same floating-point boundary.
+const ACCUMULATOR_EPSILON_S = 1e-9;
 
 export type FixedTickCallback = (fixedDt: number) => void;
 export type FrameRenderCallback = (frameMs: number, physicsStepMs: number) => void;
@@ -72,9 +74,9 @@ export class FixedTimestepLoop {
 
       const physicsStartMs = performance.now();
       let substeps = 0;
-      while (this.accumulatorS >= FIXED_DT && substeps < MAX_SUBSTEPS_PER_FRAME) {
+      while (this.accumulatorS + ACCUMULATOR_EPSILON_S >= FIXED_DT && substeps < MAX_SUBSTEPS_PER_FRAME) {
         this.tickFn?.(FIXED_DT);
-        this.accumulatorS -= FIXED_DT;
+        this.accumulatorS = Math.max(0, this.accumulatorS - FIXED_DT);
         substeps++;
       }
       if (substeps === MAX_SUBSTEPS_PER_FRAME && this.accumulatorS > FIXED_DT) {

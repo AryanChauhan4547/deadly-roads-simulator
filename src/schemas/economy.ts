@@ -1,4 +1,4 @@
-import type { DriveHand } from './vehicle.ts';
+import type { DriveHand, VehicleCategory } from './vehicle.ts';
 
 export type GraphicsPreset = 'Low' | 'Medium' | 'High' | 'Ultra' | 'Cinematic';
 export type MobileFpsMode = 30 | 60;
@@ -17,13 +17,17 @@ export type GarageUpgradeId =
   | 'tires_allterrain'
   | 'brakes_ceramic'
   | 'suspension_hd'
-  | 'turbo_tune';
+  | 'turbo_tune'
+  | 'coach_seat_bolsters';
 
 export interface GarageUpgradeSpec {
   id: GarageUpgradeId;
   name: string;
   costCredits: number;
   description: string;
+  requiredCategory?: VehicleCategory;
+  /** Fraction of roll/pitch passenger comfort loss prevented while occupied. */
+  passengerTiltLossReduction?: number;
   tractionBonus: number;
   brakeCoolingBonus: number;
   springStiffnessMultiplier: number;

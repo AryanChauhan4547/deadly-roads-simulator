@@ -159,26 +159,31 @@ export class ScriptedDispatcherSystem {
 
       if (
         ai.state === 'signaling_conflict' ||
-        ai.state === 'reversing_to_bay' ||
-        ai.state === 'yielding_to_bay' ||
-        ai.state === 'waiting_in_bay'
+        ai.state === 'backing_for_room' ||
+        ai.state === 'passing_slowly' ||
+        ai.state === 'holding_for_pass'
       ) {
         const distLabel = `${Math.max(1, Math.round(distM))} m`;
-        if (ai.state === 'waiting_in_bay') {
+        if (ai.state === 'holding_for_pass') {
           emitIfReady(
-            `traffic-bay-${ai.id}`,
+            `traffic-hold-${ai.id}`,
             12,
             'info',
             'Dispatcher',
-            `${ai.name} holding in passing bay (${distLabel}) — pass carefully.`,
+            `${ai.name} holding position (${distLabel}). Check the gap before moving.`,
           );
-        } else if (ai.state === 'reversing_to_bay') {
+        } else if (ai.state === 'backing_for_room') {
           emitIfReady(
             `traffic-rev-${ai.id}`,
             10,
             'warn',
             'Dispatcher',
-            `${ai.name} reversing to passing bay (${distLabel}) — give room to clear shelf.`,
+            `${ai.name} backing up slowly (${distLabel}). Give it room.`,
+          );
+        } else if (ai.state === 'passing_slowly') {
+          emitIfReady(
+            `traffic-creep-${ai.id}`, 12, 'info', 'Dispatcher',
+            `${ai.name} edging past (${distLabel}). Keep the side gap clear.`,
           );
         } else {
           emitIfReady(
@@ -194,6 +199,7 @@ export class ScriptedDispatcherSystem {
 
     // 6. Rockfall blockages & alternate route advisories
     for (const rf of input.rockfalls) {
+      const roadName = this.segmentById.get(rf.segmentId)?.name ?? rf.segmentId;
       if (rf.status === 'falling' || rf.status === 'blocking') {
         const zone = this.zoneById.get(rf.id);
         const hasBypass = zone?.hasAlternateBypass ?? rf.segmentId === 'seg-main-02';
@@ -211,18 +217,24 @@ export class ScriptedDispatcherSystem {
             25,
             'critical',
             'Dispatcher',
-            `Major landslide blocking ${rf.segmentId} with no bypass — hold clear of cliff shelf; mountain crew en route!`,
+            zone?.timber
+              ? `Fallen tree on ${roadName}. ${rf.work?.phase === 'clearance'
+                  ? 'Crew on site. Stop before the signaller.'
+                  : rf.work?.phase === 'inspection' || rf.work?.phase === 'return'
+                    ? 'Keep the lane clear until inspection and crew withdrawal finish.'
+                    : 'Hold clear for the road crew.'}`
+              : `Major landslide blocking ${rf.segmentId} with no bypass — hold clear of cliff shelf; mountain crew en route!`,
           );
         }
       } else if (rf.status === 'cleared') {
         const activeKey = `rockfall-${rf.id}`;
-        if (this.lastTriggerTimeByKey.has(activeKey)) {
+        if (this.lastTriggerTimeByKey.delete(activeKey)) {
           emitIfReady(
             `rockfall-cleared-${rf.id}`,
             30,
             'info',
             'Dispatcher',
-            `Road crew cleared debris on ${rf.segmentId} — single-lane passage reopened.`,
+            `Road crew clear of ${roadName}. Single-lane passage reopened.`,
           );
         }
       }
@@ -236,7 +248,7 @@ export class ScriptedDispatcherSystem {
           20,
           'warn',
           'Dispatcher',
-          `${ai.name} trapped by rockfall on ${ai.segmentId} and requesting recovery.`,
+          `${ai.name} stopped by a road obstruction on ${this.segmentById.get(ai.segmentId)?.name ?? ai.segmentId} and requesting recovery.`,
         );
       }
     }

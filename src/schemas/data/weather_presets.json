@@ -64,6 +64,15 @@
       "triggerRadiusM": 140,
       "hasAlternateBypass": false,
       "boulderCount": 8
+    },
+    {
+      "id": "windthrow-lower-gorge",
+      "segmentId": "seg-main-01",
+      "sNorm": 0.17,
+      "triggerRadiusM": 110,
+      "hasAlternateBypass": false,
+      "boulderCount": 1,
+      "timber": { "lengthM": 5.6, "radiusM": 0.27, "massKg": 405 }
     }
   ]
 }

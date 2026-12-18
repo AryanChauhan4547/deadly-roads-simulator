@@ -24,6 +24,7 @@ interface PedestrianAgent {
   homePos: Vec3;
   worldPos: Vec3;
   yawRad: number;
+  gaitPhase: number;
   patrolOffset: Vec3;
   patrolPhase: number;
   state: PedestrianState;
@@ -39,6 +40,7 @@ interface WildlifeAgent {
   wallAwayDir: Vec3;
   worldPos: Vec3;
   yawRad: number;
+  gaitPhase: number;
   wanderPhase: number;
   state: WildlifeState;
   fleeTimerS: number;
@@ -64,7 +66,6 @@ export class PedestrianAndWildlifeAI {
   private readonly wildlife: WildlifeAgent[] = [];
   private originOffset: Vec3 = { x: 0, y: 0, z: 0 };
   private unsubscribeRebase: (() => void) | null = null;
-  private clockS = 0;
   private disposed = false;
 
   constructor(
@@ -104,13 +105,13 @@ export class PedestrianAndWildlifeAI {
     if (this.disposed) return;
     const safeDt = Math.min(Math.max(dt, 0), 0.1);
     if (safeDt <= 0) return;
-    this.clockS += safeDt;
 
     const hornRadiusM = 46;
     const vehicleReactRadiusM = 20;
 
     // Update village pedestrians
     for (const p of this.pedestrians) {
+      const prevX = p.worldPos.x, prevZ = p.worldPos.z;
       const playerDist = vec3Distance(p.worldPos, ctx.playerWorldPos);
       let threatPos: Vec3 | null = null;
       let bestDist = Infinity;
@@ -158,7 +159,6 @@ export class PedestrianAndWildlifeAI {
           p.worldPos.z += p.fleeDir.z * speedMs * safeDt;
         }
         p.yawRad = Math.atan2(p.fleeDir.x, p.fleeDir.z);
-        this.animateLimbs(p.bundle, this.clockS * 9.5, 0.55);
       } else {
         p.patrolPhase += safeDt * 0.48;
         const cycle = Math.sin(p.patrolPhase);
@@ -169,20 +169,23 @@ export class PedestrianAndWildlifeAI {
         const dx = targetX - p.worldPos.x;
         const dz = targetZ - p.worldPos.z;
         const dist = Math.hypot(dx, dz);
-        if (dist > 0.05) {
+        if (moving && dist > 0.05) {
           const step = Math.min(dist, 1.15 * safeDt);
           p.worldPos.x += (dx / dist) * step;
           p.worldPos.z += (dz / dist) * step;
           p.yawRad = Math.atan2(dx, dz);
         }
-        this.animateLimbs(p.bundle, this.clockS * 4.2, moving ? 0.32 : 0.02);
       }
 
+      const travelM = Math.hypot(p.worldPos.x - prevX, p.worldPos.z - prevZ);
+      if (travelM === 0 && p.state === 'walking') p.state = 'idle';
+      this.updateGait(p, travelM, safeDt, p.state === 'fleeing' ? 1.9 : 1.45);
       this.syncBundleTransform(p.bundle, p.worldPos, p.yawRad);
     }
 
     // Update Himalayan wildlife
     for (const w of this.wildlife) {
+      const prevX = w.worldPos.x, prevZ = w.worldPos.z;
       const playerDist = vec3Distance(w.worldPos, ctx.playerWorldPos);
       let startled =
         (ctx.playerHornActive && playerDist <= hornRadiusM + 8) ||
@@ -216,7 +219,6 @@ export class PedestrianAndWildlifeAI {
           w.worldPos.z += w.wallAwayDir.z * fleeSpeed * safeDt;
         }
         w.yawRad = Math.atan2(w.wallAwayDir.x, w.wallAwayDir.z);
-        this.animateLimbs(w.bundle, this.clockS * 11, 0.55);
       } else {
         w.wanderPhase += safeDt * 0.35;
         const moving = Math.sin(w.wanderPhase) > 0.15;
@@ -227,7 +229,7 @@ export class PedestrianAndWildlifeAI {
         const dx = targetX - w.worldPos.x;
         const dz = targetZ - w.worldPos.z;
         const dist = Math.hypot(dx, dz);
-        if (dist > 0.05) {
+        if (moving && dist > 0.05) {
           const step = Math.min(dist, 0.85 * safeDt);
           w.worldPos.x += (dx / dist) * step;
           w.worldPos.z += (dz / dist) * step;
@@ -235,9 +237,12 @@ export class PedestrianAndWildlifeAI {
           w.worldPos.y += (w.homePos.y - w.worldPos.y) * Math.min(1, safeDt * 1.5);
           w.yawRad = Math.atan2(dx, dz);
         }
-        this.animateLimbs(w.bundle, this.clockS * 3.8, moving ? 0.28 : 0.03);
       }
 
+      const travelM = Math.hypot(w.worldPos.x - prevX, w.worldPos.z - prevZ);
+      if (travelM === 0 && w.state === 'walking') w.state = 'idle';
+      const strideM = w.species === 'yak' ? 1.9 : w.species === 'snow_dog' ? 0.95 : 1.25;
+      this.updateGait(w, travelM, safeDt, w.state === 'fleeing' ? strideM * 1.35 : strideM);
       this.syncBundleTransform(w.bundle, w.worldPos, w.yawRad);
     }
   }
@@ -310,6 +315,7 @@ export class PedestrianAndWildlifeAI {
             y: 0,
             z: sample.tangent.z * 3.5,
           },
+          gaitPhase: counter * 1.15,
           patrolPhase: counter * 1.15,
           state: 'walking',
           fleeDir: { x: sideSign * sample.right.x, y: 0, z: sideSign * sample.right.z },
@@ -363,6 +369,7 @@ export class PedestrianAndWildlifeAI {
         wallAwayDir: { x: wallAwayDir.x, y: 0, z: wallAwayDir.z },
         worldPos: { ...homePos },
         yawRad: i * 0.9,
+        gaitPhase: i * 1.4,
         wanderPhase: i * 1.4,
         state: 'idle',
         fleeTimerS: 0,
@@ -374,15 +381,33 @@ export class PedestrianAndWildlifeAI {
     }
   }
 
-  private animateLimbs(
-    bundle: ArticulatedCreatureBundle | null,
-    phase: number,
-    amplitudeRad: number,
+  private updateGait(
+    agent: PedestrianAgent | WildlifeAgent,
+    travelM: number,
+    dt: number,
+    strideM: number,
   ): void {
-    if (!bundle) return;
-    for (let i = 0; i < bundle.limbs.length; i++) {
-      const sign = i % 2 === 0 ? 1 : -1;
-      bundle.limbs[i].rotation.x = Math.sin(phase) * amplitudeRad * sign;
+    const rig = agent.bundle;
+    if (!rig) return;
+    let swing: number;
+    if (travelM > 0) {
+      const tau = Math.PI * 2;
+      agent.gaitPhase = (agent.gaitPhase + tau * travelM / strideM) % tau;
+      const speedMps = travelM / dt;
+      const amplitude = Math.min(agent.state === 'fleeing' ? 0.55 : 0.32, speedMps * 0.28);
+      swing = Math.sin(agent.gaitPhase) * amplitude;
+    } else {
+      // Threat can remain active at the edge of a refuge. Rest the feet
+      // when the actor stops translating instead of running on the spot.
+      swing = rig.limbs[0].rotation.x;
+      if (swing === 0) return;
+      swing *= Math.exp(-18 * dt);
+      if (Math.abs(swing) < 1e-4) swing = 0;
+    }
+    // Human rig: left/right legs, then left/right arms; quadrupeds:
+    // front left/right, then hind left/right. Both use opposing pairs.
+    for (let i = 0; i < rig.limbs.length; i++) {
+      rig.limbs[i].rotation.x = i === 0 || i === 3 ? swing : -swing;
     }
   }
 

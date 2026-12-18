@@ -72,7 +72,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
           </h1>
           <p className="dr-menu-subtitle">
             World Truck &amp; Bus Simulator — 5.1 km of single-lane cliff corridor.
-            Passing bays, rockfalls and monsoon hazards. No guardrails.
+            Oncoming traffic, rockfalls and monsoon hazards. No guardrails.
           </p>
 
           <div className="dr-menu-status-strip">

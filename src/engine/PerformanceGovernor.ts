@@ -175,6 +175,17 @@ export class PerformanceGovernor {
     this.dynamicCooldownS = 0;
   }
 
+  /** Keep monitoring and adaptive scaling aligned with a live FPS mode switch. */
+  public setTargetFrameMs(targetFrameMs: number): void {
+    if (!Number.isFinite(targetFrameMs) || targetFrameMs <= 0 ||
+        targetFrameMs === this.dynamicTargetFrameMs) return;
+    this.dynamicTargetFrameMs = targetFrameMs;
+    this.resetFrameWindow(true);
+    this.dynamicEmaFrameMs = targetFrameMs;
+    this.dynamicWarmupFrames = DYNAMIC_RESOLUTION_WARMUP_FRAMES;
+    this.dynamicCooldownS = 0;
+  }
+
   public getDynamicResolutionState(): DynamicResolutionState {
     return {
       enabled: this.dynamicResolutionEnabled,

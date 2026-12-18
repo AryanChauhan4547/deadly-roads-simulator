@@ -46,6 +46,18 @@
       "brakeCoolingBonus": 0,
       "springStiffnessMultiplier": 1.0,
       "powerMultiplier": 1.15
+    },
+    {
+      "id": "coach_seat_bolsters",
+      "name": "Mountain Coach Seat Bolsters",
+      "costCredits": 1050,
+      "description": "Support seated passengers when the coach leans. No change to braking, collision penalties or fear near a cliff.",
+      "requiredCategory": "bus",
+      "passengerTiltLossReduction": 0.25,
+      "tractionBonus": 0,
+      "brakeCoolingBonus": 0,
+      "springStiffnessMultiplier": 1.0,
+      "powerMultiplier": 1.0
     }
   ]
 }

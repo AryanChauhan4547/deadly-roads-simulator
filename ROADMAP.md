@@ -17,7 +17,7 @@
 - **Completed Subsystems on Disk:**
   - `HeavyVehiclePhysics`, `ComponentDamageSystem`, `RecoverySystem`.
   - `OriginalTruckBuilder` (`garuda-k650`), `OriginalBusBuilder` (`himachal-sherpa-420`), `VehicleAnimationController`, `VehicleDeformationSystem`.
-  - `LivingWorldEngine` (`TrafficAISystem`, `PassingBayNegotiator`, `RockfallReactionPlanner`, `PedestrianAndWildlifeAI`, `ScriptedDispatcherSystem`).
+  - `LivingWorldEngine` (`TrafficAISystem`, `TrafficNegotiator`, `RockfallReactionPlanner`, `PedestrianAndWildlifeAI`, `ScriptedDispatcherSystem`).
   - `ProceduralAudioEngine`, `IndexedDbStore`, `SaveManager`, `vite-plugin-pwa` + `HavokPhysics.wasm` build pipeline.
 - **Remaining Milestone 1 Work:**
   - Implement `src/main.tsx`, simulation coordinator, mission/rockfall/weather runtime controllers, and React HUD / Garage / Recovery / Pause / Dev Inspector UI.
@@ -44,7 +44,7 @@
 - **Goal:** Enable cooperative mountain hauling and asynchronous competitive challenges.
 - **Planned Scope:**
   - Authoritative relay/session server for 2–8 player mountain convoys with synchronized traffic, weather, and rockfalls.
-  - Live passing-bay negotiation between human drivers, CB radio / quick-ping callouts, and cooperative winch rescues.
+  - Live give-and-take on single-lane roads between human drivers, CB radio / quick-ping callouts, and cooperative winch rescues.
   - Asynchronous ghost/leaderboard time & cargo-integrity challenges per corridor.
 
 ## Phase 6 — Native Unreal Engine 5 Ports (PC / macOS / Console / Mobile)

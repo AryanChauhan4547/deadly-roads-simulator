@@ -13,6 +13,7 @@ import type {
   VehicleTelemetry,
   WeatherId,
 } from '../schemas/index.ts';
+import { ackermannWheelSteerRad } from '../physics/steeringGeometry.ts';
 import { dialNeedleAngle } from './dashboardInstruments.ts';
 import { mutedPaintColor } from './VehicleBuilderShared.ts';
 import type { MirrorUnit, VehicleMeshBundle } from './VehicleMeshTypes.ts';
@@ -110,7 +111,7 @@ export class VehicleAnimationController {
       const wheel = this.bundle.wheels[i];
       const wheelSpinRad = wheelAngles[i];
       if (wheel.isSteerable) {
-        wheel.steerPivot.rotation.y = telemetry.steerAngleRad;
+        wheel.steerPivot.rotation.y = ackermannWheelSteerRad(telemetry.steerAngleRad, this.spec.wheelbaseM, wheel.baseLocalPos.x);
       }
 
       // Damaged wheel wobble around steer Y axis

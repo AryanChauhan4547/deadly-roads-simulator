@@ -2,7 +2,7 @@
 
 **Genre:** Extreme Off-Road Heavy Truck & Mountain Bus Simulation  
 **Target Platforms:** Web-First PWA (Desktop & Mobile WebGPU/WebGL2) → Native PC / macOS / Console / Mobile (Unreal Engine 5)  
-**Core Fantasy:** Command multi-tonne commercial trucks and alpine passenger coaches across the world's most treacherous, unguarded mountain corridors—balancing mechanical survival, passenger/cargo nerves, and split-second passing-bay etiquette against sheer 400 m cliff drops.
+**Core Fantasy:** Command multi-tonne commercial trucks and alpine passenger coaches across the world's most treacherous, unguarded mountain corridors—balancing mechanical survival, passenger/cargo nerves, and split-second single-lane give-and-take against sheer 400 m cliff drops.
 
 ---
 
@@ -10,7 +10,7 @@
 
 1. **Unforgiving Physical Authenticity:** Narrow `2.8 m`–`4.5 m` shelf roads carved straight into vertical rock with **zero guardrails**. Every kilogram of cargo or passenger load raises your center of gravity (`cgShiftY`, `cgShiftZ`) and shifts braking distances.
 2. **Mechanical Empathy & Survival:** Manage 6- or 9-speed range gearboxes, low-range transfer cases, locking differentials, AWD engagement, pneumatic air-brake pressure (`PSI`), brake thermal fade (`> 65%`), exhaust retarders, and 18-component localized wear/crash damage.
-3. **A Living, Negotiating Mountain World:** Oncoming trucks, mountain buses, and utility 4x4s share the same single-lane shelf. Neither side teleports—vehicles flash headlights, sound air horns on blind hairpins, pull into passing bays, or reverse back to turnouts and upstream junctions, while landslides force dynamic detours.
+3. **A Living, Negotiating Mountain World:** Oncoming trucks, mountain buses, and utility 4x4s share the same single-lane shelf. Neither side teleports—vehicles flash headlights, sound air horns on blind hairpins, hold position, back a few metres, or creep past when both vehicles fit, while landslides force dynamic detours.
 4. **Consequence-Driven Recovery:** There is no magic auto-reset. Overturning or plunging off a cliff immobilizes the rig with persistent damage and fuel loss until you pay for an on-road winch or full depot tow.
 
 ---
@@ -26,8 +26,8 @@ To maintain crisp execution discipline, this GDD explicitly distinguishes what i
 | **Missions & Economy** | 3 curated modes (`mission-baltal-supply-run`, `mission-zoji-ridge-express`, `mission-himalayan-free-roam`), S/A/B/C ratings, credits, fuel/repair, 4 performance upgrades + custom paint. | Full trucking & coach company tycoon management (fleet ownership, hired AI drivers, depot contracts, dynamic freight market, multi-leg scheduled bus timetables, loan/insurance risk). |
 | **Difficulty Tiers** | Core realistic simulation with `autoShiftAssist`, `steeringSensitivity`, `highContrastHud`, and `reducedCameraShake` accessibility options. | Explicit difficulty tiers: *Expedition* (assists on, lenient recovery), *Veteran* (manual range shifting, strict air/thermal penalties), *Hardcore Ironman* (permadeath career save, zero HUD guides, realistic towing cooldowns). |
 | **Weather & Disasters** | 4 presets (`clear`, `fog`, `rain`, `storm`), 24h day-night cycle, 2 deterministic/triggered rockfall zones (`rockfall-bypass-zone`, `rockfall-deadend-zone`), 2 shallow water fords (`0.45–0.49 m`). | Seasonal snow/blizzards, black ice, flash-flooded river crossings, bridge washouts, multi-vehicle avalanche clearings, and road-crew convoy escorts. |
-| **AI & Living World** | 6–12 active AI traffic vehicles (`8` default), passing-bay negotiation, rockfall rerouting, village pedestrians, mountain goats/yaks/snow dogs, scripted Co-Driver/Dispatcher radio. | Dense regional traffic cultures, road-crew excavators actively clearing rockfalls, roadside tea-house/checkpoint NPCs, persistent AI driver reputations. |
-| **Multiplayer** | Single-player offline-capable PWA. | Co-op convoy hauling, live passing-bay coordination over VoIP/CB radio, synchronous weather/landslide events, and timed leaderboards. |
+| **AI & Living World** | 6–12 active AI traffic vehicles (`8` default), single-lane negotiation, rockfall rerouting, village pedestrians, mountain goats/yaks/snow dogs, scripted Co-Driver/Dispatcher radio. | Dense regional traffic cultures, road-crew excavators actively clearing rockfalls, roadside tea-house/checkpoint NPCs, persistent AI driver reputations. |
+| **Multiplayer** | Single-player offline-capable PWA. | Co-op convoy hauling, live single-lane coordination over VoIP/CB radio, synchronous weather/landslide events, and timed leaderboards. |
 | **Monetization** | Free Milestone 1 vertical slice (no microtransactions). | Premium base title (PC/Console) + optional regional expedition DLC packs (Andes, Alps, Northeast India) and zero pay-to-win cosmetic livery packs. |
 
 ---
@@ -41,14 +41,14 @@ Data source: `src/schemas/data/himalayan_route.json`
 2. **`node-junction-east`** (`East Gorge Junction`, `2,948 m`, `junction`) — Fork between the main cliff ledge and the Old Ridge Bypass.
 3. **`node-junction-west`** (`West Ridge Rejoin`, `3,062 m`, `junction`) — Rejoin point above the gorge.
 4. **`node-mid-shelter`** (`Chorten Tea-House Shelter`, `3,260 m`, `village`) — Mid-pass alpine village, passenger exchange stop, and pedestrian hub.
-5. **`node-west-shelf`** (`Zoji West Shelf Turnout`, `3,416 m`, `passing_bay`) — High-altitude turnout before the meltwater ford.
+5. **`node-west-shelf`** (`Zoji West Shelf`, `3,416 m`, `waypoint`) — High-altitude landmark before the meltwater ford.
 6. **`node-summit-village`** (`Gompa Summit Village`, `3,528 m`, `summit`) — Destination terminal (+688 m total elevation climb).
 
 ### Route Segments & Hazards
-- **`seg-main-01` (`Lower Gorge Gravel Track`, `1,195 m`, width `3.4–4.2 m`):** Gravel track with a `0.45 m` meltwater stream ford (`sNorm 0.585–0.65`), 2 wall-side passing bays (`bay-m1-a`, `bay-m1-b`), and 2 blind corners.
+- **`seg-main-01` (`Lower Gorge Gravel Track`, `1,195 m`, width `3.4–4.2 m`):** Gravel track with a `0.45 m` meltwater stream ford (`sNorm 0.585–0.65`), naturally varying uphill shoulders, and 2 blind corners.
 - **`seg-main-02` (`Sheer Gorge Ledge`, `1,027 m`, width `2.9–3.6 m`):** Tight rock & gravel cliff shelf with `rockfall-bypass-zone` (`sNorm 0.48`, bypassable via `seg-alt-ridge`).
-- **`seg-alt-ridge` (`Old Ridge Bypass Track`, `1,096 m`, width `3.1–3.8 m`, `cliffSide: left`):** Alternate high ridge loop used when `seg-main-02` is blocked by rockfall; features a central passing bay (`bay-alt-a`).
-- **`seg-main-03` (`Devils Ladder Switchbacks`, `1,192 m`, width `2.8–3.5 m`):** Tight hairpin switchbacks with a `mud` band (`sNorm 0.25–0.68`, base friction `0.45`) and 3 passing bays (`bay-m3-a/b/c`).
+- **`seg-alt-ridge` (`Old Ridge Bypass Track`, `1,096 m`, width `3.1–3.8 m`, `cliffSide: left`):** Alternate high ridge loop used when `seg-main-02` is blocked by rockfall; has an inland cut on the opposite side to the main road.
+- **`seg-main-03` (`Devils Ladder Switchbacks`, `1,192 m`, width `2.8–3.5 m`):** Tight hairpin switchbacks with a `mud` band (`sNorm 0.25–0.68`, base friction `0.45`) and occasional unmarked uphill shoulders.
 - **`seg-main-04` (`Widowmaker Cliff Shelf`, `995 m`, width `2.8–3.2 m`):** Narrowest chokepoint (`2.8 m` minimum) with `rockfall-deadend-zone` (`sNorm 0.52`, `hasAlternateBypass: false`).
 - **`seg-main-05` (`Meltwater Ford & Summit Climb`, `739 m`, width `3.0–4.2 m`, `cliffSide: both`):** Exposed knife-edge ridge with a `0.49 m` meltwater ford (`sNorm 0.18–0.28`) climbing to Gompa Summit.
 
@@ -94,7 +94,7 @@ $$\text{Score} = \text{Quality\%} - 18 \cdot \text{Recoveries} - 4 \cdot \text{C
 
 ## Mountain expansion acceptance criteria
 
-All earlier requirements remain in scope. The first corridor is fictional. Future routes need verified elevation profiles and labelled reference data before claims of geographic accuracy. Retain the minimum 5 km playable route, 2.8–4.5 m dirt shelves and wider natural passing bays. Model extreme Himalayan passes, gradients, rough gravel, ruts, mud, exposed rock, potholes, blind switchbacks, fords, waterfalls, rivers and deep valleys. No permanent rails, concrete barriers, fences or invisible walls. Player and AI vehicles must be able to fall and tumble. Elevation affects torque, ambient temperature, weather and visibility.
+The former requirement for designated passing bays is superseded by local negotiation on unmarked terrain; other route constraints remain. The first corridor is fictional. Future routes need verified elevation profiles and labelled reference data before claims of geographic accuracy. Retain the minimum 5 km playable route, 2.8–4.5 m dirt shelves and occasional naturally wider, wall-side ground. Model extreme Himalayan passes, gradients, rough gravel, ruts, mud, exposed rock, potholes, blind switchbacks, fords, waterfalls, rivers and deep valleys. No permanent rails, concrete barriers, fences or invisible walls. Player and AI vehicles must be able to fall and tumble. Elevation affects torque, ambient temperature, weather and visibility.
 
 Each passenger needs a destination, ticket, occupied seat, luggage, mass and moment. Model animated boarding, travel and alighting through working doors, interior cameras, conversations, delays, weather stress, braking, unsafe maneuvers, non-graphic injury, evacuation and onward transport. Preserve manifests and consequences through saves.
 

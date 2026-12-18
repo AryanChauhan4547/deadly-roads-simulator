@@ -295,6 +295,15 @@ export function buildRoadsideDetail(
       const offset = halfWidth + 1.0;
       const wx = cx + rightX * inner * offset;
       const wz = cz + rightZ * inner * offset;
+      // The scanned center can be asymmetric next to a natural widening.
+      // Check the masonry footprint itself, not only the slope behind it.
+      const tangentX = (b.x - a.x) / segLen;
+      const tangentZ = (b.z - a.z) / segLen;
+      const crossesRoad = [-1.64, 0, 1.64].some(along => {
+        const footprint = heightField.sampleSurfaceInfo(wx + tangentX * along, wz + tangentZ * along);
+        return footprint.isRoad || footprint.distToRoadEdgeM < 0.45;
+      });
+      if (crossesRoad) continue;
       // Only where the mountain cut genuinely rises behind the shelf.
       const behind = heightField.sampleSurfaceInfo(
         wx + rightX * inner * 0.8,

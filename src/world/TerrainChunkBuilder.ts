@@ -69,7 +69,7 @@ export function chunkIdFor(gridX: number, gridZ: number): string {
 /**
  * Builds 256x256 m Himalayan terrain chunks at LOD 0/1/2 with carved single-lane road shelves,
  * sheer cliff dropoffs (strictly ZERO guardrails/barriers), Havok PhysicsShapeMesh colliders
- * at lodLevel=0, animated water-crossing fords (0.35-0.55 m deep), and ThinInstance foliage/boulders.
+ * at lodLevel=0, animated ford surfaces following the grade and streambed, and ThinInstance foliage/boulders.
  */
 export class TerrainChunkBuilder {
   private readonly scene: Scene;
@@ -510,23 +510,27 @@ export class TerrainChunkBuilder {
     parent: Mesh,
     chunkId: string,
   ): Mesh {
-    const fordMesh = MeshBuilder.CreateBox(
-      `${chunkId}_${ford.id}`,
-      {
-        width: ford.widthM * 1.35,
-        height: 0.05,
-        depth: ford.lengthM * 0.92,
-      },
-      this.scene,
-    );
+    const fordMesh = new Mesh(`${chunkId}_${ford.id}`, this.scene);
+    const data = new VertexData();
+    data.positions = ford.surface.vertices.flatMap((p) => [
+      p.x - chunkCenter.x, p.y - chunkCenter.y, p.z - chunkCenter.z,
+    ]);
+    data.indices = ford.surface.indices;
+    data.uvs = ford.surface.uvs;
+    // Shallow water reveals the textured streambed; deeper water has stronger
+    // absorption. Vertex colours are baked once when this chunk streams in.
+    data.colors = ford.surface.vertices.flatMap((p, i) => {
+      const depth = Math.max(0, p.y - this.heightField.sampleGroundHeight(p.x, p.z));
+      const opacity = 1 - Math.exp(-4 * depth);
+      return [1 - 0.21 * opacity, 1 - 0.08 * opacity, 1, opacity * ford.surface.bankFade[i]];
+    });
+    fordMesh.useVertexColors = true;
+    fordMesh.hasVertexAlpha = true;
+    const normals: number[] = [];
+    VertexData.ComputeNormals(data.positions, data.indices, normals);
+    data.normals = normals;
+    data.applyToMesh(fordMesh);
     fordMesh.parent = parent;
-    fordMesh.position.set(
-      ford.centerWorldPos.x - chunkCenter.x,
-      ford.waterSurfaceY - chunkCenter.y,
-      ford.centerWorldPos.z - chunkCenter.z,
-    );
-    const yaw = Math.atan2(ford.tangent.x, ford.tangent.z);
-    fordMesh.rotationQuaternion = Quaternion.FromEulerAngles(0, yaw, 0);
     fordMesh.material = this.materials.waterCrossingMaterial;
     fordMesh.isPickable = false;
     fordMesh.receiveShadows = true;

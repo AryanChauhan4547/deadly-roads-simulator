@@ -1,3 +1,4 @@
+import { createWindthrownTrunk, timberOrientation } from './FallenTimber.ts';
 import { CraneView, dispatch, workStep } from './RoadCrew.ts';
 import { Color4 } from '@babylonjs/core/Maths/math.color';
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
@@ -9,7 +10,7 @@ import '@babylonjs/core/Particles/particleSystemComponent';
 import { PhysicsMotionType } from '@babylonjs/core/Physics/v2/IPhysicsEnginePlugin';
 import { PhysicsBody } from '@babylonjs/core/Physics/v2/physicsBody';
 import '@babylonjs/core/Physics/v2/physicsEngineComponent';
-import { PhysicsShapeBox, PhysicsShapeConvexHull, type PhysicsShape } from '@babylonjs/core/Physics/v2/physicsShape';
+import { PhysicsShapeBox, PhysicsShapeCapsule, PhysicsShapeConvexHull, type PhysicsShape } from '@babylonjs/core/Physics/v2/physicsShape';
 import type { Scene } from '@babylonjs/core/scene';
 import type { EventBus } from '../engine/EventBus.ts';
 import aiConfigJson from '../schemas/data/ai_config.json' with { type: 'json' };
@@ -20,6 +21,8 @@ import {
   vec3Scale,
   type AIConfigSpec,
   type IRoadGraphQuery,
+  type Quat,
+  type RoadSample,
   type RockfallRuntimeState,
   type RockfallRuntimeStatus,
   type RockfallZoneSpec,
@@ -35,6 +38,8 @@ import type { ProceduralPBRMaterials } from './ProceduralPBRMaterials.ts';
 
 export const WEATHER_CATALOG: WeatherCatalogSpec = weatherPresetsJson as WeatherCatalogSpec;
 export const WEATHER_PRESETS: Readonly<Record<WeatherId, WeatherPresetSpec>> = WEATHER_CATALOG.presets;
+
+const STANDING_TREE_LEAN_RAD = 0.34;
 
 const DEFAULT_DEAD_END_CLEAR_TIMEOUT_S =
   (aiConfigJson as AIConfigSpec).deadEndRockfallClearTimeoutS ?? 25;
@@ -71,6 +76,8 @@ interface BoulderRuntime {
 
 interface RockfallZoneRuntime {
   work?: RockfallRuntimeState['work'];
+  timberRotation?: Quat;
+  standingTimber?: BoulderRuntime;
   crane?: CraneView;
   spec: RockfallZoneSpec;
   zoneRoadWorldPos: Vec3;
@@ -231,6 +238,7 @@ export class WeatherAndDisasterSystem {
         boulderPositions: [],
         boulders: [],
       });
+      this.prepareStandingTimber(this.zones.get(zoneSpec.id)!, sample);
     }
 
     if (this.scene) {
@@ -312,6 +320,7 @@ export class WeatherAndDisasterSystem {
         segmentId: zone.spec.segmentId,
         status: zone.status,
         work: zone.work && {...zone.work},
+        ...(zone.timberRotation && {timberRotation: {...zone.timberRotation}}),
         elapsedSinceBlockingS: zone.elapsedSinceBlockingS,
         boulderPositions: zone.boulderPositions.map((p) => ({ ...p })),
       });
@@ -335,6 +344,7 @@ export class WeatherAndDisasterSystem {
 
       zone.status = saved.status;
       zone.work = saved.work && {...saved.work};
+      zone.timberRotation = saved.timberRotation && {...saved.timberRotation};
       zone.elapsedSinceBlockingS = Math.max(0, saved.elapsedSinceBlockingS ?? 0);
       zone.elapsedSinceFallingS = saved.status === 'falling' ? 0.5 : 0;
       zone.boulderPositions = Array.isArray(saved.boulderPositions)
@@ -352,6 +362,12 @@ export class WeatherAndDisasterSystem {
         );
       }
     }
+    // Old saves have no entry for the new site. A dormant snag still belongs there.
+    for (const zone of this.zones.values()) {
+      if (zone.status === 'dormant' && zone.spec.timber) {
+        this.prepareStandingTimber(zone, this.roadGraph.sampleSegment(zone.spec.segmentId, zone.spec.sNorm));
+      }
+    }
   }
 
   public triggerRockfall(zoneId: string): void {
@@ -361,6 +377,8 @@ export class WeatherAndDisasterSystem {
       return;
     }
 
+    const standing = zone.standingTimber;
+    zone.standingTimber = undefined;
     this.disposeZoneBoulders(zone);
 
     const sample = this.roadGraph.sampleSegment(zone.spec.segmentId, zone.spec.sNorm);
@@ -370,20 +388,19 @@ export class WeatherAndDisasterSystem {
         ? { ...sample.right }
         : vec3Scale(sample.right, -1);
 
-    const count = Math.max(1, zone.spec.boulderCount);
+    const timber = zone.spec.timber;
+    const count = timber ? 1 : Math.max(1, zone.spec.boulderCount);
     const startPositions: Vec3[] = [];
     const targetPositions: Vec3[] = [];
     const radii: number[] = [];
 
     for (let i = 0; i < count; i++) {
-      const radius = 0.65 + rand() * 0.55;
+      const radius = timber?.radiusM ?? (0.65 + rand() * 0.55);
       radii.push(radius);
 
       // Keep boulder 0 centered on road sNorm so RockfallReactionPlanner resolves sNorm accurately
       const alongOffset = i === 0 ? 0 : (rand() - 0.5) * 11.0;
-      const acrossOffset = i === 0 ? 0 : (rand() - 0.5) * (sample.widthM * 0.72);
-      const wallStartOffset = 2.6 + rand() * 3.8;
-      const dropHeight = 4.5 + rand() * 5.0 + i * 0.65;
+      const acrossOffset = i === 0 ? 0 : (sample.shelfOffsetM ?? 0) + (rand() - 0.5) * (sample.widthM * 0.72);
 
       const roadPos = vec3Add(
         vec3Add(sample.worldPos, vec3Scale(sample.tangent, alongOffset)),
@@ -398,15 +415,15 @@ export class WeatherAndDisasterSystem {
         z: roadPos.z,
       };
 
-      const slopeStart = vec3Add(roadPos, vec3Scale(wallDir, wallStartOffset));
-      const slopeY = this.heightField
-        ? this.heightField.sampleGroundHeight(slopeStart.x, slopeStart.z)
-        : roadPos.y;
-      const startPos: Vec3 = {
-        x: slopeStart.x,
-        y: Math.max(roadPos.y, slopeY) + dropHeight,
-        z: slopeStart.z,
-      };
+      let startPos: Vec3;
+      if (timber) {
+        startPos = this.standingTimberCenter(sample, timber);
+      } else {
+        const slopeStart = vec3Add(roadPos, vec3Scale(wallDir, 2.6 + rand() * 3.8));
+        const dropHeight = 4.5 + rand() * 5.0 + i * 0.65;
+        const slopeY = this.heightField?.sampleGroundHeight(slopeStart.x, slopeStart.z) ?? roadPos.y;
+        startPos = { ...slopeStart, y: Math.max(roadPos.y, slopeY) + dropHeight };
+      }
 
       targetPositions.push(targetPos);
       startPositions.push(startPos);
@@ -418,7 +435,22 @@ export class WeatherAndDisasterSystem {
     zone.boulderPositions = startPositions.map((p) => ({ ...p }));
 
     const tumbleDir = vec3Scale(wallDir, -1);
+    if (timber) {
+      const q = timberOrientation(tumbleDir, STANDING_TREE_LEAN_RAD);
+      zone.timberRotation = { x: q.x, y: q.y, z: q.z, w: q.w };
+    }
     for (let i = 0; i < count; i++) {
+      // Promote the standing body in place. No new mesh, collider or visible pop on impact.
+      if (standing && timber && standing.mesh) {
+        standing.mesh.name = `windthrown-pine-${zone.spec.id}`;
+        standing.targetWorldPos = { ...targetPositions[i] };
+        if (standing.body) {
+          standing.body.setMotionType(PhysicsMotionType.DYNAMIC);
+          this.startDebrisMotion(standing.body, 0, tumbleDir, timber);
+        }
+        zone.boulders.push(standing);
+        continue;
+      }
       const boulder = this.createBoulderRuntime(
         zone.spec.id,
         i,
@@ -559,6 +591,13 @@ export class WeatherAndDisasterSystem {
               z: b.startWorldPos.z + (b.targetWorldPos.z - b.startWorldPos.z) * eased,
             };
             zone.boulderPositions[i] = pos;
+            if (zone.spec.timber) {
+              const sample = this.roadGraph.sampleSegment(zone.spec.segmentId, zone.spec.sNorm);
+              const towardRoad = vec3Scale(sample.right, sample.cliffSide === 'left' ? -1 : 1);
+              const q = timberOrientation(towardRoad, STANDING_TREE_LEAN_RAD + (Math.PI / 2 - STANDING_TREE_LEAN_RAD) * eased);
+              zone.timberRotation = { x: q.x, y: q.y, z: q.z, w: q.w };
+              if (b.mesh) b.mesh.rotationQuaternion = q;
+            }
             if (b.mesh) {
               const local = this.originManager.worldToLocal(pos);
               b.mesh.position.set(local.x, local.y, local.z);
@@ -598,7 +637,7 @@ export class WeatherAndDisasterSystem {
         }
         if (work.removed > index && boulder?.body) {
           boulder.body.setMotionType(PhysicsMotionType.DYNAMIC);
-          boulder.body.setMassProperties({mass:1250 + index*220});
+          boulder.body.setMassProperties({mass:zone.spec.timber?.massKg ?? 1250 + index*220});
         }
         if (work.phase === 'reopened') this.clearRockfall(zone.spec.id);
       }
@@ -694,6 +733,38 @@ export class WeatherAndDisasterSystem {
     ps.gravity.x = this.weatherState.crosswindMps * 0.38;
   }
 
+  private standingTimberCenter(sample: RoadSample, timber: NonNullable<RockfallZoneSpec['timber']>): Vec3 {
+    const towardRoad = vec3Scale(sample.right, sample.cliffSide === 'left' ? -1 : 1);
+    const half = timber.lengthM / 2;
+    const shelfCenter = vec3Add(sample.worldPos, vec3Scale(sample.right, sample.shelfOffsetM ?? 0));
+    const foot = vec3Add(shelfCenter,
+      vec3Scale(towardRoad, -(sample.widthM / 2 + half * Math.sin(STANDING_TREE_LEAN_RAD))));
+    const center = vec3Add(foot, vec3Scale(towardRoad, half * Math.sin(STANDING_TREE_LEAN_RAD)));
+    const ground = this.heightField?.sampleGroundHeight(foot.x, foot.z) ?? foot.y;
+    center.y = ground + (half - timber.radiusM) * Math.cos(STANDING_TREE_LEAN_RAD) + timber.radiusM;
+    return center;
+  }
+
+  private prepareStandingTimber(zone: RockfallZoneRuntime, sample: RoadSample): void {
+    const timber = zone.spec.timber;
+    if (!this.scene || !timber) return;
+    const center = this.standingTimberCenter(sample, timber);
+    const towardRoad = vec3Scale(sample.right, sample.cliffSide === 'left' ? -1 : 1);
+    const standing = this.createBoulderRuntime(zone.spec.id, 0, center, center, timber.radiusM,
+      towardRoad, true, seededRand(hashString(zone.spec.id)), timberOrientation(towardRoad, STANDING_TREE_LEAN_RAD));
+    standing.mesh!.name = `standing-snag-${zone.spec.id}`;
+    zone.standingTimber = standing;
+  }
+
+  private startDebrisMotion(body: PhysicsBody, index: number, dir: Vec3, timber?: RockfallZoneSpec['timber']): void {
+    body.setMassProperties({ mass: timber?.massKg ?? 1250 + index * 220 });
+    body.setLinearDamping(0.35);
+    body.setAngularDamping(timber ? 0.85 : 0.45);
+    const horizontalSpeed = timber ? 0.55 : 2.8;
+    body.setLinearVelocity(new Vector3(dir.x * horizontalSpeed, timber ? -0.2 : -1.8, dir.z * horizontalSpeed));
+    if (timber) body.setAngularVelocity(new Vector3(dir.z * 0.9, 0, -dir.x * 0.9));
+  }
+
   private spawnBouldersAtPositions(
     zone: RockfallZoneRuntime,
     positions: readonly Vec3[],
@@ -701,15 +772,23 @@ export class WeatherAndDisasterSystem {
   ): void {
     const rand = seededRand(hashString(zone.spec.id));
     for (let i = 0; i < positions.length; i++) {
-      const radius = 0.65 + rand() * 0.55;
+      const radius = zone.spec.timber?.radiusM ?? (0.65 + rand() * 0.55);
       const pos = { ...positions[i] };
+      let target = pos;
+      let towardRoad = { x: 0, y: -1, z: 0 };
+      if (zone.spec.timber && !settled) {
+        const site = this.roadGraph.sampleSegment(zone.spec.segmentId, zone.spec.sNorm);
+        towardRoad = vec3Scale(site.right, site.cliffSide === 'left' ? -1 : 1);
+        const ground = this.heightField?.sampleGroundHeight(site.worldPos.x, site.worldPos.z) ?? site.worldPos.y;
+        target = { ...site.worldPos, y: Math.max(ground, site.worldPos.y) + radius };
+      }
       const boulder = this.createBoulderRuntime(
         zone.spec.id,
         i,
         pos,
-        pos,
+        target,
         radius,
-        { x: 0, y: -1, z: 0 },
+        towardRoad,
         settled,
         rand,
       );
@@ -726,6 +805,7 @@ export class WeatherAndDisasterSystem {
     tumbleDir: Vec3,
     settledStatic: boolean,
     rand: () => number,
+    initialTimberRotation?: Quat,
   ): BoulderRuntime {
     let mesh: Mesh | null = null;
     let body: PhysicsBody | null = null;
@@ -734,33 +814,47 @@ export class WeatherAndDisasterSystem {
 
     if (this.scene) {
       const local = this.originManager.worldToLocal(startWorldPos);
-      mesh = MeshBuilder.CreatePolyhedron(
-        `rockfall-${zoneId}-${index}`,
-        { type: 1, size: radius },
-        this.scene,
-      );
+      const zone = this.zones.get(zoneId)!;
+      const timber = zone.spec.timber;
+      mesh = timber
+        ? createWindthrownTrunk(`windthrown-pine-${zoneId}`, timber.lengthM, timber.radiusM, this.scene)
+        : MeshBuilder.CreatePolyhedron(
+            `rockfall-${zoneId}-${index}`,
+            { type: 1, size: radius },
+            this.scene,
+          );
       mesh.position.set(local.x, local.y, local.z);
-      mesh.scaling.set(
-        0.92 + rand() * 0.42,
-        0.78 + rand() * 0.36,
-        0.92 + rand() * 0.42,
-      );
-      mesh.rotation.set(rand() * Math.PI, rand() * Math.PI, rand() * Math.PI);
+      if (timber) {
+        const saved = initialTimberRotation ?? zone.timberRotation;
+        const sample = this.roadGraph.sampleSegment(zone.spec.segmentId, zone.spec.sNorm);
+        const towardRoad = vec3Scale(sample.right, sample.cliffSide === 'left' ? -1 : 1);
+        mesh.rotationQuaternion = saved ? new Quaternion(saved.x, saved.y, saved.z, saved.w).normalize()
+          : timberOrientation(towardRoad, settledStatic ? Math.PI / 2 : STANDING_TREE_LEAN_RAD);
+      } else {
+        mesh.scaling.set(
+          0.92 + rand() * 0.42,
+          0.78 + rand() * 0.36,
+          0.92 + rand() * 0.42,
+        );
+        mesh.rotation.set(rand() * Math.PI, rand() * Math.PI, rand() * Math.PI);
+      }
 
       if (this.materials) {
-        mesh.material = this.materials.boulderMaterial;
+        mesh.material = timber ? this.materials.pineTrunkMaterial : this.materials.boulderMaterial;
       }
 
       if (this.scene.getPhysicsEngine()) {
         try {
+          // Preserve the timber's irregular contact area, including the root flare.
           shape = new PhysicsShapeConvexHull(mesh, this.scene);
         } catch {
-          shape = new PhysicsShapeBox(
-            Vector3.Zero(),
-            Quaternion.Identity(),
-            new Vector3(radius * 1.6, radius * 1.4, radius * 1.6),
-            this.scene,
-          );
+          if (timber) {
+            const end = timber.lengthM / 2 - timber.radiusM;
+            shape = new PhysicsShapeCapsule(new Vector3(0, -end, 0), new Vector3(0, end, 0), timber.radiusM, this.scene);
+          } else {
+            shape = new PhysicsShapeBox(Vector3.Zero(), Quaternion.Identity(),
+              new Vector3(radius * 1.6, radius * 1.4, radius * 1.6), this.scene);
+          }
         }
         shape.material = { friction: 0.85, restitution: 0.12 };
 
@@ -771,14 +865,7 @@ export class WeatherAndDisasterSystem {
           this.scene,
         );
         body.shape = shape;
-        if (!settledStatic) {
-          body.setMassProperties({ mass: 1250 + index * 220 });
-          body.setLinearDamping(0.35);
-          body.setAngularDamping(0.45);
-          body.setLinearVelocity(
-            new Vector3(tumbleDir.x * 2.8, -1.8, tumbleDir.z * 2.8),
-          );
-        }
+        if (!settledStatic) this.startDebrisMotion(body, index, tumbleDir, timber);
       }
 
       unregisterOrigin = this.originManager.registerDynamicNode(mesh, body);
@@ -805,6 +892,10 @@ export class WeatherAndDisasterSystem {
         z: mesh.position.z,
       });
       zone.boulderPositions[i] = world;
+      if (zone.spec.timber && mesh.rotationQuaternion) {
+        const q = mesh.rotationQuaternion;
+        zone.timberRotation = { x: q.x, y: q.y, z: q.z, w: q.w };
+      }
     }
   }
 
@@ -817,6 +908,10 @@ export class WeatherAndDisasterSystem {
   }
 
   private disposeZoneBoulders(zone: RockfallZoneRuntime): void {
+    if (zone.standingTimber) {
+      zone.boulders.push(zone.standingTimber);
+      zone.standingTimber = undefined;
+    }
     for (const boulder of zone.boulders) {
       boulder.unregisterOrigin?.();
       boulder.body?.dispose();
@@ -827,5 +922,6 @@ export class WeatherAndDisasterSystem {
     zone.crane?.dispose();
     zone.crane = undefined;
     zone.work = undefined;
+    zone.timberRotation = undefined;
   }
 }

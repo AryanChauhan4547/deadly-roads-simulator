@@ -23,6 +23,7 @@ import {
   type WeatherState,
 } from '../schemas/index.ts';
 import { ComponentDamageSystem } from './ComponentDamageSystem.ts';
+import { ackermannWheelSteerRad, stepSteeringRackRad } from './steeringGeometry.ts';
 
 const GRAVITY = 9.81;
 const AIR_DENSITY = 1.225;
@@ -40,6 +41,7 @@ function sign(v: number): number {
 export interface IWorldEnvironmentQuery {
   sampleRoad(worldPos: Vec3, hintSegmentId?: string): RoadSample;
   getWeatherState(): WeatherState;
+  /** Actual water above the chassis' wheel-line reference, zero when dry or airborne. */
   getWaterDepthM(worldPos: Vec3, roadSample: RoadSample): number;
   getOriginOffset(): Vec3;
   sampleTerrainFallback?(worldPos: Vec3): { elevationY: number; normal: Vec3 };
@@ -142,6 +144,8 @@ export class HeavyVehiclePhysics {
   private gear = 1;
   private shiftCooldownS = 0;
   private reverseHoldTimerS = 0;
+  // A brake press that starts while moving stays a brake until released.
+  private reversePressBlocked = false;
   private rpm: number;
   private steerAngleRad = 0;
   private lowRange = false;
@@ -392,6 +396,8 @@ export class HeavyVehiclePhysics {
     this.fallbackLinVel.set(0, 0, 0);
     this.fallbackAngVel.set(0, 0, 0);
     this.prevSuspCompression.fill(0);
+    this.reverseHoldTimerS = 0;
+    this.reversePressBlocked = false;
 
     if (this.physicsBody) {
       this.physicsBody.setLinearVelocity(Vector3.Zero());
@@ -489,7 +495,8 @@ export class HeavyVehiclePhysics {
     const roadSample = env.sampleRoad(worldPos, this.lastRoadSample?.segmentId);
     this.lastRoadSample = roadSample;
     const weather = env.getWeatherState();
-    const waterDepthM = env.getWaterDepthM(worldPos, roadSample);
+    const sampledDepth = env.getWaterDepthM(worldPos, roadSample);
+    const waterDepthM = Number.isFinite(sampledDepth) ? Math.max(0, sampledDepth) : 0;
     this.currentWaterDepthM = waterDepthM;
 
     const rot = this.chassisNode?.rotationQuaternion ?? this.fallbackRot;
@@ -654,20 +661,27 @@ export class HeavyVehiclePhysics {
       -baseMaxSteerRad,
       baseMaxSteerRad,
     );
-    this.steerAngleRad += (targetSteer - this.steerAngleRad) * (1 - Math.exp(-9.5 * safeDt));
+    this.steerAngleRad = stepSteeringRackRad(this.steerAngleRad, targetSteer, safeDt);
 
     // 3. Gearbox & Reverse State Machine
     if (this.shiftCooldownS > 0) {
       this.shiftCooldownS = Math.max(0, this.shiftCooldownS - safeDt);
     }
     const autoShift = input.autoShiftAssist ?? true;
+    const nearStop = speedAbs < 0.16;
+    if (brake < 0.08) {
+      this.reversePressBlocked = false;
+    } else if (!autoShift || !nearStop || throttle >= 0.05 || this.handbrake || this.doorsOpen || this.immobilized || groundedCount === 0) {
+      this.reversePressBlocked = true;
+    }
+    if (!autoShift || this.reversePressBlocked) this.reverseHoldTimerS = 0;
     if (autoShift) {
       if (this.gear === -1) {
         if (throttle > 0.08 && vForward > -0.6) {
           this.gear = 1;
           this.reverseHoldTimerS = 0;
         }
-      } else if (speedAbs < 0.7 && brake > 0.25 && throttle < 0.05 && !this.handbrake) {
+      } else if (nearStop && brake > 0.25 && !this.reversePressBlocked) {
         this.reverseHoldTimerS += safeDt;
         if (this.reverseHoldTimerS > 0.3) {
           this.gear = -1;
@@ -857,14 +871,10 @@ export class HeavyVehiclePhysics {
     const aeroCd = this.spec.category === 'bus' ? 0.62 : 0.78;
     const aeroDragForce = -0.5 * AIR_DENSITY * aeroCd * frontalArea * vForward * speedAbs;
 
-    // Water-crossing quadratic hydrodynamic drag
-    const effectiveDepth =
-      roadSample.surface === 'water_crossing' ? Math.max(waterDepthM, 0.42) : waterDepthM;
-    let hydroDragForce = 0;
-    if (effectiveDepth > 0.05) {
-      const submergedArea = this.spec.widthM * clamp(effectiveDepth - 0.1, 0.08, 0.75);
-      hydroDragForce = -0.5 * WATER_DENSITY * WATER_CD * submergedArea * vForward * speedAbs;
-    }
+    // Shallow-water drag: wetted frontal area grows continuously from zero.
+    // A dry portion of an authored crossing, or an airborne rig, has no drag.
+    const submergedArea = this.spec.widthM * Math.min(waterDepthM, this.spec.heightM);
+    const hydroDragForce = -0.5 * WATER_DENSITY * WATER_CD * submergedArea * vForward * speedAbs;
     this.lastHydroDragN = hydroDragForce;
 
     const totalLongForce =
@@ -963,7 +973,7 @@ export class HeavyVehiclePhysics {
     for (let i = 0; i < this.wheelAngles.length; i++) {
       const axle = this.spec.axles[i >> 1];
       const x = (i % 2 ? 1 : -1) * axle.trackWidthM / 2;
-      const angle = axle.steerable ? this.steerAngleRad : 0;
+      const angle = axle.steerable ? ackermannWheelSteerRad(this.steerAngleRad, this.spec.wheelbaseM, x) : 0;
       const rolling = (vForward - yaw * x) * Math.cos(angle)
         + (vRight + yaw * axle.zOffsetM) * Math.sin(angle);
       const slip = axle.driven || this.awdEngaged ? longSlip * driveInput : 0;
@@ -1183,7 +1193,8 @@ export class HeavyVehiclePhysics {
 
     const forwardSpeedMs = Vector3.Dot(this.tmpLinVel, this.tmpForward);
     const pitchDeg = Math.asin(clamp(this.tmpForward.y, -1, 1)) * (180 / Math.PI);
-    const rollDeg = Math.asin(clamp(-this.tmpRight.y, -1, 1)) * (180 / Math.PI);
+    // Use both vertical projections so a vehicle on its roof reports ±180°, not 0°.
+    const rollDeg = Math.atan2(-this.tmpRight.y, this.tmpUp.y) * (180 / Math.PI);
 
     return {
       vehicleId: this.spec.id,
@@ -1213,6 +1224,7 @@ export class HeavyVehiclePhysics {
       airPressurePsi: Math.round(this.airPressurePsi * 10) / 10,
       cliffEdgeDistM: Math.round(cliffEdgeDistM * 100) / 100,
       currentSurface: surface,
+      waterImmersionM: this.currentWaterDepthM,
       slipRatio: Math.round(this.slipRatio * 1000) / 1000,
       immobilized: this.immobilized,
       damage: this.damageSystem.getState(),

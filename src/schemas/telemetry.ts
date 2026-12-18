@@ -43,6 +43,8 @@ export interface VehicleTelemetry {
   airPressurePsi: number;
   cliffEdgeDistM: number;
   currentSurface: SurfaceType;
+  /** Water above the chassis wheel datum, capped at the streambed depth (m). */
+  waterImmersionM: number;
   slipRatio: number;
   immobilized: boolean;
   damage: VehicleDamageState;

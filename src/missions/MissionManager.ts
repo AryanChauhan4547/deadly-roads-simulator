@@ -74,6 +74,7 @@ export class MissionManager {
   private activeSpec: MissionSpec = DEFAULT_FALLBACK_MISSION;
   private state: MissionRuntimeState = createIdleMissionRuntimeState();
   private targetPassengerCapacity = 0;
+  private passengerTiltLossMultiplier = 1;
   private prevSpeedKmh = 0;
   private hasPrevTelemetry = false;
   private collisionCooldownS = 0;
@@ -149,6 +150,11 @@ export class MissionManager {
       this.activeSpec.type === 'passenger' ? this.activeSpec.passengerCount : 0;
     this.state = { ...snapshot };
     this.emitUpdate();
+  }
+
+  /** Seat equipment affects occupied-seat tilt stress, not the vehicle or other hazards. */
+  public setPassengerTiltLossMultiplier(multiplier: number): void {
+    this.passengerTiltLossMultiplier = clamp(multiplier, 0, 1);
   }
 
   public evacuate(): void {
@@ -354,13 +360,15 @@ export class MissionManager {
       stressApplied = true;
     }
 
+    // Bolsters support seated riders on a lean; they cannot absorb collisions or erase cliff fear.
+    const tiltFactor = this.state.aboardPassengers > 0 ? this.passengerTiltLossMultiplier : 1;
     // Sharp roll or pitch tilt on mountain hairpins
     if (Math.abs(telemetry.rollDeg) > 14) {
-      stressRatePerS += (Math.abs(telemetry.rollDeg) - 14) * 0.75;
+      stressRatePerS += (Math.abs(telemetry.rollDeg) - 14) * 0.75 * tiltFactor;
       stressApplied = true;
     }
     if (Math.abs(telemetry.pitchDeg) > 18) {
-      stressRatePerS += (Math.abs(telemetry.pitchDeg) - 18) * 0.65;
+      stressRatePerS += (Math.abs(telemetry.pitchDeg) - 18) * 0.65 * tiltFactor;
       stressApplied = true;
     }
 

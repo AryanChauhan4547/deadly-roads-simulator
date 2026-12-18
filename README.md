@@ -15,7 +15,7 @@
    - [4.2 Extreme Single-Lane Mountain Corridor](#42-extreme-single-lane-mountain-corridor)
    - [4.3 Heavy Vehicle Physics & 18-Channel Destruction](#43-heavy-vehicle-physics--18-channel-destruction)
    - [4.4 Original Articulated Vehicles](#44-original-articulated-vehicles)
-   - [4.5 Autonomous Living World AI & Passing-Bay Intelligence](#45-autonomous-living-world-ai--passing-bay-intelligence)
+   - [4.5 Autonomous Living World AI & Single-Lane Encounters](#45-autonomous-living-world-ai--single-lane-encounters)
    - [4.6 Dynamic Weather, Day-Night Cycle & Rockfall Disasters](#46-dynamic-weather-day-night-cycle--rockfall-disasters)
    - [4.7 Missions, Garage, Audio & Local Persistence](#47-missions-garage-audio--local-persistence)
 5. [Controls & Camera Modes](#5-controls--camera-modes)
@@ -39,13 +39,13 @@ This repository currently ships **Milestone 1 (Initial Web Playable Build)**: a 
 
 ## 2. Milestone 1 — Implemented Vertical Slice
 
-- **5.1 km Himalayan Single-Lane Corridor** (`seg-main-01` through `seg-main-05`, `2.8–4.5 m` road shelf) plus a **`1,096 m` alternate ridge bypass** (`seg-alt-ridge`), widened **`6.5–8.0 m` passing bays**, water-crossing fords (`0.45–0.49 m`), and `200–450 m` sheer gorge drop-offs.
+- **5.1 km Himalayan Single-Lane Corridor** (`seg-main-01` through `seg-main-05`, `2.8–4.5 m` road shelf) plus a **`1,096 m` alternate ridge bypass** (`seg-alt-ridge`), occasional unmarked, wall-side shoulders, water-crossing fords (`0.45–0.49 m`), and `200–450 m` sheer gorge drop-offs.
 - **Two Original Articulated Heavy Vehicles:**
   - **Garuda K-650 Expedition 6x4** (440 HP, 2,150 Nm, 9-speed range gearbox, tandem rear dual-tire drive axles, cargo flatbed)
   - **Himachal Sherpa 420 Alpine Coach** (320 HP, 1,420 Nm, 4x4, 34-passenger interior cabin, pneumatic folding doors, roof luggage rack)
 - **Havok WASM + Custom Heavy-Vehicle Physics:** 4/6-wheel raycast suspension, anti-roll stabilization, cargo/passenger CG shift, `4L` low-range, differential locks, AWD toggle, engine retarder, air-brake PSI depletion, brake fade above `65%` heat, and hydrodynamic water drag.
 - **Progressive Destruction & Recovery:** 18-channel component damage (`chassis`, `engine`, `steering`, `brakes`, `headlights`, `windshield`, 6 suspension channels, 6 wheel channels), real-time vertex mesh denting (`<= 0.34 m`), 4-stage cracked windshield texture, natural cliff falls with **no auto-reset**, and paid Winch / Garage Tow recovery.
-- **Autonomous Living World AI:** Independent AI trucks, buses, and cars that negotiate single-lane conflicts via horn/headlight signaling, yield/reverse into passing bays without clipping, reroute onto `seg-alt-ridge` during bypass rockfalls or wait/reverse/request recovery at dead-end rockfalls, alongside village pedestrians, mountain wildlife, and offline Co-Driver/Dispatcher alerts.
+- **Autonomous Living World AI:** Independent AI trucks, buses, and cars that negotiate single-lane conflicts via horn/headlight signaling, edge aside or reverse short distances when both bodies fit the measured road, reroute onto `seg-alt-ridge` during bypass rockfalls or wait/reverse/request recovery at dead-end rockfalls, alongside village pedestrians, mountain wildlife, and offline Co-Driver/Dispatcher alerts.
 - **Missions, Garage & PWA:** Cargo Haul (*Baltal Supply Run*), Multi-Stop Passenger Bus (*Zoji Ridge Express*), and *Himalayan Free Roam*, full paint/LHD-RHD/upgrade Garage, procedural Web Audio synthesis, IndexedDB save/load, desktop/mobile controls, and VitePWA offline support.
 
 ---
@@ -72,7 +72,7 @@ This repository currently ships **Milestone 1 (Initial Web Playable Build)**: a 
 - **`GraphicsPresetManager`** (`src/engine/GraphicsPresetManager.ts`) & **`PerformanceGovernor`** (`src/engine/PerformanceGovernor.ts`): Manages `Low`, `Medium`, `High`, `Ultra`, and `Cinematic` profiles (hardware scaling, shadow cascades, RTT mirror resolution, FXAA/bloom/ACES tone mapping) and tracks rolling 60-frame FPS, `frameMs`, `physicsStepMs`, draw calls, vertices, chunks, and JS heap.
 
 ### 4.2 Extreme Single-Lane Mountain Corridor
-- **`RoadGraphSampler`** (`src/world/RoadGraphSampler.ts`): Builds ~2 m resolution lookup tables along centripetal Catmull-Rom splines defined in `src/schemas/data/himalayan_route.json`, supporting cosine-bell passing bay widening and Dijkstra alternate-path routing (`findShortestRoute`).
+- **`RoadGraphSampler`** (`src/world/RoadGraphSampler.ts`): Builds ~2 m resolution lookup tables along centripetal Catmull-Rom splines defined in `src/schemas/data/himalayan_route.json`, supporting continuous wall-side road-width variation and Dijkstra alternate-path routing (`findShortestRoute`).
 - **`MountainHeightField`** (`src/world/MountainHeightField.ts`): Continuous heightfield with a `24 m` spatial hash carving the narrow shelf road directly into steep schist cliffs (`200–450 m` drops) and riverbed fords.
 - **`ChunkStreamer` & `TerrainChunkBuilder`** (`src/world/ChunkStreamer.ts`, `src/world/TerrainChunkBuilder.ts`): Streams `256×256 m` terrain chunks across LOD `0` (`480 m`, `48×48` Havok `PhysicsShapeMesh`), LOD `1` (`820 m`, `24×24`), and LOD `2` (`1300 m`, `12×12`) with `ThinInstance` mountain pines, alpine shrubs, and boulders.
 
@@ -85,9 +85,9 @@ This repository currently ships **Milestone 1 (Initial Web Playable Build)**: a 
 Built procedurally in `src/vehicles/` (`OriginalTruckBuilder.ts`, `OriginalBusBuilder.ts`, `VehicleBuilderShared.ts`) with zero third-party trademarks or cube placeholders:
 - Multi-part steel ladder frames, fuel tanks, exhaust stacks, detailed wheel assemblies (dual rear tires), mirrors with live `RenderTargetTexture` feeds, illuminated dash gauges (speed, RPM, air PSI, fuel), animated steering wheels, wipers, folding bus doors, seated passengers, and dynamic cargo crates.
 
-### 4.5 Autonomous Living World AI & Passing-Bay Intelligence
+### 4.5 Autonomous Living World AI & Single-Lane Encounters
 Orchestrated by **`LivingWorldEngine`** (`src/ai/LivingWorldEngine.ts`):
-- **`TrafficAISystem` & `PassingBayNegotiator`:** Spawns autonomous trucks, buses, and cars with varied driver speeds/personalities. Detects oncoming conflicts within `95 m`, flashes headlights/horns, pulls into widened passing bays or reverses safely to yield without clipping, and maintains `>= 18 m` platoon spacing.
+- **`TrafficAISystem` & `TrafficNegotiator`:** Spawns autonomous trucks, buses, and cars with varied driver speeds/personalities. Detects oncoming conflicts within `95 m`, flashes headlights/horns, creeps forward, holds or backs a short distance using measured space instead of named bays, and maintains `>= 18 m` platoon spacing.
 - **`RockfallReactionPlanner`:** When `rockfall-bypass-zone` blocks `seg-main-02`, AI agents divert onto `seg-alt-ridge`. When `rockfall-deadend-zone` blocks `seg-main-04` (no bypass), agents reverse to an upstream bay, wait (`waiting_blocked`), and emit `ai:recovery_requested`.
 - **`PedestrianAndWildlifeAI` & `ScriptedDispatcherSystem`:** Animated village pedestrians and mountain wildlife (goats, yaks, snow dogs) that flee horns/vehicles, plus cooldown-gated offline Co-Driver/Dispatcher warnings.
 
@@ -109,7 +109,7 @@ Orchestrated by **`LivingWorldEngine`** (`src/ai/LivingWorldEngine.ts`):
 
 | Action | Desktop Key | Notes |
 | --- | --- | --- |
-| Accelerate / Brake & Reverse | `W` / `S` or `↑` / `↓` | Auto-reverse engages when holding brake at near-stop (`Auto-Shift` on) |
+| Accelerate / Brake & Reverse | `W` / `S` or `↑` / `↓` | With `Auto-Shift` on, stop, release the brake, then hold brake again to request reverse |
 | Steer Left / Right | `A` / `D` or `←` / `→` | Supports Gamepad, Touch UI, and Mobile Tilt Steering |
 | Parking Brake | `Space` | Holds vehicle on steep mountain grades |
 | `4L` Low-Range / Diff-Lock / AWD | `L` / `X` / `U` | Essential torque & traction on mud/steep hairpins |
@@ -143,7 +143,7 @@ deadly_roads/
 │   ├── world/                        # RoadGraph, HeightField, ChunkStreamer, FloatingOrigin, Sky, Weather/Rockfalls
 │   ├── vehicles/                     # OriginalTruckBuilder, OriginalBusBuilder, Animations, Deformation
 │   ├── physics/                      # HeavyVehiclePhysics, ComponentDamageSystem, RecoverySystem
-│   ├── ai/                           # LivingWorldEngine, TrafficAI, PassingBays, RockfallPlanner, Wildlife, Dispatcher
+│   ├── ai/                           # LivingWorldEngine, TrafficAI, LocalRightOfWay, RockfallPlanner, Wildlife, Dispatcher
 │   ├── missions/MissionManager.ts    # Cargo, Passenger Bus & Free Roam mission engine
 │   ├── audio/ProceduralAudioEngine.ts# Web Audio synthesizer
 │   ├── storage/                      # IndexedDbStore + SaveManager (SaveGameV1)
@@ -151,7 +151,7 @@ deadly_roads/
 │   └── ui/                           # Dark-charcoal/amber React HUD, Menus, Garage, Settings, Inspector, Touch
 └── tests/
     ├── unit/                         # roadAndTerrain, physicsAndDamage, missionsAndSave
-    ├── integration/                  # livingWorld (passing bays, rockfalls, wildlife, dispatcher)
+    ├── integration/                  # livingWorld (single-lane encounters, rockfalls, wildlife, dispatcher)
     └── e2e/                          # deadly-roads.spec.ts (Desktop & Mobile Playwright verification)
 ```
 
@@ -207,7 +207,7 @@ npm run test:e2e
 ## 9. Verification & Benchmark Summary
 
 - **TypeScript (`npm run typecheck`):** Passed with `0` errors.
-- **Vitest (`npm run test:unit`):** **4 test files / 21 tests passed** covering single-lane corridor dimensions, zero guardrails/cliff dropoffs, physics mass/friction/damage, recovery, missions, IndexedDB persistence, and Living World passing-bay & rockfall AI.
+- **Vitest (`npm run test:unit`):** **4 test files / 21 tests passed** covering single-lane corridor dimensions, zero guardrails/cliff dropoffs, physics mass/friction/damage, recovery, missions, IndexedDB persistence, and the original Living World AI. The current marker-free geometry and checks are described in [Unmarked one-lane road](docs/gameplay/UNMARKED_SHELF.md).
 - **Playwright E2E (`npm run test:e2e`):** **3/3 active specs passed** across `desktop-chromium` (`1280×720`) and `mobile-chromium` (`390×844` touch) with `0` uncaught console or page errors.
 - **Telemetry:**
   - *Headless Chromium SwiftShader (CPU WebGL2):* `4.6–4.7 FPS` desktop / `6.9–7.3 FPS` mobile, `physicsStepMs 1.9–4.0 ms`, `918–1,919` draw calls across `Low`/`High`/`Ultra`, `112` active chunks, `54.2 MB` JS heap.

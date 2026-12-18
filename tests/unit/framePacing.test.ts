@@ -14,30 +14,37 @@ function fakeRefreshLoop() {
 }
 
 describe('30 and 60 fps frame pacing', () => {
-  it.each([60, 75, 120, 144])('keeps a 30 fps average on a %d Hz display', (hz) => {
-    const refresh = fakeRefreshLoop();
-    const render = vi.fn();
-    new FixedTimestepLoop(30).start(vi.fn(), render);
-    for (let i = 1; i <= hz * 10; i++) refresh(i * 1000 / hz);
-    expect(render).toHaveBeenCalledTimes(300);
-  });
-
-  it.each([60, 75, 120, 144])('caps rendering at 60 fps on a %d Hz display', (hz) => {
-    const refresh = fakeRefreshLoop();
-    const render = vi.fn();
-    new FixedTimestepLoop(60).start(vi.fn(), render);
-    for (let i = 1; i <= hz * 10; i++) refresh(i * 1000 / hz);
-    expect(render).toHaveBeenCalledTimes(600);
-  });
-
-  it('does not flush a burst of renders or physics ticks after a stall', () => {
+  it.each([60, 75, 90, 120, 144])('keeps a 30 fps average on a %d Hz display', (hz) => {
     const refresh = fakeRefreshLoop();
     const render = vi.fn();
     const tick = vi.fn();
     new FixedTimestepLoop(30).start(tick, render);
-    refresh(1000);
-    refresh(1010);
+    for (let i = 1; i <= hz * 10; i++) refresh(i * 1000 / hz);
+    expect(render).toHaveBeenCalledTimes(300);
+    expect(tick).toHaveBeenCalledTimes(1200);
+  });
+
+  it.each([60, 75, 90, 120, 144])('caps rendering at 60 fps on a %d Hz display', (hz) => {
+    const refresh = fakeRefreshLoop();
+    const render = vi.fn();
+    const tick = vi.fn();
+    new FixedTimestepLoop(60).start(tick, render);
+    for (let i = 1; i <= hz * 10; i++) refresh(i * 1000 / hz);
+    expect(render).toHaveBeenCalledTimes(600);
+    expect(tick).toHaveBeenCalledTimes(1200);
+  });
+
+  it.each([30, 60] as const)('does not flush a burst after a stall in %d FPS mode', (cap) => {
+    const refresh = fakeRefreshLoop();
+    const render = vi.fn();
+    const tick = vi.fn();
+    new FixedTimestepLoop(cap).start(tick, render);
+    refresh(60_000);
+    refresh(60_005);
     expect(render).toHaveBeenCalledTimes(1);
     expect(tick).toHaveBeenCalledTimes(MAX_SUBSTEPS_PER_FRAME);
+    refresh(60_000 + 1000 / cap);
+    expect(render).toHaveBeenCalledTimes(2);
+    expect(tick).toHaveBeenCalledTimes(MAX_SUBSTEPS_PER_FRAME + 120 / cap);
   });
 });
