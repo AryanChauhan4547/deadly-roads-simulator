@@ -178,7 +178,7 @@ export const GameplayHud: React.FC<GameplayHudProps> = ({
   const isCab = snapshot.cameraMode === 'cab';
   const InstrumentPanel = isCab ? 'details' : 'div';
 
-  const visibleAlerts = recentAlerts.slice(-4).reverse();
+  const visibleAlerts = recentAlerts.slice(-2).reverse();
 
   const missionTitle =
     activeMission?.title ??
@@ -268,7 +268,9 @@ export const GameplayHud: React.FC<GameplayHudProps> = ({
           <div className="dr-hud-metric">
             <span className="dr-hud-metric-label">Engine</span>
             <span className="dr-hud-fps" data-testid="hud-fps-badge">
-              {Math.round(performance.fps)} FPS · {backendLabel}
+              {performance.frameGeneration?.active
+                ? `${performance.frameGeneration.presentedFps.toFixed(performance.frameGeneration.presentedFps < 10 ? 1 : 0)} FPS (${performance.frameGeneration.renderedFps.toFixed(performance.frameGeneration.renderedFps < 10 ? 1 : 0)} rendered + FG)`
+                : `${performance.fps.toFixed(performance.fps < 10 ? 1 : 0)} FPS`} · {backendLabel}
             </span>
           </div>
         </div>
@@ -281,7 +283,7 @@ export const GameplayHud: React.FC<GameplayHudProps> = ({
             onClick={onCycleCamera}
             title="Cycle Camera (C)"
           >
-            Cam: {CAMERA_LABELS[snapshot.cameraMode]}
+            {CAMERA_LABELS[snapshot.cameraMode]}
           </button>
           <button
             type="button"
@@ -290,7 +292,7 @@ export const GameplayHud: React.FC<GameplayHudProps> = ({
             onClick={onToggleHudHidden}
             title="Hide HUD (Shift+H)"
           >
-            Hide (Shift+H)
+            Hide
           </button>
           <button
             type="button"
@@ -300,7 +302,7 @@ export const GameplayHud: React.FC<GameplayHudProps> = ({
             onClick={onToggleDevInspector}
             title="AI & Engine Inspector (F9)"
           >
-            AI (F9)
+            AI
           </button>
           {onOpenRecovery && (
             <button
@@ -310,7 +312,7 @@ export const GameplayHud: React.FC<GameplayHudProps> = ({
               onClick={onOpenRecovery}
               title="Recovery Options (R)"
             >
-              Recover (R)
+              Recover
             </button>
           )}
           <button
@@ -347,7 +349,7 @@ export const GameplayHud: React.FC<GameplayHudProps> = ({
               onClick={onOpenPhotoMode}
               title="Photo mode (P)"
             >
-              Photo (P)
+              Photo
             </button>
           )}
           {graphicsPreset && onCycleGraphicsPreset && (
@@ -358,7 +360,7 @@ export const GameplayHud: React.FC<GameplayHudProps> = ({
               onClick={onCycleGraphicsPreset}
               title="Cycle graphics quality preset"
             >
-              Quality: {graphicsPreset}
+              {graphicsPreset}
             </button>
           )}
           <button
@@ -366,9 +368,9 @@ export const GameplayHud: React.FC<GameplayHudProps> = ({
             className="dr-hud-icon-btn"
             data-testid="hud-menu-btn"
             onClick={onOpenMenu}
-            title="Pause / Menu (Esc)"
+            title="Pause / Menu"
           >
-            Menu (Esc)
+            Menu
           </button>
         </div>
       </div>
@@ -631,7 +633,7 @@ export const GameplayHud: React.FC<GameplayHudProps> = ({
                 </span>
               </div>
               <div className="dr-mini-gauge">
-                <span className="dr-mini-gauge-label">Brake Heat</span>
+                <span className="dr-mini-gauge-label">Brake</span>
                 <span
                   className={`dr-mini-gauge-val dr-mono${
                     vehicle.brakeHeatPct > 80 ? ' is-danger' : vehicle.brakeHeatPct > 55 ? ' is-warn' : ''

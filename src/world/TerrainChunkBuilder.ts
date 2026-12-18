@@ -668,8 +668,8 @@ export class TerrainChunkBuilder {
       if (info.height > 3320 && rng() > clamp01(1 - (info.height - 3320) / 210)) continue;
       if (fbm2D(p.wx * 0.009 - 4.2, p.wz * 0.009 + 9.1, 2) < -0.42 && rng() < 0.75) continue;
       const slope = slopeAt(p.wx, p.wz, info.height);
-      if (slope > 1.05) continue;
-      const scale = (0.68 + Math.pow(rng(), 1.3) * 1.3) * (slope > 1.1 ? 0.78 : 1);
+      if (slope > 0.58) continue; // M7: no pines stuck on cliff faces
+      const scale = 0.68 + Math.pow(rng(), 1.3) * 1.3;
       const yaw = rng() * Math.PI * 2;
       const lean = (rng() - 0.5) * 0.07;
       treeMatrices.push(
@@ -678,7 +678,7 @@ export class TerrainChunkBuilder {
           Quaternion.FromEulerAngles(lean, yaw, (rng() - 0.5) * 0.07),
           new Vector3(
             p.wx - chunkCenter.x,
-            info.height - chunkCenter.y - 0.18 - slope * 0.6,
+            info.height - chunkCenter.y - 0.12 - slope * 0.35,
             p.wz - chunkCenter.z,
           ),
         ),
@@ -687,7 +687,7 @@ export class TerrainChunkBuilder {
       if (rng() < 0.035) {
         treeColors.push(1.55, 1.42, 1.25, 1); // dead standing pine, bleached
       } else {
-        const tone = 0.68 + rng() * 0.58;
+        const tone = 0.5 + rng() * 0.42; // deeper blue-green, less flat lime
         const yellow = rng();
         treeColors.push(
           tone * (0.8 + yellow * 0.38),
@@ -707,7 +707,7 @@ export class TerrainChunkBuilder {
       const info = this.heightField.sampleSurfaceInfo(p.wx, p.wz);
       if (info.isRoad || info.distToRoadEdgeM < 1.9 || info.height > 3580) continue;
       const slope = slopeAt(p.wx, p.wz, info.height);
-      if (slope > 1.15) continue;
+      if (slope > 0.52) continue;
       const sx = 0.34 + rng() * 0.62;
       shrubMatrices.push(
         Matrix.Compose(
@@ -739,7 +739,7 @@ export class TerrainChunkBuilder {
       const info = this.heightField.sampleSurfaceInfo(p.wx, p.wz);
       if (info.isRoad || info.distToRoadEdgeM < 1.15 || info.height > 3600) continue;
       const slope = slopeAt(p.wx, p.wz, info.height);
-      if (slope > 0.9) continue;
+      if (slope > 0.48) continue;
       const s = 0.55 + rng() * 0.85;
       tuftMatrices.push(
         Matrix.Compose(

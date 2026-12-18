@@ -303,7 +303,7 @@
   inset: 0;
   z-index: var(--dr-z-menu);
   overflow-y: auto;
-  background: linear-gradient(90deg, rgba(9, 10, 10, 0.93) 0%, rgba(9, 10, 10, 0.82) 52%, rgba(9, 10, 10, 0.38) 78%, rgba(9, 10, 10, 0.55) 100%);
+  background: linear-gradient(90deg, rgba(9, 10, 10, 0.78) 0%, rgba(9, 10, 10, 0.58) 46%, rgba(9, 10, 10, 0.12) 72%, rgba(9, 10, 10, 0.22) 100%);
 }
 .dr-menu-shell {
   min-height: 100%;
@@ -1396,4 +1396,36 @@ button.dr-card:hover { border-color: var(--dr-color-border-strong); background: 
   .dr-fleet-toolbar { padding: var(--dr-space-3) var(--dr-space-4); }
   .dr-fleet-search { flex-basis: 100%; order: 3; }
   .dr-photo-panel { left: var(--dr-space-2); right: var(--dr-space-2); width: auto; }
+}
+
+/* M7 compact HUD: game view dominant (audit: HUD covered ~60% of screen) */
+.dr-hud-layer { gap: var(--dr-space-2); padding: 10px 12px; }
+.dr-hud-telemetry-bar { max-width: min(560px, 62vw); padding: 6px 10px; gap: 2px 12px; opacity: 0.92; }
+.dr-hud-metric-value { font-size: var(--dr-text-sm); }
+.dr-hud-divider { height: 18px; }
+.dr-cliff-box { min-width: 96px; }
+.dr-hud-quick-actions { max-width: 300px; opacity: 0.88; }
+.dr-hud-icon-btn { min-height: 26px; padding: 2px 8px; font-size: var(--dr-text-xs); }
+.dr-hud-left-feed { width: min(210px, 42vw); gap: 6px; }
+.dr-hud-card { padding: 8px 10px; }
+.dr-alert-item { padding: 6px 8px; font-size: var(--dr-text-xs); }
+.dr-minimap { opacity: 0.82; }
+.dr-minimap canvas { width: 168px; }
+.dr-minimap-caption { font-size: 10px; }
+.dr-driving-controls { width: min(304px, 72vw); }
+.dr-cluster { width: min(304px, 100%); padding: 8px 12px; gap: 6px; opacity: 0.94; }
+.dr-cluster-vehicle { padding-bottom: 4px; }
+.dr-cluster-primary { gap: 10px; }
+.dr-speed-block { min-width: 64px; }
+.dr-speed-num { font-size: 2rem; }
+.dr-gear-box { min-width: 36px; height: 36px; font-size: var(--dr-text-lg); }
+.dr-mini-gauge { padding-top: 4px; padding-bottom: 4px; }
+.dr-mini-gauge-val { font-size: var(--dr-text-sm); }
+.dr-pill { min-height: 22px; padding: 1px 6px; font-size: 10px; }
+@media (max-width: 760px) {
+  .dr-hud-telemetry-bar { max-width: 100%; }
+  .dr-hud-quick-actions { max-width: 100%; }
+  .dr-hud-left-feed { width: min(168px, 48vw); }
+  .dr-minimap canvas { width: 132px; }
+  .dr-driving-controls { width: min(272px, 78vw); }
 }

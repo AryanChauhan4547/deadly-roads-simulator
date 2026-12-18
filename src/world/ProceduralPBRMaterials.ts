@@ -574,12 +574,12 @@ const SURFACE_SETS: Record<SurfaceMaterialKey, SurfaceSetSpec> = {
   // in chase/cabin views); everything else 512.
   // M6: larger repeats (features big enough to read at gameplay distance)
   // and stronger normals; macro breakup in the splat shader hides tiling.
-  gravel: { size: 1024, uvScale: 13, normalStrength: 1.1, offsetU: 0, offsetV: 0, seed: 101 },
-  schistRock: { size: 512, uvScale: 5.5, normalStrength: 1.4, offsetU: 0.31, offsetV: 0.17, seed: 202 },
+  gravel: { size: 1024, uvScale: 6.5, normalStrength: 0.65, offsetU: 0, offsetV: 0, seed: 101 },
+  schistRock: { size: 512, uvScale: 2.6, normalStrength: 1.05, offsetU: 0.31, offsetV: 0.17, seed: 202 },
   wetMud: { size: 512, uvScale: 11, normalStrength: 2.2, offsetU: 0.57, offsetV: 0.43, seed: 303 },
   alpineGrass: { size: 512, uvScale: 12, normalStrength: 1.5, offsetU: 0.13, offsetV: 0.71, seed: 404 },
   asphalt: { size: 512, uvScale: 8, normalStrength: 1.7, offsetU: 0.83, offsetV: 0.29, seed: 505 },
-  wetRock: { size: 512, uvScale: 5.5, normalStrength: 1.6, offsetU: 0.47, offsetV: 0.89, seed: 606 },
+  wetRock: { size: 512, uvScale: 2.8, normalStrength: 1.2, offsetU: 0.47, offsetV: 0.89, seed: 606 },
   scree: { size: 512, uvScale: 8, normalStrength: 1.7, offsetU: 0.67, offsetV: 0.07, seed: 707 },
   snow: { size: 512, uvScale: 7, normalStrength: 1.0, offsetU: 0.23, offsetV: 0.53, seed: 808 },
 };
@@ -726,7 +726,7 @@ float drRoughRatio = 1.0;
   // thresholds and tint so the 5-12 m detail repeats never read as tiling.
   float drMacro = texture2D(albedoSampler, drUv * 0.043 + vec2(0.37, 0.71)).r;
   float drMacro2 = texture2D(drRockAlbedoSampler, drUv * 0.11 + vec2(0.13, 0.57)).g;
-  float drBreak = (drMacro - 0.82) * 1.6 + (drMacro2 - 0.8) * 0.9;
+  float drBreak = (drMacro - 0.82) * 2.3 + (drMacro2 - 0.8) * 1.4;
 
   // Note: no reversed-edge smoothstep (undefined behaviour in GLSL ES).
   float wSnow = smoothstep(0.5, 0.72, drLum) * smoothstep(-0.02, 0.06, drVc.b - drVc.r)
@@ -768,7 +768,7 @@ float drRoughRatio = 1.0;
 
   vec4 drDetail = drGravelTex * wGravel + drRockTex * wRock + drScreeTex * wScree
     + drMudTex * wMud + drGrassTex * wGrass + drSnowTex * wSnow + drAsphaltTex * wAsphalt;
-  drDetail.rgb *= 0.94 + drBreak * 0.42;
+  drDetail.rgb *= 0.92 + drBreak * 0.55;
   // Saturation lift on the detail layer only (vertex colors carry identity;
   // this stops mip-averaged detail greying the whole mountainside).
   float drDetailLum = dot(drDetail.rgb, vec3(0.299, 0.587, 0.114));

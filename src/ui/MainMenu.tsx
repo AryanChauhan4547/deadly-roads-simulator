@@ -102,7 +102,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
             )}
             <div className="dr-stat-chip">
               <span className="dr-stat-chip-label">Saved Position</span>
-              <span className="dr-stat-chip-value dr-mono">{saveGame.playerPose.segmentId}</span>
+              <span className="dr-stat-chip-value">Baltal corridor</span>
             </div>
             <div className="dr-stat-chip" data-testid="menu-driver-level">
               <span className="dr-stat-chip-label">Driver Level</span>
@@ -137,7 +137,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                 {isPausedInGame ? 'Resume Drive' : 'Continue Journey'}
               </span>
               <span className="dr-mission-card-sub">
-                Resume saved pose on <span className="dr-mono">{saveGame.playerPose.segmentId}</span>{' '}
+                Resume your saved drive on the Baltal corridor{' '}
                 · {selectedVehicle?.name ?? saveGame.selectedVehicleId}
               </span>
             </span>

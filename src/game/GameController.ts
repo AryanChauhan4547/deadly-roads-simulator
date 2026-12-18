@@ -1092,9 +1092,9 @@ export class GameController {
       lookRate = 10;
       shakeModeAmp = 0;
     } else if (this.cameraMode === 'chase') {
-      const backBase = Math.max(7.6, Math.min(10.6, specLengthM * 1.02));
+      const backBase = Math.max(8.2, Math.min(11.2, specLengthM * 1.08));
       const back = backBase + speedFactor * 1.7;
-      const height = (bundle.category === 'bus' ? 4.0 : 3.55) + speedFactor * 0.45;
+      const height = (bundle.category === 'bus' ? 3.05 : 2.6) + speedFactor * 0.35;
       // Slight over-shoulder offset, swinging gently against the turn so
       // the road ahead opens up instead of the vehicle blocking it.
       const lateral = 0.55 + Math.max(-0.7, Math.min(0.7, -this.camYawRateSmoothed * 1.1));
@@ -1114,7 +1114,7 @@ export class GameController {
       desiredLook.copyFrom(rootPos)
         .addInPlace(hForward.scaleToRef(lookAheadM, this.camTmpD))
         .addInPlace(hRight.scaleToRef(turnLookM, this.camTmpD));
-      desiredLook.y = rootPos.y + 1.55 + forward.y * 3.5;
+      desiredLook.y = rootPos.y + 1.3 + forward.y * 3.5;
       targetFov = 0.9 + speedFactor * 0.15;
       // Spring lag: position trails (cinematic weight), look leads.
       posRate = 4.6 + speedFactor * 1.4;
