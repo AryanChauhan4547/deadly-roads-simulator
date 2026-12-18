@@ -109,7 +109,7 @@ Orchestrated by **`LivingWorldEngine`** (`src/ai/LivingWorldEngine.ts`):
 
 | Action | Desktop Key | Notes |
 | --- | --- | --- |
-| Accelerate / Brake & Reverse | `W` / `S` or `↑` / `↓` | Auto-reverse engages when holding brake at near-stop (`Auto-Shift` on) |
+| Accelerate / Brake & Reverse | `W` / `S` or `↑` / `↓` | With `Auto-Shift` on, stop, release the brake, then hold brake again to request reverse |
 | Steer Left / Right | `A` / `D` or `←` / `→` | Supports Gamepad, Touch UI, and Mobile Tilt Steering |
 | Parking Brake | `Space` | Holds vehicle on steep mountain grades |
 | `4L` Low-Range / Diff-Lock / AWD | `L` / `X` / `U` | Essential torque & traction on mud/steep hairpins |
