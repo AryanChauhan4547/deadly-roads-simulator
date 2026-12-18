@@ -72,6 +72,14 @@ export const App: React.FC = () => {
     };
   }, []);
 
+  const inDrive = uiState?.inMenu === false;
+  const closeDrivingDialog = useCallback((dialog: 'garage' | 'settings') => {
+    if (dialog === 'garage') setGarageOpen(false);
+    else setSettingsOpen(false);
+    // Menu dialogs never started a drive; only a HUD dialog paused one.
+    if (inDrive) controllerRef.current?.setPaused(false);
+  }, [inDrive]);
+
   useEffect(() => {
     const onKeyDown = (ev: KeyboardEvent) => {
       if (ev.repeat) return;
@@ -88,9 +96,9 @@ export const App: React.FC = () => {
         setRecoveryOpen(true);
       } else if (ev.code === 'Escape') {
         if (garageOpen) {
-          setGarageOpen(false);
+          closeDrivingDialog('garage');
         } else if (settingsOpen) {
-          setSettingsOpen(false);
+          closeDrivingDialog('settings');
         } else if (recoveryOpen && !uiState?.recoveryStatus.immobilized) {
           setRecoveryOpen(false);
         } else if (uiState && !uiState.inMenu) {
@@ -102,7 +110,7 @@ export const App: React.FC = () => {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [garageOpen, settingsOpen, recoveryOpen, uiState]);
+  }, [garageOpen, settingsOpen, recoveryOpen, uiState, closeDrivingDialog]);
 
   const handleInstallPwa = useCallback(async () => {
     if (!installPrompt) return;
@@ -215,10 +223,7 @@ export const App: React.FC = () => {
             onRepairAll={(id) => ctrl?.repairAll(id)}
             onRefuel={(id) => ctrl?.refuel(id)}
             onInstallUpgrade={(id, upg) => ctrl?.installUpgrade(id, upg)}
-            onClose={() => {
-              setGarageOpen(false);
-              if (!uiState.inMenu) ctrl?.setPaused(false);
-            }}
+            onClose={() => closeDrivingDialog('garage')}
           />
 
           <SettingsModal
@@ -244,10 +249,7 @@ export const App: React.FC = () => {
             onSaveNow={() => ctrl?.persistSaveNow()}
             onResetSave={() => ctrl?.resetSave()}
             onInstallPwa={handleInstallPwa}
-            onClose={() => {
-              setSettingsOpen(false);
-              if (!uiState.inMenu) ctrl?.setPaused(false);
-            }}
+            onClose={() => closeDrivingDialog('settings')}
           />
 
           <RecoveryModal
