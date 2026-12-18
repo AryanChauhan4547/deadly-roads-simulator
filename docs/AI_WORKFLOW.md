@@ -20,3 +20,7 @@ For shared disciplines, agree on the interface and file ownership before editing
 2. Astra makes the smallest effective change and preserves mission state, control feel, collision safety and the look at the target setting. Remove only confirmed dead work; do not silently delete features.
 3. Both check results on the same final build. Verify M1 as the minimum Mac performance target; use M3 as an additional hardware datapoint, not as M1 proof. Record a 150-second foreground test with raw timings, p95/p99, worst frame and hitches, along with device, visibility, camera and measured drive distance.
 4. Report actual test status, known limitations and the improvement measured on the tested device. Keep the production build and any reference or method change reproducible.
+
+## Commit and publish as work lands
+
+Commit each small, independently useful and verified change on its assigned feature branch. Push that branch after checking the staged diff and relevant tests, and verify the remote commit/tree. Do not wait for an unrelated feature to land, and do not push draft captures or experimental proof as a finished release. Preserve authentic attribution; no empty commits, manufactured history, force push or merge to the default branch just to affect a profile graph. GitHub determines [which contributions count](https://docs.github.com/en/account-and-profile/how-tos/contribution-settings/troubleshooting-missing-contributions).
