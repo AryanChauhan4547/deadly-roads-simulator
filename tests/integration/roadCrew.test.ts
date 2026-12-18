@@ -24,7 +24,7 @@ it.each(WEATHER_CATALOG.rockfallZones)('persists dispatch and closes $id until d
     expect(planner.getBlockedSegmentIds().has(zone.segmentId)).toBe(true);
     const work = state.work;
     phases.add(work?.phase ?? state.status);
-    if (work?.phase === 'clearance' && work.removed === 1 && !loaded) {
+    if (work?.phase === 'clearance' && work.removed === Math.min(1, zone.boulderCount - 1) && !loaded) {
       system.loadRockfallStates(structuredClone(states));
       expect(system.getRockfallStates()).toEqual(states);
       loaded = true;

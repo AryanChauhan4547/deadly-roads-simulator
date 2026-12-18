@@ -6,6 +6,7 @@
 - Refined the shared terrain mesh and turnout widths, corrected surface normal maps and raised the chase cameras.
 - Added door-controlled ticketing, luggage, seat moments, passenger and wheel cameras, evacuation and response dispatch.
 - Added persistent rockfall work orders with crane movement, collision-body clearance, inspection and reopening.
+- Added an original standing snag that storms can topple across Lower Gorge, a signalling road worker, whole-trunk clearance checks, and driver alerts. [Play and verification notes](docs/gameplay/road-work.md).
 - Deferred terrain builds while driving and added elevation effects, browser audits, Havok tests and continuous integration.
 
 ## 0.1.0 · Inherited baseline

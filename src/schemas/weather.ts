@@ -1,4 +1,4 @@
-import type { Vec3 } from './world.ts';
+import type { Quat, Vec3 } from './world.ts';
 
 export type WeatherId = 'clear' | 'fog' | 'rain' | 'storm';
 
@@ -32,7 +32,8 @@ export interface RockfallZoneSpec {
   sNorm: number;
   triggerRadiusM: number;
   hasAlternateBypass: boolean;
-  boulderCount: number;
+  boulderCount: number; // Debris piece count; retained for V1 rockfall catalogs.
+  timber?: { lengthM: number; radiusM: number; massKg: number };
 }
 
 export type RockfallRuntimeStatus = 'dormant' | 'falling' | 'blocking' | 'cleared';
@@ -50,7 +51,9 @@ export interface RockfallRuntimeState {
   segmentId: string;
   status: RockfallRuntimeStatus;
   elapsedSinceBlockingS: number;
-  boulderPositions: Vec3[];
+  boulderPositions: Vec3[]; // V1 canonical debris centers for all obstruction kinds.
+  /** Saved for non-spherical tree trunks; omitted for legacy boulder zones. */
+  timberRotation?: Quat;
 }
 
 export interface WeatherCatalogSpec {
