@@ -599,7 +599,7 @@ interface SplatLayer {
  * its normal is too subtle to spend a unit on) = 14, leaving room for
  * shadow + environment within the 16-unit WebGL2 minimum.
  */
-class TerrainSplatPlugin extends MaterialPluginBase {
+export class TerrainSplatPlugin extends MaterialPluginBase {
   public wetness = 0;
   private readonly layers: Record<'rock' | 'scree' | 'mud' | 'grass' | 'snow' | 'asphalt', SplatLayer>;
   private readonly layerList: SplatLayer[];
@@ -616,10 +616,14 @@ class TerrainSplatPlugin extends MaterialPluginBase {
   }
 
   constructor(material: PBRMaterial, layers: Record<'rock' | 'scree' | 'mud' | 'grass' | 'snow' | 'asphalt', SplatLayer>) {
-    super(material, 'DeadlyRoadsTerrainSplat', 200, {}, true, TerrainSplatPlugin.capture(layers));
+    super(material, 'DeadlyRoadsTerrainSplat', 200, {}, TerrainSplatPlugin.capture(layers), false);
     this.layers = layers;
     this.layerList = [layers.rock, layers.scree, layers.mud, layers.grass, layers.snow, layers.asphalt];
     this.doNotSerialize = true;
+    // Babylon only registers hard-bind callbacks at activation time. Without
+    // this ordering drWetness stays at its initial value, even in a storm.
+    this.registerForExtraEvents = true;
+    this._enable(true);
   }
 
   public override getSamplers(samplers: string[]): void {
