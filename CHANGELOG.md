@@ -2,6 +2,8 @@
 
 ## 0.1.1-preview.1 · Unreleased
 
+- The Himachal Sherpa coach can equip Mountain Coach Seat Bolsters for 1,050 in-game credits in Garage & Upgrades. With riders aboard, body roll/pitch causes 25% less comfort loss. The kit does not change handling, collision, braking or cliff-fear penalties. Equipment and remaining credits persist together. See the [fleet roadmap](docs/gameplay/FLEET_ROADMAP.md) for the original fleet plan and design references.
+
 - Aligned fixed-step impulses and tire travel, integrated independent wheel speeds, and corrected cliff contact and origin shifts.
 - Refined the shared terrain mesh and turnout widths, corrected surface normal maps and raised the chase cameras.
 - Added door-controlled ticketing, luggage, seat moments, passenger and wheel cameras, evacuation and response dispatch.

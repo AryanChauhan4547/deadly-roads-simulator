@@ -1,4 +1,5 @@
 import React from 'react';
+import { supportsUpgrade } from '../game/garageUpgrades.ts';
 import {
   ALL_DAMAGE_COMPONENT_IDS,
   createDefaultVehicleDamageState,
@@ -307,7 +308,7 @@ export const GarageModal: React.FC<GarageModalProps> = ({
           <section>
             <div className="dr-menu-section-label">4. Performance &amp; Mountain Upgrades</div>
             <div className="dr-grid-2">
-              {economy.upgrades.map((upg) => {
+              {economy.upgrades.filter((upg) => supportsUpgrade(activeVehicle.category, upg)).map((upg) => {
                 const installed = installedSet.has(upg.id);
                 const canAfford = saveGame.credits >= upg.costCredits;
                 return (
@@ -321,7 +322,7 @@ export const GarageModal: React.FC<GarageModalProps> = ({
                       <span
                         className={`dr-badge ${installed ? 'dr-badge-success' : 'dr-badge-amber'}`}
                       >
-                        {installed ? 'INSTALLED' : `${upg.costCredits} CR`}
+                        {installed ? 'INSTALLED' : `${upg.costCredits.toLocaleString()} CR`}
                       </span>
                     </div>
                     <div style={{ fontSize: '0.77em', color: 'var(--dr-text-muted)', lineHeight: 1.35 }}>
@@ -329,6 +330,9 @@ export const GarageModal: React.FC<GarageModalProps> = ({
                     </div>
                     <div className="dr-row-between" style={{ marginTop: 'auto', paddingTop: 4 }}>
                       <span className="dr-mono" style={{ fontSize: '0.72em', color: 'var(--dr-text-dim)' }}>
+                        {upg.passengerTiltLossReduction
+                          ? `${Math.round(upg.passengerTiltLossReduction * 100)}% less comfort loss from body roll/pitch`
+                          : ''}
                         {upg.tractionBonus > 0 ? `+${Math.round(upg.tractionBonus * 100)}% Grip ` : ''}
                         {upg.brakeCoolingBonus > 0
                           ? `+${Math.round(upg.brakeCoolingBonus * 100)}% Cooling `
@@ -346,8 +350,12 @@ export const GarageModal: React.FC<GarageModalProps> = ({
                         data-testid={`garage-install-${upg.id}`}
                         disabled={installed || !canAfford}
                         onClick={() => onInstallUpgrade(activeVehicle.id, upg.id)}
+                        aria-label={installed
+                          ? `${upg.name} equipped`
+                          : `Install ${upg.name} for ${upg.costCredits.toLocaleString()} CR`}
                       >
-                        {installed ? 'Equipped' : canAfford ? 'Install' : 'Need CR'}
+                        {installed ? 'Equipped' : canAfford
+                          ? 'Install' : `Need ${(upg.costCredits - saveGame.credits).toLocaleString()} more CR`}
                       </button>
                     </div>
                   </div>

@@ -1,6 +1,8 @@
 import 'fake-indexeddb/auto';
 import { describe, expect, it } from 'vitest';
 import vehiclesJson from '../../src/schemas/data/vehicles.json' with { type: 'json' };
+import economyJson from '../../src/schemas/data/economy.json' with { type: 'json' };
+import { passengerTiltLossMultiplier, purchaseGarageUpgrade } from '../../src/game/garageUpgrades.ts';
 import { EventBus } from '../../src/engine/EventBus.ts';
 import { MissionManager } from '../../src/missions/MissionManager.ts';
 import { IndexedDbStore } from '../../src/storage/IndexedDbStore.ts';
@@ -11,6 +13,7 @@ import {
   createDefaultSaveGame,
   createDefaultVehicleDamageState,
   validateAndMigrateSaveGame,
+  type EconomyConfigSpec,
   type VehicleSpec,
   type VehicleTelemetry,
 } from '../../src/schemas/index.ts';
@@ -229,6 +232,104 @@ describe('MissionManager & SaveManager', () => {
     const resetState = await saveMgr2.reset();
     expect(resetState.credits).toBe(2500);
     await saveMgr2.dispose();
+  });
+
+  const catalog = (economyJson as EconomyConfigSpec).upgrades;
+  const bolsters = catalog.find((upgrade) => upgrade.id === 'coach_seat_bolsters')!;
+
+  it('sells a kit only to a bus with enough credits, exactly once, without changing other vehicles', () => {
+    const save = createDefaultSaveGame();
+    expect(bolsters.costCredits).toBe(1050);
+    expect(purchaseGarageUpgrade(save, truckSpec, bolsters)).toBe(false);
+    expect(save.credits).toBe(2500);
+    save.credits = bolsters.costCredits - 1;
+    expect(purchaseGarageUpgrade(save, busSpec, bolsters)).toBe(false);
+    expect(save.credits).toBe(1049);
+    expect(save.vehicleCustomizations[busSpec.id].installedUpgrades).toEqual([]);
+    save.credits = bolsters.costCredits;
+    expect(purchaseGarageUpgrade(save, busSpec, bolsters)).toBe(true);
+    expect(save.credits).toBe(0);
+    save.credits = 2000;
+    expect(purchaseGarageUpgrade(save, busSpec, bolsters)).toBe(false);
+    expect(save.credits).toBe(2000);
+    expect(save.vehicleCustomizations[busSpec.id].installedUpgrades).toEqual([bolsters.id]);
+    expect(save.vehicleCustomizations[truckSpec.id].installedUpgrades).toEqual([]);
+    expect(passengerTiltLossMultiplier('truck', [bolsters.id], catalog)).toBe(1);
+  });
+
+  it('allows a zero-balance driver to earn the kit by completing the passenger service', () => {
+    const manager = new MissionManager(roadGraph);
+    manager.startMission('mission-zoji-ridge-express', busSpec);
+    const save = createDefaultSaveGame();
+    save.credits = 0;
+    expect(purchaseGarageUpgrade(save, busSpec, bolsters)).toBe(false);
+    const parked = makeTelemetry({ category: 'bus', vehicleId: busSpec.id, speedKmh: 0, doorsOpen: true });
+    for (const stopId of manager.getActiveSpec().stopNodeIds) {
+      const stop = roadGraph.getNode(stopId)!;
+      for (let tick = 0; tick < 78; tick++) manager.update(0.25, stop.position, parked, 0);
+    }
+    expect(manager.getState().status).toBe('completed');
+    save.credits += manager.takeReward();
+    const earned = save.credits;
+    expect(earned).toBeGreaterThanOrEqual(bolsters.costCredits);
+    expect(manager.takeReward()).toBe(0);
+    expect(purchaseGarageUpgrade(save, busSpec, bolsters)).toBe(true);
+    expect(save.credits).toBe(earned - bolsters.costCredits);
+  });
+
+  it('snapshots the balance and equipment together and reloads the actual paid-up seat effect', async () => {
+    const db = 'garage-bolsters-test';
+    const manager = new SaveManager(new IndexedDbStore(db));
+    const save = await manager.load();
+    // The garage purchase can happen while a previous autosave is still writing.
+    const previousWrite = manager.save(save);
+    expect(purchaseGarageUpgrade(save, busSpec, bolsters)).toBe(true);
+    const purchaseWrite = manager.save(save);
+    const [oldSnapshot] = await Promise.all([previousWrite, purchaseWrite]);
+    expect(oldSnapshot.credits).toBe(2500);
+    expect(oldSnapshot.vehicleCustomizations[busSpec.id].installedUpgrades).toEqual([]);
+    await manager.dispose();
+    const reopened = new SaveManager(new IndexedDbStore(db));
+    const loaded = await reopened.load();
+    expect(loaded.credits).toBe(1450);
+    expect(loaded.vehicleCustomizations[busSpec.id].installedUpgrades).toEqual([bolsters.id]);
+    expect(passengerTiltLossMultiplier('bus', loaded.vehicleCustomizations[busSpec.id].installedUpgrades, catalog)).toBe(0.75);
+    expect(purchaseGarageUpgrade(loaded, busSpec, bolsters)).toBe(false);
+    expect(loaded.credits).toBe(1450);
+    await reopened.dispose();
+  });
+
+  it('reduces only occupied-seat roll/pitch loss, not hard braking, cliff fear or collisions', () => {
+    function compare(equipped: boolean, t: Partial<VehicleTelemetry>, impact = 0, board = true) {
+      const manager = new MissionManager(roadGraph);
+      manager.startMission('mission-zoji-ridge-express', busSpec);
+      manager.setPassengerTiltLossMultiplier(passengerTiltLossMultiplier(
+        'bus', equipped ? [bolsters.id] : [], catalog,
+      ));
+      const stop = roadGraph.getGraph().nodes.find((n) => n.id === manager.getActiveSpec().startNodeId)!;
+      const still = makeTelemetry({ category: 'bus', vehicleId: busSpec.id, speedKmh: 0, doorsOpen: true });
+      for (let n = 0; board && n < 3; n++) manager.update(0.25, stop.position, still, 0);
+      expect(manager.getState().aboardPassengers).toBe(board ? 1 : 0);
+      const state = manager.update(0.25, stop.position,
+        makeTelemetry({ category: 'bus', vehicleId: busSpec.id, ...t }), impact);
+      return { loss: 100 - state.passengerComfortPct, panic: state.panicLevel };
+    }
+    const lean = { rollDeg: 24, pitchDeg: 23 };
+    const stock = compare(false, lean);
+    const equipped = compare(true, lean);
+    expect(stock.loss).toBeGreaterThan(0);
+    expect(equipped.loss).toBeCloseTo(stock.loss * 0.75, 10);
+    expect(equipped.panic).toBe(stock.panic); // A high roll must still trigger the fright warning.
+    expect(compare(true, lean, 0, false)).toEqual(compare(false, lean, 0, false));
+    for (const hazard of [{ brake: 1 }, { cliffEdgeDistM: 0.1 }]) {
+      const loss = compare(false, hazard).loss;
+      expect(loss).toBeGreaterThan(0);
+      expect(compare(true, hazard).loss).toBe(loss);
+    }
+    expect(compare(true, {}, 8000)).toEqual(compare(false, {}, 8000));
+    expect(compare(true, { ...lean, brake: 1, cliffEdgeDistM: 0.1 }, 8000).loss).toBeCloseTo(
+      compare(false, { ...lean, brake: 1, cliffEdgeDistM: 0.1 }, 8000).loss - stock.loss * 0.25, 10,
+    );
   });
 
   it('validates and migrates SaveGameV1 payloads safely', () => {

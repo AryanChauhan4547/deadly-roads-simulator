@@ -1,3 +1,4 @@
+import { purchaseGarageUpgrade, passengerTiltLossMultiplier } from './garageUpgrades.ts';
 import { RescueDispatch } from '../ai/RescueDispatch.ts';
 import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
@@ -326,6 +327,7 @@ export class GameController {
       driveHand: spec.defaultDriveHand,
       installedUpgrades: [],
     };
+    this.applyCoachSeatTuning(spec, custom);
     const savedHealth =
       this.saveGame.vehicleHealth[spec.id] ?? createDefaultVehicleDamageState(spec.airTankCapacityPsi);
     const savedFuel = this.saveGame.vehicleFuelPct[spec.id] ?? 100;
@@ -917,11 +919,21 @@ export class GameController {
     };
     const next: VehicleCustomization = { ...prev, ...patch };
     this.saveGame.vehicleCustomizations[vehicleId] = next;
+    this.onGarageCustomizationChanged(spec, next);
+  }
 
-    if (vehicleId === this.saveGame.selectedVehicleId && this.vehicleAnim && this.vehiclePhysics) {
+  private applyCoachSeatTuning(spec: VehicleSpec, custom: VehicleCustomization): void {
+    this.missionManager.setPassengerTiltLossMultiplier(
+      passengerTiltLossMultiplier(spec.category, custom.installedUpgrades ?? [], ECONOMY_CONFIG.upgrades),
+    );
+  }
+
+  private onGarageCustomizationChanged(spec: VehicleSpec, next: VehicleCustomization): void {
+    if (spec.id === this.saveGame.selectedVehicleId && this.vehicleAnim && this.vehiclePhysics) {
       this.vehicleAnim.applyCustomization(next.paintHex, next.accentHex, next.driveHand);
       this.vehiclePhysics.setDriveHand(next.driveHand);
       this.vehiclePhysics.setUpgrades(next.installedUpgrades);
+      this.applyCoachSeatTuning(spec, next);
     }
     void this.persistSaveNow();
     this.emitUiState();
@@ -991,20 +1003,10 @@ export class GameController {
   }
 
   public installUpgrade(vehicleId: string, upgradeId: GarageUpgradeId): void {
-    const spec = getVehicleSpecById(vehicleId);
-    const upg = ECONOMY_CONFIG.upgrades.find((u) => u.id === upgradeId);
-    if (!upg) return;
-    const cur = this.saveGame.vehicleCustomizations[vehicleId] ?? {
-      paintHex: spec.primaryColor,
-      accentHex: spec.accentColor,
-      driveHand: spec.defaultDriveHand,
-      installedUpgrades: [],
-    };
-    if (cur.installedUpgrades.includes(upgradeId) || this.saveGame.credits < upg.costCredits) return;
-    this.saveGame.credits -= upg.costCredits;
-    this.updateCustomization(vehicleId, {
-      installedUpgrades: [...cur.installedUpgrades, upgradeId],
-    });
+    const spec = VEHICLES_CATALOG.find((vehicle) => vehicle.id === vehicleId);
+    const upgrade = ECONOMY_CONFIG.upgrades.find((candidate) => candidate.id === upgradeId);
+    if (!spec || !upgrade || !purchaseGarageUpgrade(this.saveGame, spec, upgrade)) return;
+    this.onGarageCustomizationChanged(spec, this.saveGame.vehicleCustomizations[vehicleId]);
   }
 
   public winchRecover(): RecoveryActionResult | null {
@@ -1139,7 +1141,10 @@ export class GameController {
     this.saveGame.rescueCall = this.response.call && {...this.response.call};
     this.saveGame.activeRockfalls = snap.rockfalls;
     this.saveGame.activeMissionSnapshot = snap.missionState;
-    this.saveGame = await this.saveManager.save(this.saveGame);
+    // The player may buy another part while IndexedDB is writing. Never replace the
+    // live balance/equipment with an older completed write.
+    const saved = await this.saveManager.save(this.saveGame);
+    this.saveGame.savedAtIso = saved.savedAtIso;
     this.emitUiState();
   }
 
