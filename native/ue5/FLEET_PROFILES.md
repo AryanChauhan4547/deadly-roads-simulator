@@ -11,6 +11,9 @@ numbers do not change the scope of the current Lower Gorge drive gate.
 | Ledgewing 22 | Short village-to-market shuttle | 360 cm | Original audited hero mesh and axle pivots; 22 named authoring seat candidates, not an Unreal rig or an active passenger system. |
 | Spurline R4 | Compact recovery 4×4 with recovery platform | 336 cm | Exact Blender/FBX reimport checked, with isolated source wheel poses and recovery art anchors. A recovery eye, winch, or underlift anchor is not a rated trailer hookup. |
 
+The [50 truck and 50 bus reference briefs](FLEET_REFERENCE_BRIEFS.md) are held
+separately from this source inventory and never change these counts.
+
 ## Count different things separately
 
 - **Vehicle model**: unique body/chassis layout, axle/body proportions,

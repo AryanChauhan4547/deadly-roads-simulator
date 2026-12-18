@@ -1,0 +1,1635 @@
+{
+  "schemaVersion": 1,
+  "status": "design-briefs-only",
+  "targets": {
+    "truck": 50,
+    "bus": 50
+  },
+  "referenceUsage": "Reference for role, mechanics and quality only; no source asset from any game, game mod, or screenshot is included or implicitly licensed.",
+  "routes": [
+    {
+      "id": "lower-gorge",
+      "name": "Lower Gorge",
+      "gate": "Only a proposed fit, never selectable or clearance-verified by this brief. Preserve the original single lane, no designated passing bays and no cliff-side widening. Rule out a combination if its swept envelope cannot pass."
+    },
+    {
+      "id": "snowline-pass",
+      "name": "Snowline Pass",
+      "gate": "Design-route candidate only. Confirm grade, snow clearance, brake capacity and weather constraints before assigning a vehicle."
+    },
+    {
+      "id": "washed-out-valley",
+      "name": "Washed-out Valley",
+      "gate": "Design-route candidate only. Confirm soil bearing, ground and water clearance and an escape route before entry."
+    },
+    {
+      "id": "regional-roads",
+      "name": "Regional Roads (future road class)",
+      "gate": "A design-only wider depot, quarry, industrial, or corridor road class, not an existing fourth level. Keep oversized bodies, high decks, specialty plant and multi-articulated vehicles out of Lower Gorge without separately verified fit."
+    }
+  ],
+  "references": [
+    {
+      "id": "snowrunner",
+      "title": "SnowRunner",
+      "publisher": "Focus Entertainment",
+      "url": "https://www.focus-entmt.com/en/games/snowrunner",
+      "takeaway": "terrain-sensitive heavy payloads on mud, water, ice, and snow"
+    },
+    {
+      "id": "roadcraft",
+      "title": "RoadCraft",
+      "publisher": "Focus Entertainment",
+      "url": "https://www.focus-entmt.com/en/games/roadcraft/",
+      "takeaway": "role-specific construction fleets and the road-repair tasks they serve"
+    },
+    {
+      "id": "expeditions",
+      "title": "Expeditions: A MudRunner Game",
+      "publisher": "Focus Entertainment",
+      "url": "https://www.focus-entmt.com/en/games/expeditions-a-mudrunner-game",
+      "takeaway": "site scouting, recovery aids, and distinct light/heavy vehicles"
+    },
+    {
+      "id": "heavy-duty",
+      "title": "Offroad Truck Simulator: Heavy Duty Challenge",
+      "publisher": "Aerosoft",
+      "url": "https://www.aerosoft.com/us/shop/games/truck-traffic/4140/heavy-duty-challenge-the-off-road-truck-simulator",
+      "takeaway": "distinct cabins and suspension feedback as reference for the driver-eye cockpit review"
+    },
+    {
+      "id": "ats",
+      "title": "American Truck Simulator: Heavy Cargo Pack",
+      "publisher": "SCS Software",
+      "url": "https://www.scssoft.com/press/sheet?p=american_truck_simulator_heavy_cargo_pack_DLC",
+      "takeaway": "heavy loads that need task-specific trailers and careful maneuvering"
+    },
+    {
+      "id": "ets2-special",
+      "title": "Euro Truck Simulator 2: Special Transport",
+      "publisher": "SCS Software",
+      "url": "https://blog.scssoft.com/2017/12/ets2-special-transport-is-here.html",
+      "takeaway": "oversize loads, escort routing, and envelope planning"
+    },
+    {
+      "id": "beamng",
+      "title": "BeamNG.drive",
+      "publisher": "BeamNG",
+      "url": "https://www.beamng.com/game/about/physics/",
+      "takeaway": "perceived chassis and suspension response; not a requirement to copy its soft-body solver"
+    },
+    {
+      "id": "bus21",
+      "title": "Bus Simulator 21 Next Stop",
+      "publisher": "astragon Entertainment",
+      "url": "https://www.astragon.com/press-releases/detail/bus-simulator-21-brands-showcase-trailer",
+      "takeaway": "rigid and articulated layouts, double-deckers and electric fleets"
+    },
+    {
+      "id": "bus21-school",
+      "title": "Bus Simulator 21: Official Schoolbus Extension",
+      "publisher": "astragon Entertainment",
+      "url": "https://www.astragon.com/games/bus-simulator-21/playstation-5/official-schoolbus-extension",
+      "takeaway": "school routes, boarding and role-specific passenger requirements"
+    },
+    {
+      "id": "the-bus",
+      "title": "The Bus",
+      "publisher": "TML Studios",
+      "url": "https://neu.tml-studios.de/en/spiele/the-bus/",
+      "takeaway": "stop density, route cadence and urban scale; not a claim for any particular catalog design"
+    },
+    {
+      "id": "fernbus",
+      "title": "Fernbus Coach Simulator",
+      "publisher": "Aerosoft",
+      "url": "https://www.aerosoft.com/en/shop/games/bus-train/simulators/1148/fernbus-coach-simulator",
+      "takeaway": "driver-eye sight lines and long-distance coach operation"
+    },
+    {
+      "id": "tourist-bus",
+      "title": "Tourist Bus Simulator",
+      "publisher": "Aerosoft",
+      "url": "https://www.aerosoft.com/us/shop/games/bus-train/fernbus-tourist-bus/2420/tourist-bus-simulator",
+      "takeaway": "ideas for tourist duties, service routes and a mixed-size coach fleet"
+    },
+    {
+      "id": "ets2-coaches",
+      "title": "Euro Truck Simulator 2: Coaches",
+      "publisher": "SCS Software",
+      "url": "https://blog.scssoft.com/2026/11/coaches-release.html",
+      "takeaway": "passenger jobs, stops, schedules and destination choices"
+    },
+    {
+      "id": "farming25",
+      "title": "Farming Simulator 25",
+      "publisher": "GIANTS Software",
+      "url": "https://manuals.giants-software.com/Farming_Simulator_25/Basegame/lang/en/FS25-manual_EN.pdf#page=7",
+      "takeaway": "separating utility tractor design from the trailer and load it handles"
+    }
+  ],
+  "truckBriefs": [
+    {
+      "slot": "TR-01",
+      "name": "Spurline R4",
+      "category": "truck",
+      "chassis": "short-wheelbase 4x4 ladder frame, twin live axles",
+      "body": "low recovery platform with a folding underlift and winch headboard",
+      "couplingIntent": "none",
+      "missionTest": "winch immobilized vans onto its bed without slipping toward the cliff; recovery points are not a rated trailer coupling",
+      "routeCandidate": "lower-gorge",
+      "references": [
+        "snowrunner",
+        "roadcraft",
+        "heavy-duty"
+      ],
+      "seedProfile": "spurline-r4"
+    },
+    {
+      "slot": "TR-02",
+      "name": "Survey Scout",
+      "category": "truck",
+      "chassis": "narrow 4x4 with centralized mass and short overhangs",
+      "body": "two-seat survey pod and covered instrument rack",
+      "couplingIntent": "none",
+      "missionTest": "set safe crossing markers while preserving room for traffic to squeeze by",
+      "routeCandidate": "lower-gorge",
+      "references": [
+        "expeditions",
+        "heavy-duty"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "TR-03",
+      "name": "Weather Supply",
+      "category": "truck",
+      "chassis": "short 4x4 crew cab with sealed underbody lockers",
+      "body": "insulated battery box with low side loading",
+      "couplingIntent": "none",
+      "missionTest": "choose a whiteout window and reach the weather station with a cold-sensitive load",
+      "routeCandidate": "snowline-pass",
+      "references": [
+        "expeditions"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "TR-04",
+      "name": "Ridge Courier",
+      "category": "truck",
+      "chassis": "short rear-drive 4x2, tight front steering",
+      "body": "narrow walk-in parcel cab with sliding cargo door",
+      "couplingIntent": "none",
+      "missionTest": "make timed village deliveries without swinging open doors into the single lane",
+      "routeCandidate": "lower-gorge",
+      "references": [
+        "ats"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "TR-05",
+      "name": "Forester Crew",
+      "category": "truck",
+      "chassis": "longer 4x4 crew chassis with progressive heavy leaf springs",
+      "body": "split passenger and lockable tool compartments",
+      "couplingIntent": "none",
+      "missionTest": "carry field workers and their tools to a trailhead without mixing cargo and seat space",
+      "routeCandidate": "lower-gorge",
+      "references": [
+        "expeditions"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "TR-06",
+      "name": "Mobile Workshop",
+      "category": "truck",
+      "chassis": "high-clearance compact 6x6 with torque-biased bogie",
+      "body": "walk-in workshop box with drawers above a deployable bench",
+      "couplingIntent": "none",
+      "missionTest": "stabilize on an uneven turnout before servicing a stalled vehicle",
+      "routeCandidate": "washed-out-valley",
+      "references": [
+        "roadcraft"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "TR-07",
+      "name": "Cable Repair",
+      "category": "truck",
+      "chassis": "short cab-over 4x4 with rear-mounted service PTO",
+      "body": "insulated basket boom and small tool vaults",
+      "couplingIntent": "none",
+      "missionTest": "position the outreach basket within its outrigger envelope on uneven asphalt",
+      "routeCandidate": "lower-gorge",
+      "references": [
+        "roadcraft"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "TR-08",
+      "name": "Ridge Ambulance Truck",
+      "category": "truck",
+      "chassis": "four-wheel-drive low-frame crew chassis with progressive rear suspension",
+      "body": "patient care box and stretcher latch rails",
+      "couplingIntent": "none",
+      "missionTest": "minimize harsh pitch on a downhill casualty transfer",
+      "routeCandidate": "lower-gorge",
+      "references": [
+        "beamng"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "TR-09",
+      "name": "Landslide Patrol",
+      "category": "truck",
+      "chassis": "wide-track flat four-wheel-drive frame with protected front recovery socket",
+      "body": "articulated front debris blade and rear storage tray",
+      "couplingIntent": "none",
+      "missionTest": "push loose stones off the active path without sending material down the cliff edge",
+      "routeCandidate": "lower-gorge",
+      "references": [
+        "roadcraft"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "TR-10",
+      "name": "Snowline Gritter",
+      "category": "truck",
+      "chassis": "4x4 with snow chain clearance and separated auxiliary hydraulic loop",
+      "body": "short salt hopper and metered tail spreader",
+      "couplingIntent": "none",
+      "missionTest": "restore grip on the icy approach without flashing through hidden hairpins",
+      "routeCandidate": "snowline-pass",
+      "references": [
+        "roadcraft",
+        "heavy-duty"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "TR-11",
+      "name": "Reversible Plow",
+      "category": "truck",
+      "chassis": "balanced 6x6 with heavy front spring rate",
+      "body": "wide reversible V-plow and ballast bin",
+      "couplingIntent": "none",
+      "missionTest": "lift the blade over transitions and place snow on the inland side of the pass",
+      "routeCandidate": "snowline-pass",
+      "references": [
+        "roadcraft"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "TR-12",
+      "name": "Quarry Tipper",
+      "category": "truck",
+      "chassis": "two steer axles and tandem-drive 8x4",
+      "body": "deep rock box with top hinge and hardened floor",
+      "couplingIntent": "none",
+      "missionTest": "dump fractured stone on stable ground and respect its raised center of mass",
+      "routeCandidate": "regional-roads",
+      "references": [
+        "roadcraft"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "TR-13",
+      "name": "Soft-Ground Dumper",
+      "category": "truck",
+      "chassis": "central-articulation 6x6 with oscillating frame joint",
+      "body": "short low-sided spoil box",
+      "couplingIntent": "none",
+      "missionTest": "turn while loaded through soft ground without letting the rear unit climb the rut ahead of the cab",
+      "routeCandidate": "washed-out-valley",
+      "references": [
+        "roadcraft"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "TR-14",
+      "name": "Rock Box Hauler",
+      "category": "truck",
+      "chassis": "rigid heavy 4x4 with giant dual-duty quarry wheels",
+      "body": "sloped high-payload dump box with protected cab brow",
+      "couplingIntent": "none",
+      "missionTest": "transport dense rock exclusively on engineered quarry roads and brake well before the ramp",
+      "routeCandidate": "regional-roads",
+      "references": [
+        "roadcraft"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "TR-15",
+      "name": "Side Tipper",
+      "category": "truck",
+      "chassis": "low-side 6x4 frame with cross-braced pivot mounts",
+      "body": "side-discharge aggregate bin with transverse hinge",
+      "couplingIntent": "none",
+      "missionTest": "build a shoulder only where lateral stability permits side tipping",
+      "routeCandidate": "regional-roads",
+      "references": [
+        "roadcraft",
+        "heavy-duty"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "TR-16",
+      "name": "Bottom Conveyor",
+      "category": "truck",
+      "chassis": "rear-drive 6x2 with a mid-frame feed aperture",
+      "body": "hopper above a variable-speed conveyor",
+      "couplingIntent": "none",
+      "missionTest": "leave an even repair layer at a slow, stable pace rather than piling it in one spot",
+      "routeCandidate": "regional-roads",
+      "references": [
+        "roadcraft"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "TR-17",
+      "name": "Slurry Vacuum",
+      "category": "truck",
+      "chassis": "6x4 service chassis with PTO port and armored hose rack",
+      "body": "vacuum vessel, intake boom and rear cleanout",
+      "couplingIntent": "none",
+      "missionTest": "remove flooded-road silt with controlled hose reach and reversal",
+      "routeCandidate": "washed-out-valley",
+      "references": [
+        "roadcraft"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "TR-18",
+      "name": "Bridge Mixer",
+      "category": "truck",
+      "chassis": "forward-set 8x4 with reinforced midsection",
+      "body": "rotating concrete drum and gravity chute",
+      "couplingIntent": "none",
+      "missionTest": "control low-speed turning on a bridge approach with a shifting high load",
+      "routeCandidate": "regional-roads",
+      "references": [
+        "roadcraft"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "TR-19",
+      "name": "Bridge Pump",
+      "category": "truck",
+      "chassis": "10x4 with steered tag, extendable stabilizer crossbeams",
+      "body": "folding concrete pump boom on a fixed machinery deck",
+      "couplingIntent": "none",
+      "missionTest": "position and stabilize the long-reach boom outside the live roadway",
+      "routeCandidate": "regional-roads",
+      "references": [
+        "roadcraft"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "TR-20",
+      "name": "Guardless Roller Carrier",
+      "category": "truck",
+      "chassis": "short 6x4 with loading-rated rear frame and beavertail",
+      "body": "hinged equipment ramp and recessed roller pockets",
+      "couplingIntent": "none",
+      "missionTest": "align a road roller at low speed and witness two distinct loading stages before travel",
+      "routeCandidate": "regional-roads",
+      "references": [
+        "roadcraft",
+        "ats"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "TR-21",
+      "name": "Cable Drum Carrier",
+      "category": "truck",
+      "chassis": "twin-steer 8x6 with a low between-axle cradle",
+      "body": "rotating cable reel supported on hydraulic lifting cheeks",
+      "couplingIntent": "none",
+      "missionTest": "carry one heavy drum and lay cable at crawl speed without unwinding slack into the wheels",
+      "routeCandidate": "regional-roads",
+      "references": [
+        "ats"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "TR-22",
+      "name": "Bridge Bay Mover",
+      "category": "truck",
+      "chassis": "symmetrical multi-steer 8x8 frame with synchronized axle groups",
+      "body": "full-length beam cradles with adjustable bolsters",
+      "couplingIntent": "none",
+      "missionTest": "sweep-test a bridge section around an engineered curve before crossing",
+      "routeCandidate": "regional-roads",
+      "references": [
+        "roadcraft",
+        "ets2-special"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "TR-23",
+      "name": "Riverside Tapper",
+      "category": "truck",
+      "chassis": "raised 6x6 service chassis with heat-shielded exhaust and central PTO",
+      "body": "hydro-service flat rack with deployable hose drum and pump",
+      "couplingIntent": "none",
+      "missionTest": "station uphill of a washout and restore water service without crossing unknown depth",
+      "routeCandidate": "washed-out-valley",
+      "references": [
+        "roadcraft"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "TR-24",
+      "name": "Geotech Drill Truck",
+      "category": "truck",
+      "chassis": "rear-heavy 8x6 split frame with four broad load-spreading jacks",
+      "body": "folding drill mast and stabilized sample bench",
+      "couplingIntent": "none",
+      "missionTest": "sample a suspect road foundation without exceeding jack bearing limits",
+      "routeCandidate": "regional-roads",
+      "references": [
+        "expeditions",
+        "roadcraft"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "TR-25",
+      "name": "Mountain Crane Truck",
+      "category": "truck",
+      "chassis": "short 6x6 with centrally supported slew ring and telescoping jacks",
+      "body": "fold-down cargo crane with compact tool deck",
+      "couplingIntent": "none",
+      "missionTest": "unload pallets around blind corners while preserving a stable lift envelope",
+      "routeCandidate": "lower-gorge",
+      "references": [
+        "roadcraft"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "TR-26",
+      "name": "Bridge Steel Wrecker",
+      "category": "truck",
+      "chassis": "strongback 8x8 with horizontal outrigger beams",
+      "body": "rotator recovery boom with separate twin winches",
+      "couplingIntent": "none",
+      "missionTest": "recover an overturned hauler without returning it and its detached load as one object",
+      "routeCandidate": "regional-roads",
+      "references": [
+        "roadcraft",
+        "snowrunner",
+        "heavy-duty"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "TR-27",
+      "name": "Road Tractor Day Cab",
+      "category": "truck",
+      "chassis": "highway 4x2 tractor with forward sliding fifth wheel",
+      "body": "low-roof day cab and short catwalk",
+      "couplingIntent": "fifth-wheel",
+      "missionTest": "reposition a van semitrailer around a depot without clipping the landing legs",
+      "routeCandidate": "regional-roads",
+      "references": [
+        "ats"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "TR-28",
+      "name": "Long-Haul Sleeper",
+      "category": "truck",
+      "chassis": "aero 6x4 tractor with long interaxle spacing and low step fairings",
+      "body": "high sleeper cab with side lockers",
+      "couplingIntent": "fifth-wheel",
+      "missionTest": "take a sustained descent with insulated cargo without letting service brakes build heat",
+      "routeCandidate": "regional-roads",
+      "references": [
+        "ats"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "TR-29",
+      "name": "Lowboy Prime Mover",
+      "category": "truck",
+      "chassis": "high-torque 8x6 tractor with rated coupling subframe",
+      "body": "short cab, raised cooling pack and sparse rear deck",
+      "couplingIntent": "fifth-wheel",
+      "missionTest": "pull a lowboy and precheck vertical clearance before committing to the hump",
+      "routeCandidate": "regional-roads",
+      "references": [
+        "ats",
+        "ets2-special"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "TR-30",
+      "name": "Push-Pull Ballast Tractor",
+      "category": "truck",
+      "chassis": "heavy opposed drawbars on a 10x8 with all-axle low range",
+      "body": "cab-protected ballast platform and rear cooling stack",
+      "couplingIntent": "drawbar",
+      "missionTest": "take a slow oversize transfer with a pilot route and independently confirmed clearance",
+      "routeCandidate": "regional-roads",
+      "references": [
+        "ats",
+        "ets2-special"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "TR-31",
+      "name": "Forest Pole Truck",
+      "category": "truck",
+      "chassis": "tall 6x6 with chassis-mounted headboard and articulated rear load seat",
+      "body": "open log bunks and load-locking stakes",
+      "couplingIntent": "log-pivot",
+      "missionTest": "move long timber with an independently steered pole dolly through a wide logging road",
+      "routeCandidate": "regional-roads",
+      "references": [
+        "snowrunner"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "TR-32",
+      "name": "Self-Loading Log Carrier",
+      "category": "truck",
+      "chassis": "articulated 8x8 forestry frame with oscillating bogies",
+      "body": "shortwood bunk deck and compact grapple crane",
+      "couplingIntent": "none",
+      "missionTest": "load cut logs without the boom or log swing crossing the cliff edge",
+      "routeCandidate": "regional-roads",
+      "references": [
+        "snowrunner",
+        "roadcraft"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "TR-33",
+      "name": "A-Frame Timber Carrier",
+      "category": "truck",
+      "chassis": "6x6 ladder chassis with fore-mounted high-pivot loader",
+      "body": "diagonal tree-length bunks and independent cable reel",
+      "couplingIntent": "none",
+      "missionTest": "center off-axis timber before using the off-camber connector road",
+      "routeCandidate": "regional-roads",
+      "references": [
+        "snowrunner"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "TR-34",
+      "name": "Ridge Sideboard",
+      "category": "truck",
+      "chassis": "low-center 6x6 with short rear overhang and mechanical lockers",
+      "body": "low removable sideboards with enclosed wheel boxes",
+      "couplingIntent": "drawbar",
+      "missionTest": "take sacks through the gorge without stalling while a small central-axle drawbar load tracks inside",
+      "routeCandidate": "lower-gorge",
+      "references": [
+        "snowrunner",
+        "heavy-duty"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "TR-35",
+      "name": "Steel Skate Hauler",
+      "category": "truck",
+      "chassis": "low-frame 8x4 with steerable lift axle",
+      "body": "open beam deck with retracting wide-load bolsters",
+      "couplingIntent": "none",
+      "missionTest": "forward long bundled girders using overhang checks instead of cargo-unit-only sizing",
+      "routeCandidate": "regional-roads",
+      "references": [
+        "ats",
+        "ets2-special"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "TR-36",
+      "name": "Support Flatbed",
+      "category": "truck",
+      "chassis": "open 6x6 chassis with compact cab-to-bed gap",
+      "body": "midweight tie-down deck with exposed center lashing rails",
+      "couplingIntent": "none",
+      "missionTest": "carry dense recovery supplies through the valley and check clearance against deep ruts",
+      "routeCandidate": "washed-out-valley",
+      "references": [
+        "snowrunner"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "TR-37",
+      "name": "Fuel Tender",
+      "category": "truck",
+      "chassis": "long 6x4 with interaxle fuel saddle compartments",
+      "body": "baffled sectioned tanker with lower service valves",
+      "couplingIntent": "none",
+      "missionTest": "choose slow turn-in with a partial fill and avoid hauling on roads without verified clearance",
+      "routeCandidate": "regional-roads",
+      "references": [
+        "snowrunner"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "TR-38",
+      "name": "Water Tender",
+      "category": "truck",
+      "chassis": "high-clearance 6x6 with protected pump drive",
+      "body": "low-profile baffled water reservoir with front service outlet",
+      "couplingIntent": "none",
+      "missionTest": "bring clean water as routes recover and manage load slosh on steep downhill bends",
+      "routeCandidate": "washed-out-valley",
+      "references": [
+        "roadcraft"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "TR-39",
+      "name": "Milk Collection Truck",
+      "category": "truck",
+      "chassis": "short 4x2 with insulated underbody line routing",
+      "body": "small food-grade tank and protected side sample chamber",
+      "couplingIntent": "none",
+      "missionTest": "collect rural dairy deliveries without worsening partial-load sway at multiple stops",
+      "routeCandidate": "lower-gorge",
+      "references": [
+        "snowrunner"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "TR-40",
+      "name": "Cold-Chain Rigid",
+      "category": "truck",
+      "chassis": "low 6x2 rigid with liftable trailing axle",
+      "body": "segmented refrigerated box with side transfer door and tail lift",
+      "couplingIntent": "none",
+      "missionTest": "split deliveries without compromising the turning envelope of the rear lift mechanism",
+      "routeCandidate": "regional-roads",
+      "references": [
+        "ats"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "TR-41",
+      "name": "Market Canopy",
+      "category": "truck",
+      "chassis": "short-nose single rear axle 4x2 with lowered entry step",
+      "body": "ventilated rural produce body with independent side panels",
+      "couplingIntent": "none",
+      "missionTest": "dock at a village stall using a short reverse and unload fragile crates smoothly",
+      "routeCandidate": "lower-gorge",
+      "references": [
+        "snowrunner"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "TR-42",
+      "name": "Demountable Skip Truck",
+      "category": "truck",
+      "chassis": "6x4 stiff rear hinge crossmember and retractable rear rollers",
+      "body": "twin chain lifting arms and removable open skip",
+      "couplingIntent": "none",
+      "missionTest": "lower and collect a container while verifying rear sweeps before driving away",
+      "routeCandidate": "regional-roads",
+      "references": [
+        "roadcraft"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "TR-43",
+      "name": "Hooklift Roll-Off",
+      "category": "truck",
+      "chassis": "riser 8x4 reinforced with longitudinal rails",
+      "body": "telescoping hook arm and low roller deck for sealed bins",
+      "couplingIntent": "none",
+      "missionTest": "swap a demolition bin while its changing lever arm affects axle loads",
+      "routeCandidate": "regional-roads",
+      "references": [
+        "roadcraft"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "TR-44",
+      "name": "Tow-Behind Generator Truck",
+      "category": "truck",
+      "chassis": "compact 4x4 with separate drawbar rated hypothetically, bed mass kept central",
+      "body": "ventilated utility box and deck tie rails for site supplies",
+      "couplingIntent": "drawbar",
+      "missionTest": "deliver temporary power with the generator trailer modeled as a real second body",
+      "routeCandidate": "lower-gorge",
+      "references": [
+        "expeditions",
+        "heavy-duty"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "TR-45",
+      "name": "Livestock Rigid",
+      "category": "truck",
+      "chassis": "6x2 with long soft-travel air springs and door-side outriggers",
+      "body": "ventilated double-tier animal body with separated gate channels",
+      "couplingIntent": "none",
+      "missionTest": "drive to limit sway and acceleration with dependent cargo comfort",
+      "routeCandidate": "regional-roads",
+      "references": [
+        "ats"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "TR-46",
+      "name": "Perishable Relief Carrier",
+      "category": "truck",
+      "chassis": "small 4x4 with protected step rails and low payload floor",
+      "body": "airflow-insulated side-access aid bins and water canister racks",
+      "couplingIntent": "none",
+      "missionTest": "serve stranded stops in the valley whose access changes during recovery",
+      "routeCandidate": "washed-out-valley",
+      "references": [
+        "roadcraft"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "TR-47",
+      "name": "Utility Box Electric",
+      "category": "truck",
+      "chassis": "short electric 4x2 with underfloor battery cage and near-level cargo step",
+      "body": "walk-through square U-body with sliding partitions",
+      "couplingIntent": "none",
+      "missionTest": "prioritize blended regenerative braking on repetitive village deliveries",
+      "routeCandidate": "regional-roads",
+      "references": [
+        "beamng"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "TR-48",
+      "name": "Side-Loader Container Truck",
+      "category": "truck",
+      "chassis": "10x4 four-link chassis with powered stabilizer onboard",
+      "body": "skelly deck with twin independently swinging end cranes",
+      "couplingIntent": "none",
+      "missionTest": "keep loading space and side stability clear where container unload steals roadway width",
+      "routeCandidate": "regional-roads",
+      "references": [
+        "ats",
+        "roadcraft"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "TR-49",
+      "name": "Fire Service Pumper",
+      "category": "truck",
+      "chassis": "cab-over 4x4 with low pumped water mass and crew doors",
+      "body": "rural pump body with divided gear bays and shallow hose bed",
+      "couplingIntent": "none",
+      "missionTest": "reach remote incident pull-outs and hold safely without blocking through traffic",
+      "routeCandidate": "lower-gorge",
+      "references": [
+        "roadcraft"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "TR-50",
+      "name": "Long-Ladder Service Truck",
+      "category": "truck",
+      "chassis": "dual-steer 8x4 with stiff torsion box and four-point bracing",
+      "body": "vehicle-mounted ladder carriage on a low turntable",
+      "couplingIntent": "none",
+      "missionTest": "turn and brake within a town footprint where the long rear sweep matters most",
+      "routeCandidate": "regional-roads",
+      "references": [
+        "beamng",
+        "roadcraft"
+      ],
+      "seedProfile": null
+    }
+  ],
+  "busBriefs": [
+    {
+      "slot": "BU-01",
+      "name": "Ridgeglass 34",
+      "category": "bus",
+      "chassis": "530 cm source wheelbase, rear-engine high-deck coach",
+      "seatedTarget": 34,
+      "boardingAndInterior": "single front boarding door design with underfloor luggage compartments and raised RHD seat visibility",
+      "missionTest": "negotiate a Lower Gorge hairpin with passengers seated; keep visibility through fixed driver-eye checks",
+      "routeCandidate": "lower-gorge",
+      "references": [
+        "fernbus",
+        "ets2-coaches"
+      ],
+      "seedProfile": "ridgeglass-34"
+    },
+    {
+      "slot": "BU-02",
+      "name": "Ledgewing 22",
+      "category": "bus",
+      "chassis": "360 cm source wheelbase, short village shuttle",
+      "seatedTarget": 22,
+      "boardingAndInterior": "inward-opening left entry and front-axle step, compact forward lobby",
+      "missionTest": "distribute market-stop passengers without door clipping or passengers standing in the stepwell",
+      "routeCandidate": "lower-gorge",
+      "references": [
+        "bus21",
+        "tourist-bus"
+      ],
+      "seedProfile": "ledgewing-22"
+    },
+    {
+      "slot": "BU-03",
+      "name": "Hillside Stopper",
+      "category": "bus",
+      "chassis": "5 m class ultra-short mid-floor cab-over rear-drive",
+      "seatedTarget": 15,
+      "boardingAndInterior": "two longitudinal benches and low side folding door serving a narrow stop",
+      "missionTest": "make assisted village stops where the front overhang must clear stone steps",
+      "routeCandidate": "lower-gorge",
+      "references": [
+        "the-bus"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "BU-04",
+      "name": "Winter Stepper",
+      "category": "bus",
+      "chassis": "short raised 4x4 three-row minibus with large wheel travel",
+      "seatedTarget": 12,
+      "boardingAndInterior": "heated double step, large tread-block wheel clearance, fore-aft seats and overhead skis",
+      "missionTest": "carry passengers through intermittent whiteout and check brake response on a shadowed icy bend",
+      "routeCandidate": "snowline-pass",
+      "references": [
+        "bus21",
+        "expeditions"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "BU-05",
+      "name": "Valley Clinic Shuttle",
+      "category": "bus",
+      "chassis": "short front-engine 4x4, offset lower entry floor",
+      "seatedTarget": 10,
+      "boardingAndInterior": "two wheelchair bays served by a side lift, locking forward-facing seats and tie-downs",
+      "missionTest": "complete a low-acceleration assisted trip without letting the folding lift clip the road edge",
+      "routeCandidate": "washed-out-valley",
+      "references": [
+        "bus21"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "BU-06",
+      "name": "Stonemill Morning Shuttle",
+      "category": "bus",
+      "chassis": "stub-nose 4x2 ladder frame, setback front axle",
+      "seatedTarget": 19,
+      "boardingAndInterior": "single insulated door ahead of transverse rows and overshoe rack",
+      "missionTest": "stop at uneven worker platforms while keeping the hood and step clear",
+      "routeCandidate": "lower-gorge",
+      "references": [
+        "the-bus"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "BU-07",
+      "name": "Narrow-Footprint Village Bus",
+      "category": "bus",
+      "chassis": "compact low-floor 4x2 edge frame and short wheelbase",
+      "seatedTarget": 16,
+      "boardingAndInterior": "opposite end passenger-flow vestibule with separate front entry and shallow rear door",
+      "missionTest": "manage two-direction dwell flow without blocking the blind bend behind the stop",
+      "routeCandidate": "lower-gorge",
+      "references": [
+        "bus21"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "BU-08",
+      "name": "Cliff School Midibus",
+      "category": "bus",
+      "chassis": "short bonneted rear-drive chassis with raised anti-roll rear mount",
+      "seatedTarget": 24,
+      "boardingAndInterior": "high-back benches, separate aft emergency egress, deployable passenger step",
+      "missionTest": "board student passengers at stone-walled stops with conservative acceleration and braking",
+      "routeCandidate": "lower-gorge",
+      "references": [
+        "bus21-school"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "BU-09",
+      "name": "Snowline School Coach",
+      "category": "bus",
+      "chassis": "midlength 4x4 balanced floor with chain-ready axle geometry",
+      "seatedTarget": 28,
+      "boardingAndInterior": "inboard high-back seats, vestibule anti-slip flooring, paired locking roof escape hatches",
+      "missionTest": "carry a loaded school group down an icy grade while protecting stopping-distance margins",
+      "routeCandidate": "snowline-pass",
+      "references": [
+        "bus21-school",
+        "expeditions"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "BU-10",
+      "name": "Regional School Transit",
+      "category": "bus",
+      "chassis": "long front-engine Type-D-like flat-front body and clear underbody",
+      "seatedTarget": 53,
+      "boardingAndInterior": "large parallel rows, large aft emergency door and front wide folding door",
+      "missionTest": "run a regional school route that only uses verified turning envelopes",
+      "routeCandidate": "regional-roads",
+      "references": [
+        "bus21-school"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "BU-11",
+      "name": "Regional Stop Service",
+      "category": "bus",
+      "chassis": "rear-engine mid-height rigid monocoque with additional floor depth forward",
+      "seatedTarget": 43,
+      "boardingAndInterior": "front ticketing station and fast middle door, longitudinal perch area",
+      "missionTest": "serve nine roadside cluster stops while keeping midway access clear",
+      "routeCandidate": "regional-roads",
+      "references": [
+        "the-bus"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "BU-12",
+      "name": "Commuter Kneeler",
+      "category": "bus",
+      "chassis": "12 m class offset portal axle low-floor monocoque with front kneel",
+      "seatedTarget": 31,
+      "boardingAndInterior": "wide level-board center ramp over wheelchair space and rear two-row saloon",
+      "missionTest": "dock closely to the curb and level the front entrance without vehicle creep",
+      "routeCandidate": "regional-roads",
+      "references": [
+        "bus21",
+        "the-bus"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "BU-13",
+      "name": "Hub Connector Three-Door",
+      "category": "bus",
+      "chassis": "long rigid low floor with steered tag rear to reduce scrub",
+      "seatedTarget": 38,
+      "boardingAndInterior": "front door plus alternating exit vestibules and all-door movement",
+      "missionTest": "handle three-door boarding without blocked aisle sections under crowding",
+      "routeCandidate": "regional-roads",
+      "references": [
+        "bus21",
+        "the-bus"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "BU-14",
+      "name": "Urban Airport Feeder",
+      "category": "bus",
+      "chassis": "9 m class electric low-floor with split forward battery trays",
+      "seatedTarget": 21,
+      "boardingAndInterior": "large multi-direction suitcase bay and wide midbody entry",
+      "missionTest": "keep unsecured luggage out of the passenger path under stop-and-go braking",
+      "routeCandidate": "regional-roads",
+      "references": [
+        "bus21"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "BU-15",
+      "name": "Airport Apron Bus",
+      "category": "bus",
+      "chassis": "custom extra-wide four-wheel-steer tarmac chassis",
+      "seatedTarget": 14,
+      "boardingAndInterior": "side doors on both sides, large standee hall and airline queue rails",
+      "missionTest": "dock at either dock edge while keeping full axle-envelope clearance",
+      "routeCandidate": "regional-roads",
+      "references": [
+        "bus21"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "BU-16",
+      "name": "Hotel Loop Shuttle",
+      "category": "bus",
+      "chassis": "mid-engine low-floor rear-drive minicoach with aft luggage bulkhead",
+      "seatedTarget": 17,
+      "boardingAndInterior": "single side sliding door, two rows facing rear suitcase rack and wheel covers",
+      "missionTest": "handle fast short loops with low luggage shuffle and repeatable boarding stops",
+      "routeCandidate": "regional-roads",
+      "references": [
+        "tourist-bus"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "BU-17",
+      "name": "Open-Top Lookout Bus",
+      "category": "bus",
+      "chassis": "low-slung rear-engine rigid chassis with rigid roll structure fore and aft",
+      "seatedTarget": 29,
+      "boardingAndInterior": "single open-air raised rear saloon reached by covered entrance steps",
+      "missionTest": "restrict to fair-weather sightseeing roads and protect passenger comfort in exposed seats",
+      "routeCandidate": "regional-roads",
+      "references": [
+        "tourist-bus",
+        "ets2-coaches"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "BU-18",
+      "name": "Panoramic Glass Tour Coach",
+      "category": "bus",
+      "chassis": "high-deck mid-engine chassis with central HVAC trunk",
+      "seatedTarget": 32,
+      "boardingAndInterior": "panoramic roof with diagonal seats framing side views and insulated air plenum",
+      "missionTest": "bring tour passengers to a viewpoint without hard braking on a panoramic turn",
+      "routeCandidate": "regional-roads",
+      "references": [
+        "tourist-bus"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "BU-19",
+      "name": "Mountain Trailhead Shuttle",
+      "category": "bus",
+      "chassis": "narrow four-wheel-drive minicoach on high-travel live axles",
+      "seatedTarget": 18,
+      "boardingAndInterior": "staggered back-country seats and vertical rack accessed by separate rear door",
+      "missionTest": "transfer hikers and cargo at the trailhead while keeping gear outside walking clearance",
+      "routeCandidate": "lower-gorge",
+      "references": [
+        "tourist-bus"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "BU-20",
+      "name": "Bicycle Tour Carrier",
+      "category": "bus",
+      "chassis": "mid-deck tri-axle rear-steer brake-biased coach",
+      "seatedTarget": 26,
+      "boardingAndInterior": "front half low aisle seating and rear walk-in bike garage with external ramp",
+      "missionTest": "load bicycles in back separately from passengers and manage end-load shift on road arcs",
+      "routeCandidate": "regional-roads",
+      "references": [
+        "tourist-bus",
+        "ets2-coaches"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "BU-21",
+      "name": "Ski Resort Carrier",
+      "category": "bus",
+      "chassis": "short rear-engine coach with steep gravel-ready approach angle and thermal shielding",
+      "seatedTarget": 27,
+      "boardingAndInterior": "forward-facing snowboot space, stand-up rear ski vault and isolated drainage",
+      "missionTest": "support gloved boarding without blocking entry and keep long equipment out of aisle",
+      "routeCandidate": "snowline-pass",
+      "references": [
+        "tourist-bus"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "BU-22",
+      "name": "Descent Charter Coach",
+      "category": "bus",
+      "chassis": "long rigid 6x2 high-floor coach with retarder thermal allowance",
+      "seatedTarget": 45,
+      "boardingAndInterior": "reclining full-size rows, deep belly luggage lockers and extra floor egress",
+      "missionTest": "complete a long downhill charter against retarder and brake-heat budgets",
+      "routeCandidate": "regional-roads",
+      "references": [
+        "fernbus"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "BU-23",
+      "name": "Sleeper Night Coach",
+      "category": "bus",
+      "chassis": "extended tri-axle coach with luggage within low wheelbase pockets",
+      "seatedTarget": 36,
+      "boardingAndInterior": "two vertical tiers of restrained bunks, isolated aisle and quiet entry vestibule",
+      "missionTest": "transport sleeping passengers while keeping motion and cabin noise low",
+      "routeCandidate": "regional-roads",
+      "references": [
+        "fernbus"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "BU-24",
+      "name": "Quiet Night Seater",
+      "category": "bus",
+      "chassis": "long 4x2 rear-engine premium coach with thicker rear engine-bay partition",
+      "seatedTarget": 30,
+      "boardingAndInterior": "offset deep-recline seats around a wide aisle and separated luggage vestibule",
+      "missionTest": "manage late route transfers with low lighting and low jerk in passenger cells",
+      "routeCandidate": "regional-roads",
+      "references": [
+        "fernbus",
+        "ets2-coaches"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "BU-25",
+      "name": "Touring Articulated Coach",
+      "category": "bus",
+      "chassis": "articulated 6x2 pusher with raised first module and coupling bellows",
+      "seatedTarget": 56,
+      "boardingAndInterior": "tiered level front saloon, separate articulated gangway and rear coach gallery",
+      "missionTest": "verify jackknife protection and articulation clearance on permitted regional roads only",
+      "routeCandidate": "regional-roads",
+      "references": [
+        "bus21",
+        "fernbus"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "BU-26",
+      "name": "City Articulated Puller",
+      "category": "bus",
+      "chassis": "front-module-driven articulated low-floor coach with trailing passive axle",
+      "seatedTarget": 54,
+      "boardingAndInterior": "three doors with independent holds and mostly longitudinal corridor around joint",
+      "missionTest": "stop and mirror-check the trailer module using a swept-path curb test",
+      "routeCandidate": "regional-roads",
+      "references": [
+        "bus21"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "BU-27",
+      "name": "City Articulated E-Pusher",
+      "category": "bus",
+      "chassis": "rear-drive jointed rigid axle bus with roof battery mass near articulating section",
+      "seatedTarget": 48,
+      "boardingAndInterior": "four sliding doors, low across the joint, fold-up priority benches",
+      "missionTest": "keep joint forces stable during high-traction launch and smoothly blend regenerative brakes",
+      "routeCandidate": "regional-roads",
+      "references": [
+        "bus21"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "BU-28",
+      "name": "Corridor Bi-Articulated",
+      "category": "bus",
+      "chassis": "four-axle long body with two control joints and middle-module traction",
+      "seatedTarget": 67,
+      "boardingAndInterior": "five station doors, two isolated gangways with no standing in pinch zones",
+      "missionTest": "accept only pre-surveyed dedicated corridors and verify both joints through depot transitions",
+      "routeCandidate": "regional-roads",
+      "references": [
+        "bus21"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "BU-29",
+      "name": "Urban Double Deck",
+      "category": "bus",
+      "chassis": "rear-engine two-axle low-floor double-deck structure with protected low roof aperture",
+      "seatedTarget": 65,
+      "boardingAndInterior": "front circular stair, visual upper-deck seated zone and low accessible lower deck bay",
+      "missionTest": "protect clearance at bridges and stable lateral accelerations in the upper saloon",
+      "routeCandidate": "regional-roads",
+      "references": [
+        "bus21"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "BU-30",
+      "name": "Intercity Double Deck",
+      "category": "bus",
+      "chassis": "three-axle high-capacity coach with deep underfloor luggage pockets",
+      "seatedTarget": 72,
+      "boardingAndInterior": "two separated stairs with uphill passenger circulation and isolated driver compartment",
+      "missionTest": "keep routes off the single lane by default; check loaded upper-saloon roll and height",
+      "routeCandidate": "regional-roads",
+      "references": [
+        "bus21",
+        "fernbus"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "BU-31",
+      "name": "Open-Upper Deck Tour Bus",
+      "category": "bus",
+      "chassis": "short two-axle low-threshold double-decker with light open upper shell",
+      "seatedTarget": 52,
+      "boardingAndInterior": "rear staircase, enclosed lower deck and exposed upper gallery behind windscreen",
+      "missionTest": "route only in safe weather and limit unpleasant upper-deck motion at sightseeing speeds",
+      "routeCandidate": "regional-roads",
+      "references": [
+        "bus21",
+        "tourist-bus"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "BU-32",
+      "name": "Mobile Library Bus",
+      "category": "bus",
+      "chassis": "mid-length low-ramp low-floor 4x2 with strengthened lateral partitions",
+      "seatedTarget": 8,
+      "boardingAndInterior": "passenger circle at front, secured book aisles only opened at parked stops",
+      "missionTest": "reach village stops with an asymmetric fixed load but relocate readers before moving",
+      "routeCandidate": "lower-gorge",
+      "references": [
+        "the-bus"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "BU-33",
+      "name": "Accessible Village Hopper",
+      "category": "bus",
+      "chassis": "compact rear-engine 4x2 dropped platform frame with rear ramp pocket",
+      "seatedTarget": 13,
+      "boardingAndInterior": "split transverse seats plus a low rear ramp and space for two secured mobility devices",
+      "missionTest": "complete rural pickups on slightly cross-sloped stops with stable access geometry",
+      "routeCandidate": "lower-gorge",
+      "references": [
+        "bus21"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "BU-34",
+      "name": "Health and Community Shuttle",
+      "category": "bus",
+      "chassis": "long-wheelbase low-floor 4x2 with kneeling front air suspension",
+      "seatedTarget": 20,
+      "boardingAndInterior": "ramped middle vestibule, two transfer-aid stations and side-facing companions",
+      "missionTest": "take a regional clinic service with verified clear dwell paths for mobility-aid users",
+      "routeCandidate": "regional-roads",
+      "references": [
+        "bus21"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "BU-35",
+      "name": "Hospital Ward Transfer",
+      "category": "bus",
+      "chassis": "full-size reinforced dropped middle bay with rear steer and isolated air suspension",
+      "seatedTarget": 9,
+      "boardingAndInterior": "multiple stretcher positions behind a flap vestibule with aisle-facing attendant seats",
+      "missionTest": "drive between safe hospital bases preserving orientation on drive and load ramps",
+      "routeCandidate": "regional-roads",
+      "references": [
+        "beamng",
+        "bus21"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "BU-36",
+      "name": "Emergency Responder Crew Carriage",
+      "category": "bus",
+      "chassis": "short high-clearance sprung 6x6 with isolated overhead shell",
+      "seatedTarget": 25,
+      "boardingAndInterior": "opposing equipment lockers and fixed belt-equipped pairs with a separate rear troop step",
+      "missionTest": "carry equipped crews to accessible staging without authorizing untested deep-water entry",
+      "routeCandidate": "washed-out-valley",
+      "references": [
+        "roadcraft",
+        "beamng"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "BU-37",
+      "name": "Evacuation Coach",
+      "category": "bus",
+      "chassis": "four-axle upper-middle floor body with reinforced rear ramps",
+      "seatedTarget": 58,
+      "boardingAndInterior": "dual aft drop doors and priority family seating near large stowage bays",
+      "missionTest": "evacuate many passengers on a proven wide corridor with two independent queue flows",
+      "routeCandidate": "regional-roads",
+      "references": [
+        "roadcraft",
+        "ets2-coaches"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "BU-38",
+      "name": "Valley Worksite Carrier",
+      "category": "bus",
+      "chassis": "6x6 monocoque adaptation with high belly clearance and integral tow eyes",
+      "seatedTarget": 23,
+      "boardingAndInterior": "front and rear latching doors and pairs of mud-boot-tolerant seats",
+      "missionTest": "choose packed access ground in the valley and protect seated worker comfort over ruts",
+      "routeCandidate": "washed-out-valley",
+      "references": [
+        "roadcraft"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "BU-39",
+      "name": "High-Pass Rescue Transfer",
+      "category": "bus",
+      "chassis": "raised dual-drive axles and a short integral twin-tunnel floor",
+      "seatedTarget": 16,
+      "boardingAndInterior": "small insulated warm-entry airlock, inward-facing attendants and secured blanket storage",
+      "missionTest": "collect stranded people near the pass and maintain low-speed controllability on compressed ice",
+      "routeCandidate": "snowline-pass",
+      "references": [
+        "expeditions",
+        "roadcraft"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "BU-40",
+      "name": "Remote Lodge Bus",
+      "category": "bus",
+      "chassis": "midlength four-wheel-drive raised camper-like chassis with protected rear bins",
+      "seatedTarget": 20,
+      "boardingAndInterior": "L-shaped seated lounge around equipment partition and secondary rear egress",
+      "missionTest": "transfer guests on a narrow lodge approach without treating sofa positions as unrestrained standees",
+      "routeCandidate": "lower-gorge",
+      "references": [
+        "tourist-bus"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "BU-41",
+      "name": "Hydrogen Hub Bus",
+      "category": "bus",
+      "chassis": "long low-floor chassis and protected overhead tank zone",
+      "seatedTarget": 35,
+      "boardingAndInterior": "large traction equipment rear bonnet, front/cross-axis seat mix and two level doorways",
+      "missionTest": "serve regional transfer stops while managing upper equipment mass in corners",
+      "routeCandidate": "regional-roads",
+      "references": [
+        "bus21"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "BU-42",
+      "name": "Battery Mountain Shuttle",
+      "category": "bus",
+      "chassis": "short front-tilt battery-electric coach with centralized floor pack and rear e-axle",
+      "seatedTarget": 14,
+      "boardingAndInterior": "wide pleated entry next to a shallow bench with evacuation aisle kept open",
+      "missionTest": "manage predictable regenerative hold down a village connector when battery acceptance is limited",
+      "routeCandidate": "lower-gorge",
+      "references": [
+        "bus21"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "BU-43",
+      "name": "Battery Express Rigid",
+      "category": "bus",
+      "chassis": "tri-axle rigid with central and rear battery pools and front air springs",
+      "seatedTarget": 41,
+      "boardingAndInterior": "raised far-side seat decks over electronics while center low corridor remains continuous",
+      "missionTest": "alternate long regional stops and braking-energy recovery without changing accessible aisle gradients",
+      "routeCandidate": "regional-roads",
+      "references": [
+        "bus21"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "BU-44",
+      "name": "Trolley Service Rigid",
+      "category": "bus",
+      "chassis": "two-axle rigid low-floor body with sprung twin roof poles and small auxiliary power buffer",
+      "seatedTarget": 32,
+      "boardingAndInterior": "two centered doors and nonblocked rear hardware bay near transversal seats",
+      "missionTest": "stay inside engineered overhead-service corridors and prove automatic off-wire recovery as separate work",
+      "routeCandidate": "regional-roads",
+      "references": [
+        "the-bus"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "BU-45",
+      "name": "Urban Mild Hybrid",
+      "category": "bus",
+      "chassis": "rear-drive intermediate 10 m rigid with roof air cooling and understep assist pack",
+      "seatedTarget": 26,
+      "boardingAndInterior": "broad front entry and a sloped rear aisle with low acoustic seals",
+      "missionTest": "move smoothly through compact regional stop-start traffic without jerky power handover",
+      "routeCandidate": "regional-roads",
+      "references": [
+        "bus21"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "BU-46",
+      "name": "Heritage Front-Engine Rural",
+      "category": "bus",
+      "chassis": "bonneted front-engine ladder chassis on compliant leaf springs with mechanical linkage",
+      "seatedTarget": 31,
+      "boardingAndInterior": "center aisle wood-look benches, manual front door and separated driver bay",
+      "missionTest": "drive using early braking and heavy steering feedback that differs from modern low-floor vehicles",
+      "routeCandidate": "lower-gorge",
+      "references": [
+        "beamng"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "BU-47",
+      "name": "Heritage Urban Rear-Platform",
+      "category": "bus",
+      "chassis": "chassis with front engine and offset rear drive axle under asymmetrical open vestibule",
+      "seatedTarget": 37,
+      "boardingAndInterior": "fixed forward seats and a historically styled rear boarding platform only usable when secured at stop",
+      "missionTest": "accept stop-only boarding and close an independent safety gate before moving",
+      "routeCandidate": "regional-roads",
+      "references": [
+        "the-bus"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "BU-48",
+      "name": "Overland Expedition Bus",
+      "category": "bus",
+      "chassis": "tall 6x6 three-axle chassis with walking rear bogie and sealed belly bins",
+      "seatedTarget": 29,
+      "boardingAndInterior": "high solitary door with assisted staircase, strapped individual seats and equipment bay separate from riders",
+      "missionTest": "carry occupants through imperfect gravel while validating approach angle and high cabin roll",
+      "routeCandidate": "washed-out-valley",
+      "references": [
+        "expeditions"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "BU-49",
+      "name": "Widebody Intercity Accessible",
+      "category": "bus",
+      "chassis": "6x2 wide-floor high-deck body with trailing-electrosteer axle",
+      "seatedTarget": 42,
+      "boardingAndInterior": "full-size lift to main deck next to an extra-wide clear wheelchair aisle and forward sightlines",
+      "missionTest": "take an accessible regional service without sending widebody geometry to unverified village roads",
+      "routeCandidate": "regional-roads",
+      "references": [
+        "fernbus",
+        "bus21"
+      ],
+      "seedProfile": null
+    },
+    {
+      "slot": "BU-50",
+      "name": "Micro Valley Demand-Stop",
+      "category": "bus",
+      "chassis": "very short integral four-wheel-steer electric monocoque",
+      "seatedTarget": 9,
+      "boardingAndInterior": "single central curb-side door and adjustable seat rail around turning bay",
+      "missionTest": "turn inside a regional valley cul-de-sac without assuming the normal inner-wheel tracking",
+      "routeCandidate": "regional-roads",
+      "references": [
+        "bus21",
+        "the-bus"
+      ],
+      "seedProfile": null
+    }
+  ],
+  "trailers": [
+    {
+      "id": "short-cargo-dolly",
+      "coupling": "drawbar",
+      "body": "Short central-axle two-wheel dolly with a bounded load center",
+      "acceptance": "tongue load and load sharing, grade braking, inward tracking, reverse articulation",
+      "truckSlots": [
+        "TR-34"
+      ]
+    },
+    {
+      "id": "generator-pod",
+      "coupling": "drawbar",
+      "body": "Compact trailer-mounted generator with distinct shell and service legs",
+      "acceptance": "rated drawbar and axle, reversibility, loaded mass, separately stowed legs",
+      "truckSlots": [
+        "TR-44"
+      ]
+    },
+    {
+      "id": "rear-steer-pole",
+      "coupling": "log-pivot",
+      "body": "Steerable timber pole dolly with load bunk supporting a separate payload",
+      "acceptance": "rear steering and loaded sweep, rated timber restraint, independent braking, tow-axis clearance",
+      "truckSlots": [
+        "TR-31"
+      ]
+    },
+    {
+      "id": "insulated-van",
+      "coupling": "fifth-wheel",
+      "body": "Road-service insulated semitrailer with a movable tandem",
+      "acceptance": "kingpin load, landing legs, brakes, cargo tie-down and coupling-verified turning envelope",
+      "truckSlots": [
+        "TR-27",
+        "TR-28"
+      ]
+    },
+    {
+      "id": "machinery-lowboy",
+      "coupling": "fifth-wheel",
+      "body": "Detachable-neck lowboy supporting machinery with measured center of mass",
+      "acceptance": "kingpin and neck fit, ramp load, breakover, swing, and controlled slope braking",
+      "truckSlots": [
+        "TR-29"
+      ]
+    },
+    {
+      "id": "oversize-towed-platform",
+      "coupling": "drawbar",
+      "body": "Independent multi-steer modular platform for exceptional loads",
+      "acceptance": "rated pintle coupling, synchronized steering, brake system and tested larger-route envelope",
+      "truckSlots": [
+        "TR-30"
+      ]
+    }
+  ],
+  "outsideTarget": {
+    "utilityTractor": {
+      "status": "design-only",
+      "brief": "Original unbranded international-style articulated farm utility tractor; true drawbar forces and loaded spreader or bale trailer, verified separately from truck and bus slots.",
+      "reference": "farming25"
+    }
+  }
+}
