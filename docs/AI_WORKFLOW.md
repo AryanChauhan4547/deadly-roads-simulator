@@ -1,8 +1,8 @@
 # DEADLY ROADS implementation and review pipeline
 
-The project uses GPT-6.2 Astra **Max** and GPT-6.2 Sol **Max** for this workflow. The selected effort is Max for both. Do not silently substitute another model or lower effort; report unavailable access and pause or transfer only with the project owner's direction.
+The project uses GPT-6.2 Astra **Ultra** and GPT-6.2 Sol **Ultra** for this workflow. The selected effort is Ultra for both. Do not silently substitute another model or lower effort; report unavailable access and pause or transfer only with the project owner's direction.
 
-| Work | Astra Max | Sol Max |
+| Work | Astra Ultra | Sol Ultra |
 | --- | --- | --- |
 | Game concept, GDD and acceptance criteria | Lead and draft | Independently review game feel, scope and measurable gates |
 | Technical architecture, schemas and platform boundaries | Lead design | Review integration ownership, portability and risks |
