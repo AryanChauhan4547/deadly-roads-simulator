@@ -100,5 +100,47 @@ class OfflineAndGuards(unittest.TestCase):
         unreal.AssetImportTask.assert_not_called()
 
 
+class EditorCapabilities(unittest.TestCase):
+    def mock_editor(self, version, remove=()):
+        unreal = SimpleNamespace(SystemLibrary=SimpleNamespace(get_engine_version=lambda: version))
+        for path in (*boot.EDITOR_METHODS, *boot.EDITOR_SYMBOLS):
+            if path in remove:
+                continue
+            node = unreal
+            *parents, key = path.split('.')
+            for name in parents:
+                if not hasattr(node,name):
+                    setattr(node,name,SimpleNamespace())
+                node = getattr(node,name)
+            setattr(node,key,Mock())
+        return unreal
+
+    def test_590_confirms_real_reported_version_and_reflected_apis(self):
+        report = {}
+        version = '5.9.0-123456+++UE5+Release-5.9'
+        boot.check_editor_capabilities(self.mock_editor(version),report)
+        self.assertEqual(report['editorVersion'],version)
+        self.assertEqual(report['editorCapabilityLine'],'5.9')
+        self.assertEqual(report['missingEditorCapabilities'],[])
+
+    def test_56_remains_available_but_not_unsupported_line(self):
+        report = {}
+        boot.check_editor_capabilities(self.mock_editor('5.6.1-1000+++UE5+Release-5.6'),report)
+        self.assertEqual(report['editorCapabilityLine'],'5.6')
+        for version in ['5.8.0-1000','5.90.0','preview','6.0.0']:
+            with self.subTest(version=version):
+                with self.assertRaisesRegex(ValueError,'Unsupported editor'):
+                    boot.check_editor_capabilities(self.mock_editor(version),{})
+
+    def test_590_missing_glb_import_or_level_creation_is_rejected(self):
+        report = {}
+        absent = ('AssetImportTask.get_objects','LevelEditorSubsystem.new_level')
+        with self.assertRaisesRegex(ValueError,'capability check failed'):
+            boot.check_editor_capabilities(self.mock_editor('5.9.0',absent),report)
+        self.assertEqual(report['editorVersion'],'5.9.0')
+        self.assertEqual(set(report['missingEditorCapabilities']),set(absent))
+        self.assertNotIn('editorCapabilityLine',report)
+
+
 if __name__ == '__main__':
     unittest.main()

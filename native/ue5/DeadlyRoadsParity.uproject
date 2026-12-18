@@ -1,8 +1,25 @@
 {
   "FileVersion": 3,
   "Category": "Games",
-  "Description": "Deadly Roads UE5 parity experiment; native import/runtime verification pending",
+  "Description": "Deadly Roads native Unreal development. Editor and packaged gameplay gates pending.",
   "Plugins": [
-    { "Name": "PythonScriptPlugin", "Enabled": true, "TargetAllowList": ["Editor"] }
+    {
+      "Name": "PythonScriptPlugin",
+      "Enabled": true,
+      "TargetAllowList": [
+        "Editor"
+      ]
+    },
+    {
+      "Name": "ChaosVehiclesPlugin",
+      "Enabled": true
+    }
+  ],
+  "Modules": [
+    {
+      "Name": "DeadlyRoadsRuntime",
+      "Type": "Runtime",
+      "LoadingPhase": "Default"
+    }
   ]
 }

@@ -18,7 +18,7 @@ This emits `SM_Parity_LowerGorge.glb` plus `ue5-parity-import.json` (hashes, axe
 
 ## Generate the diagnostic level (Unreal Editor run pending)
 
-Target the documented UE **5.6 Editor Python API**. Use a clean copy of this dedicated project
+Target **UE 5.9.0** first; the bootstrap also accepts UE 5.6.x only when the reflected Editor APIs are present. Report exact version and check the [native coach/host build gates](NATIVE_COACH_HOST.md) before running the editor build. Use a clean copy of this dedicated project
 and the default glTF asset pipeline with [Interchange](https://dev.epicgames.com/documentation/en-us/unreal-engine/importing-assets-using-interchange-in-unreal-engine) enabled. The Python plugin is editor-only.
 
 ```sh

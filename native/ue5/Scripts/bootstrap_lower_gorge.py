@@ -6,6 +6,7 @@ import json
 import math
 import os
 from pathlib import Path
+import re
 import struct
 
 GENERATED = '/Game/DRParityGenerated'
@@ -102,6 +103,43 @@ def build_plan(input_dir):
     }
 
 
+SUPPORTED_EDITOR_LINES = {(5, 6), (5, 9)}
+EDITOR_METHODS = (
+    'get_editor_subsystem',
+    'Paths.project_dir', 'Paths.convert_relative_path_to_full',
+    'EditorLoadingAndSavingUtils.get_dirty_map_packages',
+    'EditorAssetSubsystem.does_directory_exist', 'EditorAssetSubsystem.set_dirty_flag',
+    'EditorAssetSubsystem.save_directory',
+    'AssetToolsHelpers.get_asset_tools', 'AssetTools.import_asset_tasks', 'AssetImportTask.get_objects',
+    'StaticMesh.get_bounding_box', 'StaticMeshComponent.set_static_mesh',
+    'StaticMeshComponent.set_collision_profile_name',
+    'LevelEditorSubsystem.new_level', 'LevelEditorSubsystem.save_current_level',
+    'EditorActorSubsystem.spawn_actor_from_class', 'CameraComponent.set_field_of_view',
+)
+EDITOR_SYMBOLS = ('Vector','Rotator','StaticMeshActor','PlayerStart','CameraActor','DirectionalLight',
+                  'CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE')
+
+
+def check_editor_capabilities(u, report):
+    def resolve(path):
+        node = u
+        for part in path.split('.'):
+            node = getattr(node, part, None)
+        return node
+    get_version = resolve('SystemLibrary.get_engine_version')
+    require(callable(get_version), 'Unreal Editor cannot report its engine version')
+    version = str(get_version()).strip()
+    report['editorVersion'] = version
+    match = re.match(r'^(\d+)\.(\d+)\.(\d+)(?:[-+ ]|$)', version)
+    require(match and (int(match[1]), int(match[2])) in SUPPORTED_EDITOR_LINES,
+            f'Unsupported editor version {version!r}; accepted API lines are 5.6.x and 5.9.x')
+    missing = [key for key in EDITOR_METHODS if not callable(resolve(key))]
+    missing.extend(key for key in EDITOR_SYMBOLS if resolve(key) is None)
+    report['missingEditorCapabilities'] = missing
+    require(not missing, 'Editor capability check failed: ' + ', '.join(missing))
+    report['editorCapabilityLine'] = f'{match[1]}.{match[2]}'
+
+
 def editor_bootstrap(u, input_dir, plan, report):
     project_dir = Path(u.Paths.convert_relative_path_to_full(u.Paths.project_dir()))
     require((project_dir / 'DeadlyRoadsParity.uproject').is_file(), 'Open the dedicated DeadlyRoadsParity project')
@@ -180,6 +218,8 @@ def main():
                 import unreal
             except ImportError as exc:
                 raise ValueError('Unreal Editor Python is unavailable. Use --check-only outside the Editor.') from exc
+            report['stage'] = 'editor-capabilities'
+            check_editor_capabilities(unreal, report)
             editor_bootstrap(unreal,path,plan,report)
             report['status'] = 'editor-level-saved'
     except Exception as exc:  # Preserve reflected UE and offline failures in the report.
