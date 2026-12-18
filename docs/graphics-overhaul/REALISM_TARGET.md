@@ -25,3 +25,12 @@ Not done: production art for the full route, authored fleet GLBs, rutted mud geo
 - Added an original Himalayan dispatch opening with the real route elevation profile, four actual boot stages, and stage-specific retry on failure.
 - Fixed 30 FPS render-deadline drift on 60/75/120/144 Hz displays; one late-frame recovery is bounded. This fixes a reproducible cadence problem, not every source of stutter or a Mac/60 FPS certification.
 - TypeScript and production build passed. Vitest: 42 passed, including boot, canopy, shoulder and pacing regressions.
+
+## Platform direction
+
+The browser build is the playable test harness, not the ceiling for final art. Intended native targets are Mac, Windows PC, Android, iOS, PS5 and PS4. No native build or platform release is certified by a web pass.
+
+- Keep original master geometry and textures separate from compressed runtime exports. Keep material channels, pivots, instrument units, animation names and source licenses consistent. Derive separate mesh LODs, texture sizes and shadow budgets for each tier without maintaining separate vehicle designs.
+- Keep route, mission and vehicle specifications portable. Separate input actions and simulated telemetry from interface widgets so keyboard, touch, gamepad and future native builds use the same meaning.
+- Author one short playable mountain section at the desired high-end fidelity first. Profile physical devices, then scale down geometry detail, shadow distance, foliage and effects before cutting readable truck silhouettes, cab gauges or road-edge cues.
+- Verify each platform independently for frame pacing, memory, controls, legibility and save recovery. Final release work follows only when its build and platform requirements are confirmed.
