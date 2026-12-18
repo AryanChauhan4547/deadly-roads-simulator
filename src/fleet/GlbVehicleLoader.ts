@@ -21,7 +21,9 @@ import type { Scene } from '@babylonjs/core/scene';
  * - PBR metallic-roughness materials: baseColorFactor, metallic,
  *   roughness, emissiveFactor, alphaMode (OPAQUE/MASK/BLEND),
  *   doubleSided, baseColor / metallicRoughness / normal / emissive
- *   textures from embedded images
+ *   textures from embedded images, KHR_texture_transform scale/offset
+ * - KHR_mesh_quantization payloads: int16 positions dequantized by the
+ *   node scale/translation, int8 normals, int16-normalized UVs
  *
  * Coordinate convention (fleet contract): models are authored ground-
  * centred, +Y up, +Z forward, wheel_a{i}_L at -X. Numeric coordinates
@@ -80,6 +82,14 @@ interface GltfNode {
 interface GltfTextureInfo {
   index: number;
   texCoord?: number;
+  extensions?: {
+    KHR_texture_transform?: {
+      offset?: number[];
+      rotation?: number;
+      scale?: number[];
+      texCoord?: number;
+    };
+  };
 }
 
 interface GltfMaterial {
@@ -391,6 +401,18 @@ function makeTexture(
   if (!url) return null;
   const texture = new Texture(url, scene, false, false);
   texture.name = name;
+  // KHR_texture_transform (fleet GLBs store int16-normalized UVs and
+  // recover metre-scale UVs through this scale).
+  const transform = info.extensions?.KHR_texture_transform;
+  if (transform) {
+    texture.uScale = transform.scale?.[0] ?? 1;
+    texture.vScale = transform.scale?.[1] ?? 1;
+    texture.uOffset = transform.offset?.[0] ?? 0;
+    texture.vOffset = transform.offset?.[1] ?? 0;
+    if (transform.rotation) texture.wAng = transform.rotation;
+  }
+  texture.wrapU = Texture.WRAP_ADDRESSMODE;
+  texture.wrapV = Texture.WRAP_ADDRESSMODE;
   if (srgb) {
     // Babylon PBR albedo/emissive textures are treated as sRGB when the
     // material opts in via gammaSpace on the texture.
