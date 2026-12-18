@@ -1,0 +1,82 @@
+{
+  "schemaVersion": 1,
+  "distinctModelTargets": {
+    "truck": 50,
+    "bus": 50
+  },
+  "models": [
+    {
+      "id": "ridgeglass-34",
+      "name": "Ridgeglass 34",
+      "category": "bus",
+      "bodyRole": "long passenger coach",
+      "wheelbaseCm": 530,
+      "source": {
+        "status": "offline-source-verified",
+        "origin": "original-blender",
+        "checkpoint": "8cba02d608e0c436b4f075d54f52c18de784850b",
+        "exportFile": "SK_Ridgeglass34_r02_fit.fbx",
+        "sha256": "318c86e7af1436dc88b5e27f9ca8f30e6abd9226710ca72e63bfc19c7ad5e2c7"
+      },
+      "passengers": {
+        "designSeated": 34,
+        "placement": "seat-geometry-only",
+        "runtimeActors": "unverified"
+      },
+      "coupling": null
+    },
+    {
+      "id": "ledgewing-22",
+      "name": "Ledgewing 22",
+      "category": "bus",
+      "bodyRole": "short village shuttle",
+      "wheelbaseCm": 360,
+      "source": {
+        "status": "offline-source-verified",
+        "origin": "original-blender",
+        "checkpoint": "b9b6dc7d32d105d0cd8d72e49a279b916d2f48de",
+        "exportFile": "ledgewing22-hero.glb",
+        "sha256": "f5799fd35412c06c0f613fd1be9589bd00b8459bd740ef0d9ef1feb2def7e2eb"
+      },
+      "passengers": {
+        "designSeated": 22,
+        "placement": "named-source-anchor-candidates",
+        "runtimeActors": "unverified"
+      },
+      "coupling": null
+    },
+    {
+      "id": "spurline-r4",
+      "name": "Spurline R4",
+      "category": "truck",
+      "bodyRole": "compact recovery 4x4",
+      "wheelbaseCm": 336,
+      "source": {
+        "status": "offline-source-verified",
+        "origin": "original-blender",
+        "checkpoint": "51e7caeac15de6183e9133344255aadca450d551",
+        "exportFile": "spurline-r4-lod0-mirror-fit.fbx",
+        "sha256": "50b05a4e66cb2eef96ba369c2321f4101ed57d8ad7b9ef418c59fb3d3176b618"
+      },
+      "passengers": null,
+      "coupling": {
+        "kind": "recovery-art-anchors-only",
+        "anchors": ["Front_Tow_Socket", "Underlift_Hinge", "Winch_Axis"],
+        "hitchInterface": null,
+        "loadedTrailerMassKg": null,
+        "tongueLoadKg": null,
+        "axleLoadLimitsKg": null
+      }
+    }
+  ],
+  "transmissionConfigurations": [],
+  "materialVariants": [],
+  "futureCategories": {
+    "utilityTractor": {
+      "status": "design-target-only",
+      "style": "original nonbranded international-style heavy utility/agricultural tractor",
+      "hitch": "rear-drawbar",
+      "trailerMass": "physical-coupling-and-loaded-trailer-required"
+    }
+  }
+}
