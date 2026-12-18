@@ -1,0 +1,105 @@
+{
+  "asset": "ridgeglass-34.glb",
+  "bytes": 2043692,
+  "embedded_images": 0,
+  "exported_vertex_records_on_vehicle": 70772,
+  "external_files": 0,
+  "gltf_axes": "right +X, up +Y, forward -Z",
+  "indexed_triangles_on_vehicle": 59560,
+  "materials": 29,
+  "mesh_instances": 11,
+  "nodes": 25,
+  "parts": {
+    "Cab_SteeringWheel_Geometry": {
+      "primitives": 4,
+      "triangles": 1580,
+      "vertex_records": 888
+    },
+    "CoachBody_Geometry": {
+      "primitives": 16,
+      "triangles": 11176,
+      "vertex_records": 14548
+    },
+    "DriverConsole_Geometry": {
+      "primitives": 11,
+      "triangles": 6296,
+      "vertex_records": 6950
+    },
+    "DriverFigure_Geometry": {
+      "primitives": 7,
+      "triangles": 3860,
+      "vertex_records": 2020
+    },
+    "Needle_RPM_Geometry": {
+      "primitives": 2,
+      "triangles": 45,
+      "vertex_records": 27
+    },
+    "Needle_Speed_Geometry": {
+      "primitives": 2,
+      "triangles": 45,
+      "vertex_records": 27
+    },
+    "PassengerSalon_Geometry": {
+      "primitives": 10,
+      "triangles": 16542,
+      "vertex_records": 35116
+    },
+    "Roll_FL_Geometry": {
+      "primitives": 6,
+      "triangles": 5004,
+      "vertex_records": 2799
+    },
+    "Roll_FR_Geometry": {
+      "primitives": 6,
+      "triangles": 5004,
+      "vertex_records": 2799
+    },
+    "Roll_RL_Geometry": {
+      "primitives": 6,
+      "triangles": 5004,
+      "vertex_records": 2799
+    },
+    "Roll_RR_Geometry": {
+      "primitives": 6,
+      "triangles": 5004,
+      "vertex_records": 2799
+    }
+  },
+  "primitives_on_vehicle": 76,
+  "seat_count_design": {
+    "additional_front_pair": 2,
+    "driver": 1,
+    "passenger_total": 34,
+    "rows_of_four": 8
+  },
+  "sha256": "32be3557bcbfce0bd51f179c4c87439f69ac11f3d4da81c84f57f4cbe2b768da",
+  "unique_mesh_triangles": 59560,
+  "unique_meshes": 11,
+  "verified_pivots": [
+    "Cab_SteeringWheel",
+    "Needle_RPM",
+    "Needle_Speed",
+    "Roll_FL",
+    "Roll_FR",
+    "Roll_RL",
+    "Roll_RR",
+    "Steer_FL",
+    "Steer_FR"
+  ],
+  "world_aabb_max_gltf": [
+    1.518,
+    3.2,
+    5.103
+  ],
+  "world_aabb_min_gltf": [
+    -1.518,
+    0.0,
+    -5.112
+  ],
+  "world_dimensions_with_mirrors_gltf": [
+    3.036,
+    3.2,
+    10.215
+  ]
+}
