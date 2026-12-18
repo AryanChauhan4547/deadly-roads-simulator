@@ -18,3 +18,11 @@
   shadow registry, draw-call reduction — implemented, validated
   (typecheck, 28/28 unit tests, build, browser screenshots, zero console
   errors). Remaining: physical-GPU verification, GLB assets, e2e run.
+
+## Milestone 3 — 2026-12-18
+Implemented: 150-vehicle GLB fleet + garage showroom + drive-any (incl. tractors), AAA UI
+(menu/contracts/progression/minimap/photo mode/accessibility), environment (vegetation,
+settlements, tyre tracks, dust/spray, birds, ridge haze), AAA component matrix, 201-entry
+skills/repos registry (USED 50/REFERENCE 69/ROADMAP 20/REJECTED 62). Typecheck/unit (37/37)/
+build/fleet validation pass; browser screenshot QA zero console errors (SwiftShader, not GPU).
+Overall ROADMAP 77/110 Implemented/Tested/Verified. Report: docs/graphics-overhaul/MILESTONE3_REPORT.md.

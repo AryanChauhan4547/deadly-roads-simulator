@@ -44,3 +44,17 @@ Overall: 62/102 checklist requirements Implemented/Tested/Verified
 (36 Implemented, 23 Tested, 3 Verified), 28 In Progress, 12 Not Started
 (`ROADMAP.md`). Current milestone scope (M2 graphical fidelity)
 is implemented and validated except e2e + physical-GPU checks.
+
+## Milestone 3 (2026-12-18) — fleet, AAA UI/environment/components, 201 registry
+- 150 GLB fleet (50/50/50) parametric Python-generated (`tools/fleet/generate_fleet.py`),
+  Blender rebuild scripts in `tools/blender/` (Blender not installed here; not hand-authored).
+  Catalog `src/fleet/catalog.ts`; validation `scripts/validate-fleet.mjs` 150/150.
+- Garage showroom + GLB loader/bundle in `src/fleet/`, UI in `src/ui/` (Minimap, PhotoMode,
+  progression). Physics interfaces preserved; `src/physics/*` untouched.
+- Environment: TyreTrackSystem, DustAndSpraySystem, AmbientLifeSystem wired in GameController.
+- Docs: `docs/AAA_COMPONENT_MATRIX.md`, `docs/OPEN_SOURCE_REFERENCES.md` (201 entries:
+  USED 50 / REFERENCE 69 / ROADMAP 20 / REJECTED 62), `docs/graphics-overhaul/MILESTONE3_REPORT.md`,
+  `docs/graphics-overhaul/FLEET_GENERATION.md`. ROADMAP overall 77/110.
+- Known: cab view hides GLB body (solid shell); meshopt compression deferred (decoder);
+  E2E not run M3; physical-GPU FPS unverified (Mac test pending).
+- Next: Mac GPU test feedback; meshopt/Draco GLB compression; mud deformation; replay/fatigue.

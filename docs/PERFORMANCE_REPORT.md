@@ -27,3 +27,17 @@ for this milestone.
 Draw calls −24% vs M1 despite SSAO prepass + world shadow casters;
 vertices +146% (detailed geometry). SwiftShader FPS is not GPU FPS.
 Physical-GPU test instructions: docs/graphics-overhaul/MILESTONE2_REPORT.md.
+
+## 2026-12-18 Milestone 3 headless SwiftShader (CPU raster, NOT GPU)
+| Capture | Viewport | FPS | Frame ms | Draw calls | Active vertices |
+| --- | --- | --- | --- | --- | --- |
+| M3 menu | 1280×720 | 4.9 | 202.8 | 1,241 | 245,859 |
+| M3 garage fleet | 1280×720 | 4.6 | 218.5 | 745 | 210,195 |
+| M3 tractor driving | 1280×720 | 4.3 | 230.2 | 1,006 | 116,160 |
+| M3 bus driving | 1280×720 | 4.3 | 233.3 | 1,062 | 121,293 |
+| M3 desktop driving (original truck) | 1280×720 | 4.7 | 213.1 | 1,238 | 245,743 |
+| M3 mobile menu | 390×844 | 4.8 | 207.0 | 1,198 | 236,134 |
+
+Fleet GLB vehicles draw fewer calls/vertices than the detailed procedural
+originals. SwiftShader FPS is CPU rasterization, not GPU FPS; physical-GPU
+test on Aryan's Mac still required (High/Ultra, chase+cab, F9 draw calls).

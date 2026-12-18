@@ -6,7 +6,7 @@ silently removed; deferred/infeasible items stay listed with a reason.
 Statuses: Not Started / In Progress / Implemented / Tested / Verified.
 Evidence must be honest (screenshots, tests, measurements) — no fake claims.
 Root `../ROADMAP.md` remains the long-term product roadmap; this file is the
-requirements tracker. Last updated: 2026-12-17, Milestone 2 graphical fidelity overhaul.
+requirements tracker. Last updated: 2026-12-18, Milestone 3 fleet/UI/environment/AAA components.
 
 ## Rendering engine
 - [Tested] WebGL2 rendering with fallback preserved (default backend)
@@ -28,7 +28,7 @@ requirements tracker. Last updated: 2026-12-17, Milestone 2 graphical fidelity o
 - [Tested] GPU instancing (thin-instance vegetation/boulders, pre-existing)
 - [Tested] Level-of-detail systems (terrain chunk LOD, pre-existing)
 - [In Progress] Frustum/occlusion culling (Babylon frustum culling; occlusion pending)
-- [In Progress] Asynchronous asset loading (chunk streaming; GLB pipeline pending)
+- [Implemented] Asynchronous asset loading (chunk streaming + lazy GLB fleet loading, LRU cache)
 - [Implemented] Graphics presets Low/Medium/High/Ultra/Cinematic
 - [Implemented] Configurable shadow/vegetation/reflection/draw-distance/post settings via presets
 - [In Progress] 60 FPS on suitable hardware (unverified on physical GPU)
@@ -49,7 +49,7 @@ requirements tracker. Last updated: 2026-12-17, Milestone 2 graphical fidelity o
 - [Tested] Wheel rotation synchronized with physics (pre-existing)
 - [In Progress] Brake/reverse lights
 - [Implemented] Dirt, dust, mud and wetness effects on vehicles (dust-wash paint, mud splatter decals, wetness response)
-- [Not Started] Authored original GLB truck/bus assets (licensed/original only)
+- [Implemented] Authored original GLB truck/bus assets — M3: 150 parametric GLB fleet (50/50/50), Blender rebuild script; hand-authored refinement pending
 - [In Progress] No simple rectangular boxes as final models — improved (beveled/profile geometry, merged detail) but still procedural primitive-composed; authored GLB remains the end state
 
 ## Environment / SnowRunner-fidelity world
@@ -59,14 +59,14 @@ requirements tracker. Last updated: 2026-12-17, Milestone 2 graphical fidelity o
 - [Implemented] Natural rock formations (displaced icosphere boulders/erratics/talus, strata vertex color)
 - [Implemented] Mountain vegetation / pine forests (road-biased clustered pines/shrubs/tufts, treeline gating)
 - [In Progress] Rivers and water crossings (fords exist; waterfalls pending)
-- [In Progress] Roadside villages / settlements
+- [Implemented] Roadside villages / settlements (M3 stone houses, tea stall, chorten, prayer wheels)
 - [Not Started] Bridges and tunnels
 - [In Progress] Construction zones / road crew
 - [Implemented] Damaged road surfaces (rut bands, edge breakup, mud/asphalt splat layers)
 - [Tested] Landslide environments (rockfall zones, pre-existing)
 - [Implemented] Snow-covered peaks / snow surfaces (patchy snowline vertex color + snow PBR splat layer)
 - [Implemented] Mud/gravel/wet road surface visuals (9 procedural PBR sets + terrain splat shader, puddle wetness)
-- [Not Started] Mud deformation / persistent tyre tracks
+- [Implemented] Persistent tyre tracks (M3 decal ribbons, slip/wetness-aware); mud height deformation still pending
 - [Implemented] Natural roadside debris (talus, fallen debris, retaining walls, milestones, signage, prayer flags)
 - [In Progress] Non-repetitive terrain, no visibly tiled textures (leopard mottling killed, macro breakup; close-up tiling still visible in places)
 - [In Progress] One visually exceptional playable mountain route (hero route detailed; not yet SnowRunner-grade, GPU QA pending)
@@ -81,8 +81,8 @@ requirements tracker. Last updated: 2026-12-17, Milestone 2 graphical fidelity o
 - [Implemented] Wet roads / wetness material response
 - [Implemented] Water puddles (wetness-driven reflective patches in terrain splat shader)
 - [Implemented] Headlight illumination (detailed housings + existing spot lights repositioned)
-- [Not Started] Dust particles
-- [Not Started] Wind-driven vegetation
+- [Implemented] Dust particles (M3 pooled dust/spray system)
+- [Implemented] Wind-driven vegetation (M3 wind-sway shader, weather-coupled)
 - [Implemented] Atmospheric mountain haze (fog tracks horizon)
 
 ## UI/UX system
@@ -90,12 +90,12 @@ requirements tracker. Last updated: 2026-12-17, Milestone 2 graphical fidelity o
 - [In Progress] Icon system (no emoji icons; custom icon set pending)
 - [Implemented] Responsive breakpoints + reduced-motion support
 - [In Progress] Accessibility: contrast/focus (audit pending)
-- [Not Started] Startup/loading screen overhaul
+- [Implemented] Startup/loading screen with real init-stage progress (M3)
 - [Tested] Cinematic main menu (real controls only)
 - [In Progress] Continue/new journey, free drive (exist); career mode (pending)
 - [Tested] Garage with real customization (pre-existing; visual polish pending)
-- [Not Started] Interactive 3D garage inspection/rotation
-- [Not Started] World map and navigation UI
+- [Implemented] Interactive 3D garage inspection (M3 fleet showroom, live-scene preview + turntable)
+- [In Progress] World map and navigation UI (M3 minimap + contracts board; full world map pending)
 - [Tested] Driving HUD with real telemetry only
 - [In Progress] HUD navigation/route objectives/warnings completeness
 - [Tested] Pause/settings with persistence (pre-existing)
@@ -105,7 +105,7 @@ requirements tracker. Last updated: 2026-12-17, Milestone 2 graphical fidelity o
 - [In Progress] Dynamic event warnings
 - [Implemented] Motion design with reduced-motion respect
 - [Not Started] UI audio
-- [In Progress] Keyboard navigation; controller navigation pending
+- [Implemented] Keyboard navigation + gamepad driving/prompts (M3); full menu gamepad nav pending
 - [Tested] Multiple viewports (1280×720, 390×844 screenshots)
 - [Verified] Every implemented button works — menu/HUD controls wired to real
   functionality; unavailable systems documented, not faked
@@ -125,3 +125,13 @@ requirements tracker. Last updated: 2026-12-17, Milestone 2 graphical fidelity o
 - [Verified] No merge to main without approval; no secrets/unlicensed assets
 - [Not Started] Full Playwright e2e green run for this milestone (browser
   download blocked; see TEST_RESULTS.md)
+
+## Milestone 3 additions (2026-12-18)
+- [Implemented] 50 trucks + 50 buses + 50 tractors, every model different (parametric GLB, catalog, validation 150/150)
+- [Implemented] Fleet garage showroom: category tabs, search/sort, spec sheets, 3D preview, select & drive any vehicle incl. tractors
+- [Implemented] Photo mode (orbit/FOV/hide HUD/PNG capture), minimap, contracts board, progression XP/level from real stats
+- [Implemented] Accessibility: colorblind-safe palette, reduced motion, HUD scale, high contrast (persisted)
+- [Implemented] AAA component matrix (docs/AAA_COMPONENT_MATRIX.md) + 200-entry S/S+ skills/repos registry (docs/OPEN_SOURCE_REFERENCES.md)
+- [Implemented] Ambient birds, distant snow-ridge haze, settlements, landslide closure signage, ford foam
+- [In Progress] Replay system, fatigue/rest, UI audio, multiplayer, mod loader, structured tutorial (see AAA matrix)
+- [Not Started] Bridges and tunnels; snowfall (unchanged from above)
