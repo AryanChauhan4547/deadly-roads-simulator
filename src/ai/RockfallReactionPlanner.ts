@@ -7,7 +7,7 @@ import type {
   RockfallZoneSpec,
   Vec3,
 } from '../schemas/index.ts';
-import { findBaysAheadAndBehind, signedSegmentDistanceM } from './PassingBayNegotiator.ts';
+import { signedSegmentDistanceM } from './TrafficNegotiator.ts';
 
 export interface RockfallPlanAgent {
   id: string;
@@ -25,11 +25,8 @@ export interface RockfallPlanAgent {
   hasAlternateRoute: boolean;
   recoveryRequestedForZoneId: string | null;
   blockedWaitS: number;
-  blockedTargetSNorm: number | null;
   reversingToUpstreamForBypass: boolean;
   bypassRoute: string[] | null;
-  targetBayId: string | null;
-  targetBaySNorm: number | null;
   targetLateralOffsetM: number;
 }
 
@@ -44,7 +41,6 @@ export interface RockfallReactionResult {
   flashingHeadlights: boolean;
   hasAlternateRoute: boolean;
   updatedRoute: string[] | null;
-  targetBayId: string | null;
 }
 
 export interface ActiveRockfallBlockage {
@@ -63,6 +59,10 @@ export class RockfallReactionPlanner {
   private readonly eventBus?: EventBus;
   private readonly zoneSpecsById = new Map<string, RockfallZoneSpec>();
   private readonly activeBlockages = new Map<string, ActiveRockfallBlockage>();
+  // One local search per stopped vehicle/closure. A null target means hold in lane.
+  private readonly localStops = new WeakMap<RockfallPlanAgent, {
+    zoneId: string; segmentId: string; sNorm: number | null;
+  }>();
 
   constructor(
     roadGraph: IRoadGraphQuery,
@@ -146,6 +146,7 @@ export class RockfallReactionPlanner {
     ) {
       agent.recoveryRequestedForZoneId = null;
       agent.blockedWaitS = 0;
+      this.localStops.delete(agent);
       agent.reversingToUpstreamForBypass = false;
       return {
         handled: false,
@@ -158,13 +159,13 @@ export class RockfallReactionPlanner {
         flashingHeadlights: false,
         hasAlternateRoute: true,
         updatedRoute: null,
-        targetBayId: null,
       };
     }
 
     if (!upcomingBlockedSegmentId) {
       agent.recoveryRequestedForZoneId = null;
       agent.blockedWaitS = 0;
+      this.localStops.delete(agent);
       agent.reversingToUpstreamForBypass = false;
       agent.bypassRoute = null;
       return {
@@ -178,7 +179,6 @@ export class RockfallReactionPlanner {
         flashingHeadlights: false,
         hasAlternateRoute: true,
         updatedRoute: null,
-        targetBayId: null,
       };
     }
 
@@ -196,6 +196,7 @@ export class RockfallReactionPlanner {
       );
       // If agent already passed the rockfall well downstream, it is unaffected
       if (distToBlockageM < -12) {
+        this.localStops.delete(agent);
         return {
           handled: false,
           nextState: 'cruising',
@@ -207,7 +208,6 @@ export class RockfallReactionPlanner {
           flashingHeadlights: false,
           hasAlternateRoute: true,
           updatedRoute: null,
-          targetBayId: null,
         };
       }
     } else {
@@ -230,6 +230,7 @@ export class RockfallReactionPlanner {
     if (alternateRoute && alternateRoute.length > 0) {
       agent.hasAlternateRoute = true;
       agent.blockedWaitS = 0;
+      this.localStops.delete(agent);
       agent.recoveryRequestedForZoneId = null;
 
       if (!isOnBlockedSegment) {
@@ -245,7 +246,6 @@ export class RockfallReactionPlanner {
           flashingHeadlights: false,
           hasAlternateRoute: true,
           updatedRoute: alternateRoute,
-          targetBayId: null,
         };
       }
 
@@ -274,30 +274,33 @@ export class RockfallReactionPlanner {
           flashingHeadlights: false,
           hasAlternateRoute: true,
           updatedRoute: alternateRoute,
-          targetBayId: null,
         };
       }
 
       return {
         handled: true,
         nextState: 'rerouting_rockfall',
-        targetSpeedMs: Math.min(3.5, Math.max(1.8, distToUpstreamM * 0.32)),
+        targetSpeedMs: hasTrailingTrafficBehind ? 0 : Math.min(3.5, Math.max(1.8, distToUpstreamM * 0.32)),
         targetLateralOffsetM: 0,
-        reversing: true,
-        braking: false,
+        reversing: !hasTrailingTrafficBehind,
+        braking: hasTrailingTrafficBehind,
         hazardLights: true,
         flashingHeadlights: false,
         hasAlternateRoute: true,
         updatedRoute: null,
-        targetBayId: null,
       };
     }
 
     // NO alternate route exists (e.g., seg-main-04 single-path chokepoint)
     agent.hasAlternateRoute = false;
 
-    // Wait / reverse to turnout / request recovery once close enough to the blocked segment
-    if (!isOnBlockedSegment && distToBlockageM > 75) {
+    let stop = this.localStops.get(agent);
+    if (stop?.zoneId !== blockage.zoneId || stop?.segmentId !== agent.segmentId) {
+      if (stop) agent.blockedWaitS = 0;
+      stop = undefined;
+    }
+    // Never move forward into a closure after backing away.
+    if (!stop && !isOnBlockedSegment && distToBlockageM > 75) {
       // Keep approaching until within sight/buffer of the blocked segment entrance
       return {
         handled: false,
@@ -310,12 +313,11 @@ export class RockfallReactionPlanner {
         flashingHeadlights: false,
         hasAlternateRoute: false,
         updatedRoute: null,
-        targetBayId: null,
       };
     }
 
     const stopBufferM = ROCKFALL_STOP_BUFFER_M + agent.lengthM * 0.5;
-    if (distToBlockageM > stopBufferM + 6) {
+    if (!stop && distToBlockageM > stopBufferM + 6) {
       // Approach safely until reaching upstream stop buffer
       const approachSpeed = Math.min(
         agent.maxCruiseMs * 0.6,
@@ -332,49 +334,39 @@ export class RockfallReactionPlanner {
         flashingHeadlights: false,
         hasAlternateRoute: false,
         updatedRoute: null,
-        targetBayId: null,
       };
     }
 
-    // Stopped upstream of blockage or reversing into a turnout behind
-    agent.blockedWaitS += dt;
-    const { bayBehind } = findBaysAheadAndBehind(
-      currentSegment,
-      agent.sNorm,
-      agent.direction,
-    );
+    if (!stop) {
+      stop = { zoneId: blockage.zoneId, segmentId: agent.segmentId, sNorm: null };
+      this.localStops.set(agent, stop);
+      for (let backM = 0; backM <= (hasTrailingTrafficBehind ? 0 : 24); backM += 2) {
+        const s = agent.sNorm - agent.direction * backM / currentSegment.lengthM;
+        if (this.inlandStopOffset(agent, currentSegment, s, true) !== null) {
+          stop.sNorm = s;
+          break;
+        }
+      }
+    }
+    const toStopM = stop.sNorm === null ? 0 :
+      (agent.sNorm - stop.sNorm) * agent.direction * currentSegment.lengthM;
+    if (hasTrailingTrafficBehind && toStopM > 0.55) stop.sNorm = null;
+    const lateral = stop.sNorm !== null
+      ? this.inlandStopOffset(agent, currentSegment, agent.sNorm, false) ?? 0 : 0;
 
-    if (
-      bayBehind &&
-      !hasTrailingTrafficBehind &&
-      bayBehind.distanceM <= 95 &&
-      bayBehind.distanceM > 4.2 &&
-      agent.blockedWaitS < ROCKFALL_WAIT_BEFORE_RECOVERY_S + 6
-    ) {
-      // Reverse smoothly into passing bay behind to keep narrow cliff shelf clear
-      const wallSign = currentSegment.cliffSide === 'right' ? -1 : 1;
-      const bayLat = wallSign * Math.min(2.4, (bayBehind.bayWidthM - agent.widthM) * 0.4);
+    // Reverse only a short, clear distance on this segment. Never invent a refuge.
+    if (stop.sNorm !== null && toStopM > 0.55) {
       return {
-        handled: true,
-        nextState: 'waiting_blocked',
-        targetSpeedMs: Math.min(3.2, Math.max(1.6, bayBehind.distanceM * 0.3)),
-        targetLateralOffsetM: bayBehind.distanceM <= 14 ? bayLat : 0,
-        reversing: true,
-        braking: false,
-        hazardLights: true,
-        flashingHeadlights: false,
-        hasAlternateRoute: false,
+        handled: true, nextState: 'waiting_blocked',
+        targetSpeedMs: Math.min(1.4, Math.max(0.22, toStopM * 0.45)),
+        targetLateralOffsetM: toStopM < 8 ? lateral : 0, reversing: true, braking: false,
+        hazardLights: true, flashingHeadlights: false, hasAlternateRoute: false,
         updatedRoute: null,
-        targetBayId: bayBehind.id,
       };
     }
 
-    const trappedOrExpired =
-      hasTrailingTrafficBehind ||
-      !bayBehind ||
-      agent.blockedWaitS >= ROCKFALL_WAIT_BEFORE_RECOVERY_S;
-
-    if (trappedOrExpired) {
+    agent.blockedWaitS += dt;
+    if (hasTrailingTrafficBehind || agent.blockedWaitS >= ROCKFALL_WAIT_BEFORE_RECOVERY_S) {
       if (agent.recoveryRequestedForZoneId !== blockage.zoneId) {
         agent.recoveryRequestedForZoneId = blockage.zoneId;
         this.eventBus?.emit('ai:recovery_requested', {
@@ -387,14 +379,13 @@ export class RockfallReactionPlanner {
         handled: true,
         nextState: 'requesting_recovery',
         targetSpeedMs: 0,
-        targetLateralOffsetM: agent.targetLateralOffsetM,
+        targetLateralOffsetM: lateral,
         reversing: false,
         braking: true,
         hazardLights: true,
         flashingHeadlights: true,
         hasAlternateRoute: false,
         updatedRoute: null,
-        targetBayId: bayBehind ? bayBehind.id : null,
       };
     }
 
@@ -402,15 +393,38 @@ export class RockfallReactionPlanner {
       handled: true,
       nextState: 'waiting_blocked',
       targetSpeedMs: 0,
-      targetLateralOffsetM: agent.targetLateralOffsetM,
+      targetLateralOffsetM: lateral,
       reversing: false,
       braking: true,
       hazardLights: true,
       flashingHeadlights: false,
       hasAlternateRoute: false,
       updatedRoute: null,
-      targetBayId: bayBehind ? bayBehind.id : null,
     };
+  }
+
+  /** Intersection of road cross-sections over the whole parked vehicle. An offset
+   * usable for staging must leave another vehicle's width, not just fit one axle. */
+  private inlandStopOffset(agent: RockfallPlanAgent, seg: RoadSegment, s: number, staging: boolean): number | null {
+    const half = agent.lengthM / 2 + 1;
+    if (s - half / seg.lengthM < 0 || s + half / seg.lengthM > 1) return null;
+    const at = this.roadGraph.sampleSegment(seg.id, s);
+    if (at.cliffSide !== 'left' && at.cliffSide !== 'right') return null;
+    let left = -Infinity, right = Infinity;
+    const count = Math.max(1, Math.ceil(half));
+    for (let i = 0; i <= count; i++) {
+      const q = this.roadGraph.sampleSegment(seg.id, s + (2 * i / count - 1) * half / seg.lengthM);
+      if (q.cliffSide !== at.cliffSide) return null;
+      const alignment = at.right.x * q.right.x + at.right.y * q.right.y + at.right.z * q.right.z;
+      if (alignment < 0.98) return null;
+      const shift = (q.worldPos.x - at.worldPos.x) * at.right.x +
+        (q.worldPos.y - at.worldPos.y) * at.right.y + (q.worldPos.z - at.worldPos.z) * at.right.z;
+      const center = shift + alignment * (q.shelfOffsetM ?? 0);
+      left = Math.max(left, center - q.widthM * alignment / 2 + 0.25);
+      right = Math.min(right, center + q.widthM * alignment / 2 - 0.25);
+    }
+    if (right - left < agent.widthM * (staging ? 2 : 1) + (staging ? 0.4 : 0)) return null;
+    return at.cliffSide === 'right' ? left + agent.widthM / 2 : right - agent.widthM / 2;
   }
 
   private findAlternateRouteForAgent(

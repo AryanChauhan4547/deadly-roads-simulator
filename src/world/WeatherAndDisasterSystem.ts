@@ -345,7 +345,7 @@ export class WeatherAndDisasterSystem {
 
       // Keep boulder 0 centered on road sNorm so RockfallReactionPlanner resolves sNorm accurately
       const alongOffset = i === 0 ? 0 : (rand() - 0.5) * 11.0;
-      const acrossOffset = i === 0 ? 0 : (rand() - 0.5) * (sample.widthM * 0.72);
+      const acrossOffset = i === 0 ? 0 : (sample.shelfOffsetM ?? 0) + (rand() - 0.5) * (sample.widthM * 0.72);
       const wallStartOffset = 2.6 + rand() * 3.8;
       const dropHeight = 4.5 + rand() * 5.0 + i * 0.65;
 

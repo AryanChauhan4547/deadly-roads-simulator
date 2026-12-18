@@ -236,11 +236,10 @@ export const DevInspectorDrawer: React.FC<DevInspectorDrawerProps> = ({
                     <strong>
                       {ai.id} ({ai.role})
                     </strong>
-                    <span className="dr-badge dr-badge-amber">{ai.state}</span>
+                    <span className="dr-badge dr-badge-amber">{ai.state.split('_').join(' ')}</span>
                   </div>
                   <div style={{ fontSize: '0.86em', color: 'var(--dr-text-muted)' }}>
-                    seg: {ai.segmentId} · {ai.speedKmh.toFixed(1)} km/h · bay:{' '}
-                    {ai.targetBayId ?? 'none'} · alt: {ai.hasAlternateRoute ? 'yes' : 'no'}
+                    seg: {ai.segmentId} · {ai.speedKmh.toFixed(1)} km/h · alt: {ai.hasAlternateRoute ? 'yes' : 'no'}
                   </div>
                 </div>
               ))}

@@ -36,7 +36,7 @@ export function workStep(order: WorkOrder, dt: number, graph: IRoadGraphQuery,
       {
         const dx = rock.x-site.worldPos.x, dz = rock.z-site.worldPos.z;
         const side = site.cliffSide === 'left' ? -1 : 1;
-        const lateral = side * (dx*site.right.x + dz*site.right.z);
+        const lateral = side * (dx*site.right.x + dz*site.right.z - (site.shelfOffsetM ?? 0));
         if (rock.y < site.worldPos.y - 6 || lateral > site.widthM/2+4) {
           order.removed++;
           order.seconds = 0;
@@ -52,7 +52,7 @@ export function workStep(order: WorkOrder, dt: number, graph: IRoadGraphQuery,
     case 'inspection':
       if (order.seconds >= 45) {
         const obstruction = rocks.findIndex(p => p.y > site.worldPos.y-4 &&
-          Math.abs((p.x-site.worldPos.x)*site.right.x+(p.z-site.worldPos.z)*site.right.z) < site.widthM/2+2);
+          Math.abs((p.x-site.worldPos.x)*site.right.x+(p.z-site.worldPos.z)*site.right.z - (site.shelfOffsetM ?? 0)) < site.widthM/2+2);
         if (obstruction >= 0) { order.removed = obstruction; change('clearance'); }
         else change('return');
       }

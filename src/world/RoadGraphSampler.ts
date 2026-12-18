@@ -116,7 +116,12 @@ interface InternalSegmentData {
 }
 
 export function loadHimalayanRouteGraph(): RoadGraphSpec {
-  return himalayanRouteData as RoadGraphSpec;
+  // Older consumers require the v1 array. The current authored route has no
+  // named passing places; its usable width is ordinary continuous terrain.
+  return {
+    ...himalayanRouteData,
+    segments: himalayanRouteData.segments.map(seg => ({ ...seg, passingBays: [] })),
+  } as RoadGraphSpec;
 }
 
 export function createHimalayanRoadGraphSampler(): RoadGraphSampler {
@@ -125,8 +130,8 @@ export function createHimalayanRoadGraphSampler(): RoadGraphSampler {
 
 /**
  * Multi-segment Himalayan Road Graph query engine.
- * Builds arc-length-parameterized Catmull-Rom LUTs (~2 m spacing), smooth passing-bay
- * bell widenings, Frenet frames (Babylon left-handed: +Y up, +X right when heading +Z),
+ * Builds arc-length-parameterized Catmull-Rom LUTs (~2 m spacing), continuous inland shoulder
+ * widths, Frenet frames (Babylon left-handed: +Y up, +X right when heading +Z),
  * and Dijkstra shortest-path rerouting across blocked segments.
  */
 export class RoadGraphSampler implements IRoadGraphQuery {
@@ -565,32 +570,17 @@ export class RoadGraphSampler implements IRoadGraphQuery {
       const gradientPct = horiz > 1e-5 ? (tangent.y / horiz) * 100 : 0;
 
       const baseWidth = this.evalWidthProfile(seg, sNorm);
-      let widthM = baseWidth;
-      let shelfOffsetM = 0;
-      let isPassingBay = false;
-      let activeBayId: string | null = null;
-
-      for (const bay of seg.passingBays) {
-        const halfSpanNorm = (bay.lengthM * 0.5) / actualLengthM;
-        const dist = Math.abs(sNorm - bay.sNorm);
-        if (dist <= halfSpanNorm) {
-          const factor = Math.cos((dist / halfSpanNorm) * (Math.PI * 0.5));
-          const bell = factor * factor;
-          const bayWidth = baseWidth + Math.max(0, bay.bayWidthM - baseWidth) * bell;
-          if (bayWidth > widthM) {
-            widthM = bayWidth;
-            const wallSide = seg.cliffSide === 'right' ? -1 : seg.cliffSide === 'left' ? 1 : 0;
-            shelfOffsetM = wallSide * (bay.side === 'wall' ? 1 : -1) * (widthM-baseWidth)/2;
-          }
-          if (bell > 0.35) {
-            isPassingBay = true;
-            activeBayId = bay.id;
-          }
-        }
-      }
-
-      const surface = this.evalSurfaceProfile(seg, sNorm);
       const cliffSide = this.resolveCliffSide(seg, sNorm);
+      const wallSign = cliffSide === 'right' ? -1 : cliffSide === 'left' ? 1 : 0;
+      const extraWidth = wallSign === 0 ? 0 : Math.min(
+        7.8 - baseWidth,
+        this.evalInlandShoulder(seg.inlandShoulderProfileM, sNorm),
+      );
+      const widthM = baseWidth + extraWidth;
+      // The centreline is the original driving line. Expanding only the
+      // uphill edge keeps the opposing cliff lip in its original location.
+      const shelfOffsetM = wallSign * extraWidth * 0.5;
+      const surface = this.evalSurfaceProfile(seg, sNorm);
 
       lut.push({
         segmentId: seg.id,
@@ -604,8 +594,8 @@ export class RoadGraphSampler implements IRoadGraphQuery {
         shelfOffsetM,
         surface,
         cliffSide,
-        isPassingBay,
-        activeBayId,
+        isPassingBay: false,
+        activeBayId: null,
         slopeRad,
         gradientPct,
       });
@@ -633,6 +623,15 @@ export class RoadGraphSampler implements IRoadGraphQuery {
     const t = idxFloat - i0;
     const val = profile[i0] + (profile[i1] - profile[i0]) * t;
     return clamp(val, seg.widthMinM, seg.widthMaxM);
+  }
+
+  private evalInlandShoulder(profile: readonly number[] | undefined, sNorm: number): number {
+    if (!profile || profile.length < 2) return 0;
+    const k = clamp01(sNorm) * (profile.length - 1);
+    const i = Math.min(Math.floor(k), profile.length - 2);
+    const t = k - i;
+    const smooth = t * t * (3 - 2 * t);
+    return profile[i] + (profile[i + 1] - profile[i]) * smooth;
   }
 
   private evalSurfaceProfile(seg: RoadSegment, sNorm: number): SurfaceType {

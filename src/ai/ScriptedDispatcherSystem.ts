@@ -159,26 +159,31 @@ export class ScriptedDispatcherSystem {
 
       if (
         ai.state === 'signaling_conflict' ||
-        ai.state === 'reversing_to_bay' ||
-        ai.state === 'yielding_to_bay' ||
-        ai.state === 'waiting_in_bay'
+        ai.state === 'backing_for_room' ||
+        ai.state === 'passing_slowly' ||
+        ai.state === 'holding_for_pass'
       ) {
         const distLabel = `${Math.max(1, Math.round(distM))} m`;
-        if (ai.state === 'waiting_in_bay') {
+        if (ai.state === 'holding_for_pass') {
           emitIfReady(
-            `traffic-bay-${ai.id}`,
+            `traffic-hold-${ai.id}`,
             12,
             'info',
             'Dispatcher',
-            `${ai.name} holding in passing bay (${distLabel}) — pass carefully.`,
+            `${ai.name} holding position (${distLabel}). Check the gap before moving.`,
           );
-        } else if (ai.state === 'reversing_to_bay') {
+        } else if (ai.state === 'backing_for_room') {
           emitIfReady(
             `traffic-rev-${ai.id}`,
             10,
             'warn',
             'Dispatcher',
-            `${ai.name} reversing to passing bay (${distLabel}) — give room to clear shelf.`,
+            `${ai.name} backing up slowly (${distLabel}). Give it room.`,
+          );
+        } else if (ai.state === 'passing_slowly') {
+          emitIfReady(
+            `traffic-creep-${ai.id}`, 12, 'info', 'Dispatcher',
+            `${ai.name} edging past (${distLabel}). Keep the side gap clear.`,
           );
         } else {
           emitIfReady(

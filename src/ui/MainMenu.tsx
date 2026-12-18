@@ -57,7 +57,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
             <div className="dr-menu-kicker">Himalayan Vertical Slice · Zoji La Corridor</div>
             <h1 className="dr-menu-title">DEADLY ROADS: WORLD TRUCK &amp; BUS SIMULATOR</h1>
             <p className="dr-menu-subtitle">
-              5.1 km single-lane cliff corridor · Passing bays, rockfalls &amp; dynamic monsoon hazards
+              5.1 km single-lane cliff corridor · Oncoming traffic, rockfalls &amp; dynamic monsoon hazards
             </p>
           </div>
 

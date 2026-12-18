@@ -128,7 +128,7 @@ export function ridgeNoise2D(x: number, z: number, octaves = 4): number {
 
 /**
  * Continuous Himalayan massif heightfield carving the 2.8-4.5 m road shelf,
- * passing bays, switchback embankments, and alternate ridge loop directly into
+ * inland shoulders, switchback embankments, and alternate ridge loop directly into
  * the mountain slope with sheer 200-450 m cliff dropoffs and ZERO guardrails.
  */
 export class MountainHeightField {

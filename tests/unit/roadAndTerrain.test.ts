@@ -3,6 +3,7 @@ import {
   createHimalayanRoadGraphSampler,
   RoadGraphSampler,
 } from '../../src/world/RoadGraphSampler.ts';
+import canonicalRoute from '../../src/schemas/data/himalayan_route.json';
 import { MountainHeightField } from '../../src/world/MountainHeightField.ts';
 
 describe('RoadGraphSampler & MountainHeightField (Himalayan Corridor)', () => {
@@ -23,51 +24,79 @@ describe('RoadGraphSampler & MountainHeightField (Himalayan Corridor)', () => {
     expect(graph.nodes[graph.nodes.length - 1].id).toBe('node-summit-village');
   });
 
-  it('keeps single-lane road width strictly within 2.8–4.5 m outside passing bays', () => {
-    const graph = sampler.getGraph();
-    for (const seg of graph.segments) {
-      expect(seg.widthMinM).toBeGreaterThanOrEqual(2.8);
-      expect(seg.widthMaxM).toBeLessThanOrEqual(4.5);
-      for (const w of seg.widthProfile) {
-        expect(w).toBeGreaterThanOrEqual(2.8);
-        expect(w).toBeLessThanOrEqual(4.5);
-      }
+  const graph = sampler.getGraph();
+  const baseSampler = new RoadGraphSampler({
+    ...graph,
+    segments: graph.segments.map(s => ({ ...s, inlandShoulderProfileM: undefined })),
+  });
 
-      const actualLen = sampler.getSegmentActualLengthM(seg.id);
-      const samples = sampler.getAllSegmentSamples(seg.id);
-      for (const sample of samples) {
-        const insideBayEnvelope = seg.passingBays.some(
-          (bay) => Math.abs(sample.sNorm - bay.sNorm) * actualLen <= bay.lengthM * 0.55,
-        );
-        if (!insideBayEnvelope) {
-          expect(sample.isPassingBay).toBe(false);
-          expect(sample.widthM).toBeGreaterThanOrEqual(2.8);
-          expect(sample.widthM).toBeLessThanOrEqual(4.5);
-        }
-      }
+  it('has no authored passing bays or turnout POIs on the playable corridor', () => {
+    expect(canonicalRoute.segments.some(s => 'passingBays' in s)).toBe(false);
+    expect(canonicalRoute.nodes.some(n => n.kind === 'passing_bay' || /turnout/i.test(n.name))).toBe(false);
+    for (const seg of graph.segments) {
+      expect(seg.passingBays).toEqual([]); // legacy readers may still inspect the normalized shape
+      expect(sampler.getAllSegmentSamples(seg.id).some(s => s.isPassingBay || s.activeBayId !== null)).toBe(false);
     }
   });
 
-  it('widens all passing bays to 6.5–8.0 m at their centers', () => {
-    const graph = sampler.getGraph();
-    let bayCount = 0;
-
+  it('keeps most of the route single-file; natural shoulders never extend a cliff edge', () => {
+    let narrow = 0, total = 0, longestRoomM = 0, leftAndRight = new Set<string>();
     for (const seg of graph.segments) {
-      for (const bay of seg.passingBays) {
-        bayCount++;
-        expect(bay.bayWidthM).toBeGreaterThanOrEqual(6.5);
-        expect(bay.bayWidthM).toBeLessThanOrEqual(8.0);
-
-        const sample = sampler.sampleSegment(seg.id, bay.sNorm);
-        expect(sample.isPassingBay).toBe(true);
-        expect(sample.activeBayId).toBe(bay.id);
-        expect(sample.widthM).toBeGreaterThanOrEqual(6.5);
-        expect(sample.widthM).toBeLessThanOrEqual(8.0);
-        expect(sample.widthM).toBeCloseTo(bay.bayWidthM, 1);
+      let runM = 0;
+      const samples = sampler.getAllSegmentSamples(seg.id);
+      const stepM = sampler.getSegmentActualLengthM(seg.id) / (samples.length - 1);
+      for (let i = 0; i < samples.length; i++) {
+        const s = samples[i], base = baseSampler.getAllSegmentSamples(seg.id)[i];
+        const offset = s.shelfOffsetM ?? 0, extra = s.widthM - base.widthM;
+        expect(base.widthM).toBeGreaterThanOrEqual(2.8);
+        expect(base.widthM).toBeLessThanOrEqual(4.5);
+        expect(extra).toBeGreaterThanOrEqual(0);
+        expect(s.widthM).toBeLessThanOrEqual(7.8);
+        if (s.cliffSide === 'right') expect(offset + s.widthM / 2).toBeCloseTo(base.widthM / 2, 7);
+        else if (s.cliffSide === 'left') expect(offset - s.widthM / 2).toBeCloseTo(-base.widthM / 2, 7);
+        else { expect(extra).toBe(0); expect(Math.abs(offset)).toBe(0); }
+        if (s.widthM >= 6) {
+          leftAndRight.add(s.cliffSide);
+          runM += stepM;
+          longestRoomM = Math.max(longestRoomM, runM);
+        } else runM = 0;
+        if (s.widthM <= 4.5) narrow++;
+        total++;
       }
     }
+    expect(narrow / total).toBeGreaterThan(0.60);
+    expect(longestRoomM).toBeGreaterThan(30);
+    expect(leftAndRight).toEqual(new Set(['left', 'right']));
+  });
 
-    expect(bayCount).toBeGreaterThanOrEqual(8);
+  it('rejects shoulders beyond both cliff edges, bad widths and discontinuous segment joins', () => {
+    const withProfile = (id: string, profile: number[]) => () => new RoadGraphSampler({
+      ...graph, segments: graph.segments.map(s => s.id === id ? { ...s, inlandShoulderProfileM: profile } : s),
+    });
+    expect(withProfile('seg-main-05', [0, 1, 0])).toThrow(/inland shoulder/);
+    for (const p of [[0, NaN, 0], [0, -1, 0], [0, 4, 0], [0, 1, 2], [0]])
+      expect(withProfile('seg-main-01', p)).toThrow(/inland shoulder/);
+  });
+
+  it('places solid road under an inland shoulder on either hand while the outer lip still drops', () => {
+    for (const [segId, at] of [['seg-main-01', 21 / 26], ['seg-alt-ridge', 11 / 22]] as const) {
+      const s = sampler.sampleSegment(segId, at);
+      const base = baseSampler.sampleSegment(segId, at);
+      const outward = s.cliffSide === 'right' ? 1 : -1, extra = s.widthM - base.widthM;
+      expect(extra).toBeGreaterThan(2);
+      const pos = (lat: number) => ({
+        x: s.worldPos.x + lat * s.right.x, y: s.worldPos.y, z: s.worldPos.z + lat * s.right.z,
+      });
+      const inside = pos(-outward * (base.widthM / 2 + extra * 0.55));
+      const top = heightField.sampleSurfaceInfo(inside.x, inside.z);
+      expect(top.isRoad).toBe(true);
+      expect(Math.abs(top.height - inside.y)).toBeLessThan(0.7);
+      const out = pos(outward * (base.widthM / 2 + 5));
+      const lower = heightField.sampleSurfaceInfo(out.x, out.z);
+      expect(lower.isRoad).toBe(false);
+      expect(lower.height).toBeLessThan(out.y - 5);
+      expect(sampler.computeCliffEdgeDistance(out, s).isOffCliffEdge).toBe(true);
+    }
   });
 
   it('routes via seg-alt-ridge when seg-main-02 is blocked and returns null when dead-end seg-main-04 is blocked', () => {
@@ -105,7 +134,7 @@ describe('RoadGraphSampler & MountainHeightField (Himalayan Corridor)', () => {
   });
 
   it('carves sheer valley dropoffs off-road with zero guardrails or invisible barriers', () => {
-    // seg-main-02 at sNorm=0.5 has cliffSide='right' and no passing bay
+    // The centreline remains the driving reference, not the shifted shelf centre.
     const sample = sampler.sampleSegment('seg-main-02', 0.5);
     expect(sample.cliffSide).toBe('right');
     expect(sample.isPassingBay).toBe(false);
@@ -175,15 +204,4 @@ describe('RoadGraphSampler & MountainHeightField (Himalayan Corridor)', () => {
       }),
     ).toThrow(/totalMainLengthM/);
   });
-});
-
-it('cuts the Baltal turnout into the wall without extending the cliff lip', () => {
-  const graph = createHimalayanRoadGraphSampler();
-  const field = new MountainHeightField(graph);
-  for (const t of [0.34,0.35]) {
-    const s = graph.sampleSegment('seg-main-01',t);
-    const surface = (x: number) => field.sampleSurfaceInfo(s.worldPos.x+x*s.right.x,s.worldPos.z+x*s.right.z);
-    expect(surface(3.8).height).toBeLessThan(s.worldPos.y-1);
-    if (t === 0.34) expect(surface(-4).isRoad).toBe(true);
-  }
 });

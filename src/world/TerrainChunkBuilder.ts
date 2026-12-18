@@ -388,7 +388,7 @@ export class TerrainChunkBuilder {
     const shrubMatrices: Matrix[] = [];
     const boulderMatrices: Matrix[] = [];
 
-    // Mountain pine placement (never on road shelf or passing bays)
+    // Mountain pine placement (never on the driveable road shelf)
     for (let i = 0; i < maxTrees * 2 && treeMatrices.length < maxTrees; i++) {
       const wx = minX + 4 + rng() * (sizeM - 8);
       const wz = minZ + 4 + rng() * (sizeM - 8);
