@@ -347,7 +347,9 @@ export class HeavyVehiclePhysics {
       this.physicsBody.setMassProperties({
         mass: totalMass,
         centerOfMass: new Vector3(centerOfMass.x, centerOfMass.y, centerOfMass.z),
-        inertia: new Vector3(inertia.x, inertia.y, inertia.z),
+        // Babylon/Havok expects moments for unit mass (m²), not kg·m².
+        // Keep the full tensor for the analytical solver and yaw torque.
+        inertia: new Vector3(inertia.x / totalMass, inertia.y / totalMass, inertia.z / totalMass),
       });
     }
 
