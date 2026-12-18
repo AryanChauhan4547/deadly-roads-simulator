@@ -16,7 +16,7 @@ This handoff guide enables OpenAI Codex or any incoming studio engineer to immed
   - `src/world/` *(no `index.ts` yet)* — `RoadGraphSampler.ts`, `MountainHeightField.ts`, `TerrainChunkBuilder.ts`, `ChunkStreamer.ts`, `FloatingOriginManager.ts`, `ProceduralPBRMaterials.ts`, `SkyAndDayNightSystem.ts`.
   - `src/physics/index.ts` — `HeavyVehiclePhysics`, `ComponentDamageSystem`, `RecoverySystem`.
   - `src/vehicles/index.ts` — `buildGarudaTruckBundle`, `buildHimachalBusBundle`, `VehicleAnimationController`, `VehicleDeformationSystem`.
-  - `src/ai/index.ts` — `LivingWorldEngine`, `TrafficAISystem`, `PassingBayNegotiator`, `RockfallReactionPlanner`, `PedestrianAndWildlifeAI`, `ScriptedDispatcherSystem`.
+  - `src/ai/index.ts` — `LivingWorldEngine`, `TrafficAISystem`, `TrafficNegotiator`, `RockfallReactionPlanner`, `PedestrianAndWildlifeAI`, `ScriptedDispatcherSystem`.
   - `src/audio/index.ts` — `ProceduralAudioEngine`.
   - `src/storage/index.ts` — `IndexedDbStore`, `SaveManager`.
 
@@ -47,7 +47,7 @@ Before modifying or adding code, verify you preserve:
 
 ### 3.2 Adding or Extending Routes (`src/schemas/data/himalayan_route.json`)
 1. Add `RoadNode` entries (`id`, `name`, `position`, `kind`, `elevationM`) to `nodes[]`.
-2. Add `RoadSegment` entries (`id`, `fromNodeId`, `toNodeId`, `controlPoints` >= 4, `lengthM`, `widthMinM`/`widthMaxM` in `[2.8, 4.5]`, `widthProfile`, `surfaceProfile`, `cliffSide`, `passingBays` with `bayWidthM` in `[6.8, 7.8]` and `sNorm` in `(0, 1)`, `blindCornerZones`, `rockfallZoneIds`, `allowTraffic`).
+2. Add `RoadSegment` entries (`id`, `fromNodeId`, `toNodeId`, `controlPoints` >= 4, `lengthM`, `widthMinM`/`widthMaxM` in `[2.8, 4.5]`, `widthProfile`, `surfaceProfile`, `cliffSide`, optional `inlandShoulderProfileM` (0–3.5 m; zero endpoints; no expansion on double cliffs), `blindCornerZones`, `rockfallZoneIds`, `allowTraffic`).
 3. Validate via `validateRoadGraphSpec()` (`src/schemas/roadGraph.ts`). `RoadGraphSampler` and `MountainHeightField` automatically build splines, heightfields, and water fords (`surface: "water_crossing"`) from the JSON.
    - Note: `MountainHeightField.computeFordBedDip()` currently hardcodes ford dip curves for `seg-main-01` and `seg-main-05`; generalize that helper if adding water crossings on new segments.
    - Note: For multi-region corridors beyond `region: 'himalayas'`, widen the `RoadGraphSpec.region` union type in `src/schemas/roadGraph.ts`.
@@ -59,7 +59,7 @@ Before modifying or adding code, verify you preserve:
 
 ### 3.4 Extending AI Behaviors (`src/ai/`)
 - **Fleet Templates & Counts:** Edit `src/schemas/data/ai_config.json` (`maxActiveTrafficAgents`, `conflictDetectionDistanceM`, `platoonFollowDistanceM`, `fleetTemplates[]`).
-- **Passing-Bay Rules:** Modify `evaluateSingleLaneConflict()` in `src/ai/PassingBayNegotiator.ts` (pure function—easy to unit-test).
+- **Single-lane Rules:** `src/ai/LocalRightOfWay.ts` evaluates measured road and body envelopes; regression tests live in `tests/integration/localRightOfWay.test.ts`.
 - **Rockfall Detours & Dead-Ends:** Modify `RockfallReactionPlanner.planAgentReaction()` in `src/ai/RockfallReactionPlanner.ts` and add zones to `src/schemas/data/weather_presets.json`.
 - **Radio Alerts:** Add cooldown-gated conditions in `ScriptedDispatcherSystem.evaluate()` (`src/ai/ScriptedDispatcherSystem.ts`).
 
@@ -72,9 +72,9 @@ When migrating from WebGPU/Babylon to native Unreal Engine 5 C++ (Phase 6):
 | TypeScript Module | Target UE5 C++ Module / Class | Migration Notes |
 | --- | --- | --- |
 | `src/schemas/*.ts` & `data/*.json` | `FVehicleSpecRow`, `FRoadGraphAsset`, `FMissionSpecRow` (`UDataAsset` / `FTableRowBase`) | Import JSON directly into UE5 DataTables; convert left-handed Babylon `Vec3` (`+Y` up, `+Z` fwd, `+X` right) to UE5 left-handed Z-up (`+Z` up, `+X` fwd, `+Y` right) in cm (`×100`). |
-| `RoadGraphSampler` | `ADeadlyRoadSplineActor` (`USplineComponent` + `ARoadGraphManager`) | Replace Barry-Goldman LUT sampling with UE5 `USplineComponent` arc-length queries; keep passing-bay bell curves & Dijkstra graph intact. |
+| `RoadGraphSampler` | `ADeadlyRoadSplineActor` (`USplineComponent` + `ARoadGraphManager`) | Replace Barry-Goldman LUT sampling with UE5 `USplineComponent` arc-length queries; retain the signed inland shoulder and Dijkstra graph. |
 | `FloatingOriginManager` + `ChunkStreamer` | UE5 World Partition + Large World Coordinates (LWC) | Native double-precision LWC eliminates manual `500 m` rebasing in UE5. |
 | `HeavyVehiclePhysics` + `ComponentDamageSystem` | `UDeadlyVehicleMovementComponent` (extending `UChaosWheeledVehicleMovementComponent`) + `UVehicleDamageComponent` | Port custom air-brake PSI, brake thermal fade, water-ford quadratic drag, and 18-component fault modifiers directly into Chaos vehicle substeps. |
-| `PassingBayNegotiator` + `RockfallReactionPlanner` | `UPassingBayNegotiator` + `AAIHaulerController` (StateTree / BehaviorTree) | Port pure state transitions (`evaluateSingleLaneConflict`, `planAgentReaction`) directly to C++ with zero architectural change. |
+| `TrafficNegotiator` + `RockfallReactionPlanner` | `UTrafficNegotiator` + `AAIHaulerController` (StateTree / BehaviorTree) | Port the local right-of-way and rockfall decisions; validate road-edge and body-clearance contracts against the same fixtures. |
 | `ProceduralPBRMaterials` + `SkyAndDayNightSystem` | Landscape Auto-Material + `ASkyAtmosphere` / Volumetric Clouds + Lumen | Replace procedural `DynamicTexture` noise with Nanite/photogrammetry meshes and virtual textures. |
 | `ProceduralAudioEngine` | MetaSounds (`UMetaSoundSource`) | Map RPM, throttle, retarder, air PSI, horn, and surface enum parameters to MetaSound graph inputs. |

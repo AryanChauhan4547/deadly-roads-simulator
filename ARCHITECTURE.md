@@ -27,7 +27,7 @@
 |                |  |  src/vehicles/) |  |                |  |  src/storage/) |
 | - RoadGraph-   |  | - HeavyVehicle- |  | - TrafficAI-   |  | - Procedural-  |
 |   Sampler      |  |   Physics       |  |   System       |  |   AudioEngine  |
-| - Mountain-    |  | - Component-    |  | - PassingBay-  |  | - IndexedDb-   |
+| - Mountain-    |  | - Component-    |  | - Traffic-     |  | - IndexedDb-   |
 |   HeightField  |  |   DamageSystem  |  |   Negotiator   |  |   Store        |
 | - TerrainChunk-|  | - Recovery-     |  | - Rockfall-    |  | - SaveManager  |
 |   Builder      |  |   System        |  |   Reaction-    |  |                |
@@ -88,7 +88,7 @@ Five presets defined in `src/engine/GraphicsPresetManager.ts` (`Low`, `Medium`, 
 
 ## 4. World Streaming & Floating Origin (`src/world/`)
 
-- **Spline Road Graph (`RoadGraphSampler`):** Parses `RoadGraphSpec` (`himalayan_route.json`), evaluates centripetal Catmull-Rom splines (`alpha = 0.5`), builds ~2 m arc-length-parameterized look-up tables (`RoadSample`), carves cosine-bell passing-bay widenings, and runs Dijkstra (`findShortestRoute`) for rockfall detour planning.
+- **Spline Road Graph (`RoadGraphSampler`):** Parses `RoadGraphSpec` (`himalayan_route.json`), evaluates centripetal Catmull-Rom splines (`alpha = 0.5`), builds ~2 m arc-length-parameterized look-up tables (`RoadSample`), samples continuous inland shoulder width without moving the cliff edge, and runs Dijkstra (`findShortestRoute`) for rockfall detour planning.
 - **Continuous Heightfield (`MountainHeightField`):** Indexes road LUTs in a `24 m` spatial hash grid (`7×7` neighborhood lookup) to carve 2.8–4.5 m road shelves, switchback embankments, terminal pads, water-crossing dips (`0.45–0.49 m`), sheer 200–450 m cliff dropoffs (`cliffSide`), and macro massif/gorge FBM + ridge noise terrain.
 - **Chunk Streaming (`ChunkStreamer` + `TerrainChunkBuilder`):** Streams `256 m × 256 m` terrain chunks across three radii:
   - `lodLevel = 0` (`96×96` subdivisions + Havok `PhysicsShapeMesh` static collider + water fords + `ThinInstance` trees/shrubs/boulders) within `activePhysicsRadiusM = 650 m`.
@@ -102,7 +102,7 @@ Five presets defined in `src/engine/GraphicsPresetManager.ts` (`Low`, `Medium`, 
 
 `LivingWorldEngine` coordinates five subsystems without blocking the player or faking traffic behavior:
 1. **`TrafficAISystem`:** Spawns `6`–`12` autonomous vehicles (`ai_config.json`: `maxActiveTrafficAgents: 8`) from `fleetTemplates` (`truck`, `bus`, `car`) with Havok kinematic `PhysicsBody` hulls (`IAICollisionProbe`) and articulated wheels/lights.
-2. **`PassingBayNegotiator`:** Pure deterministic state machine (`evaluateSingleLaneConflict`) detecting oncoming vehicles within `95 m` on `< 5.0 m` single-lane roads, flashing headlights/sounding horns on blind corners, yielding into `bayAhead`, reversing smoothly (`splineHistory`) into `bayBehind` or upstream junction turnouts when needed, honoring player yields (`lateralOffset >= 1.6 m` or inside bay), and enforcing `>= 18 m` platoon spacing (`applyPlatoonSpacing`).
+2. **`TrafficNegotiator` / `LocalRightOfWay`:** Evaluates oncoming traffic from actual vehicle widths, lengths and road bounds. Drivers signal, hold, creep or reverse a short distance if there is safe ground. No marked bays, invisible refuges, automatic player movement or forced passing on a shelf that is too narrow.
 3. **`RockfallReactionPlanner`:** Syncs active `RockfallRuntimeState` blockages, triggers Dijkstra reroutes onto alternate segments (`seg-alt-ridge`), reverses blocked vehicles to upstream junctions when feasible, or pulls vehicles into bays/halts and emits `ai:recovery_requested` on dead-end segments (`seg-main-04`).
 4. **`PedestrianAndWildlifeAI`:** Populates village nodes (`node-baltal-depot`, `node-mid-shelter`, `node-summit-village`) with articulated pedestrians and mountain slopes with `mountain_goat`, `yak`, and `snow_dog` agents that patrol, idle, and flee away from horn blasts (`46 m`) or approaching vehicles (`20 m`).
 5. **`ScriptedDispatcherSystem`:** Cooldown-gated `Co-Driver` and `Dispatcher` radio alerts (`dispatcher:alert`) for cliff-edge proximity (`< 0.6 m`), brake overheating (`> 70%`), low air pressure (`< 60 PSI`), blind hairpins, oncoming bay negotiations, rockfall blockages/detours, and weather shifts.
@@ -124,7 +124,7 @@ The codebase enforces strict separation between **portable domain logic/data** a
 | Layer | Web Implementation | UE5 C++ Equivalent | Portability Boundary |
 | --- | --- | --- | --- |
 | Schemas & Data (`src/schemas/`) | TypeScript interfaces + JSON (`schemaVersion: 1`) | `USTRUCT` / `UDataAsset` / JSON DataTables | Zero Babylon/DOM imports; 100% portable spec. |
-| Road Graph & Negotiation (`RoadGraphSampler`, `PassingBayNegotiator`, `RockfallReactionPlanner`) | Pure TypeScript math & state machines | `USplineComponent` graph + C++ AI controller / StateTree | Pure deterministic functions operating on `RoadSample` & `RoadSegment`. |
+| Road Graph & Negotiation (`RoadGraphSampler`, `TrafficNegotiator`, `RockfallReactionPlanner`) | Pure TypeScript math & state machines | `USplineComponent` graph + C++ AI controller / StateTree | Pure deterministic functions operating on `RoadSample` & `RoadSegment`. |
 | Heightfield & World Partition | `MountainHeightField` + `ChunkStreamer` + `FloatingOriginManager` | `ALandscape` + World Partition + UE5 LWC (Large World Coordinates) | Same `RoadGraphSpec` control points drive road spline carving. |
 | Vehicle Dynamics | `HeavyVehiclePhysics` + `ComponentDamageSystem` | Chaos Vehicles (`UChaosWheeledVehicleMovementComponent`) + custom damage component | Driven by identical `VehicleSpec` axle, gear, torque, and inertia parameters. |
 | Rendering & Audio | Babylon.js `WebGPUEngine` / `ProceduralPBRMaterials` / `ProceduralAudioEngine` | Nanite + Lumen + MetaSounds | Replaced natively in UE5; `GraphicsPreset` tiers map directly to UE5 Scalability Groups. |

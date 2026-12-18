@@ -64,34 +64,23 @@ For each wheel $w \in \{0 \dots 2N_{\text{axles}}-1\}$ (4 wheels on `4x4`, 6 whe
 
 ---
 
-## 3. Single-Lane Passing Bay & Rockfall State Machine (`src/ai/`)
+## 3. Single-Lane Encounters & Rockfall State Machine (`src/ai/`)
 
-### 3.1 `PassingBayNegotiator` State Transitions
-```
-[cruising] 
-   │ (oncoming within 95 m on road width < 5.0 m)
-   ▼
-[signaling_conflict] ──(oncoming yielded: |lat| >= 1.6 m or inPassingBay)──> [cruising (creep past)]
-   │
-   ├──(bayAhead reachable within 55 m before meeting point)──> [yielding_to_bay] ──> [waiting_in_bay]
-   │                                                                                        │
-   ├──(bayBehind exists OR no bayBehind -> upstream junction turnout)                       │ (oncoming cleared + 0.8s)
-   │      └──(approachDistM <= 75 m)──> [reversing_to_bay] ─────────────────────────────────┴──> [cruising]
-```
-- **AI-vs-AI Tie-Breaker:** When two AI agents conflict on the same segment, `agent.id < oncoming.id` holds/creeps while the higher-ID agent yields/reverses, preventing symmetrical reverse deadlocks.
-- **Platoon Spacing:** `applyPlatoonSpacing()` enforces `>= 18 m` gap (`platoonFollowDistanceM`) plus vehicle half-lengths behind same-direction agents.
+### 3.1 `TrafficNegotiator` / `LocalRightOfWay`
+
+Oncoming drivers signal, then agree who holds and who creeps through. A driver can make a short reverse movement (at most 24 m) if there is space behind. The planner checks the two vehicle bodies, curve and signed road bounds; it does not wait for an authored POI. When the road is too narrow both hold, and a player remains in control of their vehicle. The partner must actually move aside before side-by-side passage. Same-direction vehicles still keep a following gap.
 
 ### 3.2 `RockfallReactionPlanner` State Transitions
 - Syncs `RockfallRuntimeState` (`falling` or `blocking`) by segment ID.
 - Runs `RoadGraphSampler.findShortestRoute()` (Dijkstra) excluding blocked segments:
-  - **Bypass exists (`seg-main-02` → `seg-alt-ridge`):** Switches route before entering the blocked segment, or if already upstream on the blocked segment, reverses to the upstream node (`0.02` / `0.98`) and takes the bypass in state `rerouting_rockfall`.
-  - **Dead-end chokepoint (`seg-main-04`):** Approaches to stop buffer (`24 m + 0.5 * lengthM`), enters `waiting_blocked`, reverses into a nearby `bayBehind` (`<= 95 m`) if clear behind, and after `3.5 s` (or if boxed in) transitions to `requesting_recovery` and emits `ai:recovery_requested`.
+  - **Bypass exists (`seg-main-02` → `seg-alt-ridge`):** Switches route before entering the blocked segment, or if already upstream on the blocked segment, reverses to the upstream node and takes the bypass in state `rerouting_rockfall`.
+  - **Dead-end chokepoint (`seg-main-04`):** Approaches to stop buffer (`24 m + 0.5 * lengthM`), enters `waiting_blocked`, stages on measured inland ground (`<= 24 m`) if the rear path is clear, otherwise holds in lane, and after `3.5 s` (or if boxed in) transitions to `requesting_recovery` and emits `ai:recovery_requested`.
 
 ---
 
 ## 4. Procedural PBR Materials & Terrain Synthesis (`src/world/`)
 
-- **Spline & Heightfield:** `RoadGraphSampler` builds ~2 m LUTs using centripetal Catmull-Rom (`alpha = 0.5`) and cosine-bell passing-bay widenings. `MountainHeightField` hashes road entries into `24 m` cells (`7×7` lookup) and blends road shelves (`shoulder = halfWidth + 0.45 m`), switchback embankments, terminal pads (`16–20 m` radius), and 200–450 m cliff dropoffs into macro `fbm2D` / `ridgeNoise2D` massif terrain.
+- **Spline & Heightfield:** `RoadGraphSampler` builds ~2 m LUTs using centripetal Catmull-Rom (`alpha = 0.5`) and continuous smooth-interpolated inland shoulder widths. `MountainHeightField` hashes road entries into `24 m` cells (`7×7` lookup) and blends road shelves (`shoulder = halfWidth + 0.45 m`), switchback embankments, terminal pads (`16–20 m` radius), and 200–450 m cliff dropoffs into macro `fbm2D` / `ridgeNoise2D` massif terrain.
 - **Vertex Splatting & `512×512` PBR:** `TerrainChunkBuilder` writes per-vertex RGBA colors (`gravel`, `mud`, `rock`, `water_crossing`, alpine grass, high-altitude snow above `3,440 m`) paired with `ProceduralPBRMaterials` (`512×512` `DynamicTexture` albedo, Sobel/gradient bump, and roughness maps). `setWetness(0..1)` scales terrain roughness from `0.88` (dry) to `0.32` (wet) and mud roughness down to `0.20`.
 
 ---
@@ -124,7 +113,7 @@ Unlocks on first `pointerdown`, `keydown`, or `touchstart` and synthesizes 8 con
 
 Active road triangles split down to 0.7 m maximum edge length on the shelf. Render and Havok use one mesh. Normal maps use height differences. The origin manager owns player rebasing. Keyboard driving still requires steering through the opening bend. Full corridor certification is pending.
 
-Wall-side passing bays widen toward the cut. Wheel contact forces follow terrain normals so steep banks cannot provide vertical suspension support. Off-road falls still require explicit recovery.
+Ordinary road width may extend inland without moving the exposed lip. Wheel contact forces follow terrain normals so steep banks cannot provide vertical suspension support. Off-road falls still require explicit recovery.
 
 ## Mountain climate
 

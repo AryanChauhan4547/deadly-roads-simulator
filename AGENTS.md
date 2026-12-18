@@ -15,7 +15,7 @@
 
 2. **Zero Guardrails & Authentic Cliff Exposure**
    - Extreme mountain routes (`himalayan_route.json`, `MountainHeightField.ts`, `TerrainChunkBuilder.ts`) MUST maintain **zero guardrails, zero artificial invisible safety walls, and zero auto-reset teleportation**.
-   - Single-lane track widths are enforced in `validateRoadGraphSpec()` (`src/schemas/roadGraph.ts`): `widthMinM >= 2.8`, `widthMaxM <= 4.5`, with widened passing bays (`bayWidthM` in `[6.8, 7.8]`).
+   - Single-lane track widths are enforced in `validateRoadGraphSpec()` (`src/schemas/roadGraph.ts`): `widthMinM >= 2.8`, `widthMaxM <= 4.5` for the base lane. The playable route must not require or author designated passing bays. Naturally wider road is allowed only on the inland side; never extend the cliff lip. Traffic negotiates against actual available road and body dimensions.
    - Going off the cliff lip (`cliffSide`: `'left' | 'right' | 'both' | 'none'`) must trigger real gravity/slope physics and `RecoverySystem` immobilization (`overturned` or `off_road_cliff`), requiring explicit paid `winchToNearestRoad()` or `towToGarage()` recovery.
 
 3. **Deterministic Physics Stepping (`FixedTimestepLoop`)**
@@ -68,7 +68,7 @@ Defined in `package.json`:
 | `src/world/` | Spline road graph, continuous heightfield, chunk streaming, floating origin, PBR & sky | `RoadGraphSampler`, `MountainHeightField`, `TerrainChunkBuilder`, `ChunkStreamer`, `FloatingOriginManager`, `ProceduralPBRMaterials`, `SkyAndDayNightSystem` |
 | `src/physics/` | 4/6-point suspension vehicle dynamics, component damage, immobilization/recovery | `HeavyVehiclePhysics`, `ComponentDamageSystem`, `RecoverySystem` |
 | `src/vehicles/` | Procedural truck/bus meshes, animations, RTT mirrors, vertex deformation & cracked glass | `OriginalTruckBuilder`, `OriginalBusBuilder`, `VehicleBuilderShared`, `VehicleAnimationController`, `VehicleDeformationSystem`, `VehicleMeshTypes` |
-| `src/ai/` | Living-world traffic fleet, single-lane passing bay negotiation, rockfall rerouting, villagers, wildlife, co-driver/dispatcher | `LivingWorldEngine`, `TrafficAISystem`, `PassingBayNegotiator`, `RockfallReactionPlanner`, `PedestrianAndWildlifeAI`, `ScriptedDispatcherSystem`, `AIMeshFactory` |
+| `src/ai/` | Living-world traffic fleet, marker-free single-lane negotiation, rockfall rerouting, villagers, wildlife, co-driver/dispatcher | `LivingWorldEngine`, `TrafficAISystem`, `TrafficNegotiator`, `RockfallReactionPlanner`, `PedestrianAndWildlifeAI`, `ScriptedDispatcherSystem`, `AIMeshFactory` |
 | `src/audio/` | Procedural Web Audio synthesis (diesel, turbo, retarder, air brakes, horn, weather, surface) | `ProceduralAudioEngine` |
 | `src/storage/` | Client-side IndexedDB persistence with `localStorage` fallback & migration | `IndexedDbStore`, `SaveManager` |
 | `scripts/` | Build support utilities | `copy-havok-wasm.mjs` |
