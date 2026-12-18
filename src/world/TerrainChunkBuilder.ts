@@ -18,6 +18,7 @@ import {
   type WaterQueryResult,
 } from './MountainHeightField.ts';
 import type { ProceduralPBRMaterials } from './ProceduralPBRMaterials.ts';
+import { buildOpeningPineCanopy, useOpeningPineCanopy } from './OpeningPineCanopy.ts';
 import {
   buildRoadsideDetail,
   displacedRockMesh,
@@ -792,39 +793,45 @@ export class TerrainChunkBuilder {
       trunk.material = this.materials.pineTrunkMaterial;
       const trunkOffset = Matrix.Translation(0, 1.35, 0);
 
-      const canopy = MeshBuilder.CreateCylinder(
-        `${prefix}_pine_canopies`,
-        { height: 6.4, diameterTop: 0.08, diameterBottom: 3.3, tessellation: 9, subdivisions: 7 },
-        this.scene,
-      );
-      // Four tiered branch shelves with angular noise jitter in a single
-      // mesh: breaks the party-hat cone silhouette from every angle.
-      const canopyPos = canopy.getVerticesData(VertexBuffer.PositionKind);
-      if (canopyPos) {
-        for (let i = 0; i < canopyPos.length; i += 3) {
-          const t = clamp01((canopyPos[i + 1] + 3.2) / 6.4);
-          const ang = Math.atan2(canopyPos[i + 2], canopyPos[i]);
-          const tier = 1.16 - 0.34 * ((t * 4) % 1);
-          const jitter = 1 + fbm2D(Math.cos(ang) * 1.8 + 3.7, t * 4.2 + Math.sin(ang) * 1.8, 2) * 0.17;
-          canopyPos[i] *= tier * jitter;
-          canopyPos[i + 2] *= tier * jitter;
+      let canopy: Mesh;
+      if (useOpeningPineCanopy(lodLevel, chunkCenter, this.heightField.getRouteStart())) {
+        canopy = new Mesh(`${prefix}_pine_canopies`, this.scene);
+        buildOpeningPineCanopy(seed).applyToMesh(canopy, false);
+      } else {
+        canopy = MeshBuilder.CreateCylinder(
+          `${prefix}_pine_canopies`,
+          { height: 6.4, diameterTop: 0.08, diameterBottom: 3.3, tessellation: 9, subdivisions: 7 },
+          this.scene,
+        );
+        // Four tiered branch shelves with angular noise jitter in a single
+        // mesh: breaks the party-hat cone silhouette from every angle.
+        const canopyPos = canopy.getVerticesData(VertexBuffer.PositionKind);
+        if (canopyPos) {
+          for (let i = 0; i < canopyPos.length; i += 3) {
+            const t = clamp01((canopyPos[i + 1] + 3.2) / 6.4);
+            const ang = Math.atan2(canopyPos[i + 2], canopyPos[i]);
+            const tier = 1.16 - 0.34 * ((t * 4) % 1);
+            const jitter = 1 + fbm2D(Math.cos(ang) * 1.8 + 3.7, t * 4.2 + Math.sin(ang) * 1.8, 2) * 0.17;
+            canopyPos[i] *= tier * jitter;
+            canopyPos[i + 2] *= tier * jitter;
+          }
+          canopy.updateVerticesData(VertexBuffer.PositionKind, canopyPos);
         }
-        canopy.updateVerticesData(VertexBuffer.PositionKind, canopyPos);
-      }
-      canopy.convertToFlatShadedMesh();
-      const flatPos = canopy.getVerticesData(VertexBuffer.PositionKind);
-      if (flatPos) {
-        const gradient = new Float32Array((flatPos.length / 3) * 4);
-        for (let v = 0; v < flatPos.length / 3; v++) {
-          const t = clamp01((flatPos[v * 3 + 1] + 3.2) / 6.4);
-          const tierShade = 0.88 + 0.24 * ((t * 4) % 1);
-          const shade = (0.46 + 0.62 * t) * tierShade;
-          gradient[v * 4] = shade * 1.02;
-          gradient[v * 4 + 1] = shade;
-          gradient[v * 4 + 2] = shade * 0.92;
-          gradient[v * 4 + 3] = 1;
+        canopy.convertToFlatShadedMesh();
+        const flatPos = canopy.getVerticesData(VertexBuffer.PositionKind);
+        if (flatPos) {
+          const gradient = new Float32Array((flatPos.length / 3) * 4);
+          for (let v = 0; v < flatPos.length / 3; v++) {
+            const t = clamp01((flatPos[v * 3 + 1] + 3.2) / 6.4);
+            const tierShade = 0.88 + 0.24 * ((t * 4) % 1);
+            const shade = (0.46 + 0.62 * t) * tierShade;
+            gradient[v * 4] = shade * 1.02;
+            gradient[v * 4 + 1] = shade;
+            gradient[v * 4 + 2] = shade * 0.92;
+            gradient[v * 4 + 3] = 1;
+          }
+          canopy.setVerticesData(VertexBuffer.ColorKind, gradient, false, 4);
         }
-        canopy.setVerticesData(VertexBuffer.ColorKind, gradient, false, 4);
       }
       canopy.material = this.materials.pineFoliageMaterial;
       const canopyOffset = Matrix.Translation(0, 4.75, 0);

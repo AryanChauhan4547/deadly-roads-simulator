@@ -332,14 +332,14 @@ export function buildRoadsideDetail(
   let nextFlags = rng() < 0.5 ? 150 + rng() * 120 : Number.POSITIVE_INFINITY;
   for (const s of samples) {
     const inner = innerSideSign(s.cliffSide);
-    const side = inner === 0 ? (result.milestones % 2 === 0 ? -1 : 1) : inner;
     const yawTangent = Math.atan2(s.tangentX, s.tangentZ);
 
     if (s.arcM >= nextMilestone) {
       nextMilestone += 48;
+      if (inner === 0) continue; // A double-drop ridge has no safe inland side.
       const offset = s.halfWidth + 1.75;
-      const wx = s.x + s.rightX * side * offset;
-      const wz = s.z + s.rightZ * side * offset;
+      const wx = s.x + s.rightX * inner * offset;
+      const wz = s.z + s.rightZ * inner * offset;
       const ground = heightField.sampleSurfaceInfo(wx, wz);
       if (!ground.isRoad && ground.distToRoadEdgeM > 1.1) {
         const baseY = Math.max(ground.height, s.y - 0.35);
