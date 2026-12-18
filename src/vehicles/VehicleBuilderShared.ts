@@ -19,7 +19,8 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
-import type { AxleSpec, DamageComponentId } from '../schemas/index.ts';
+import type { AxleSpec, DamageComponentId, VehicleSpec } from '../schemas/index.ts';
+import { dialMarkAngle, dialNeedleAngle, formatCabReadout } from './dashboardInstruments.ts';
 import type {
   DashboardGauges,
   DeformablePart,
@@ -1904,149 +1905,234 @@ export function createDashboardWithNeedles(
   scene: Scene,
   prefix: string,
   parent: TransformNode,
-  maxSpeedKmh: number,
-  redlineRpm: number,
+  spec: VehicleSpec,
   mats: SharedVehicleMaterials,
   allMeshes: Mesh[],
 ): DashboardGauges {
   const dashBatch = new MeshBatch(scene, `${prefix}-dash-detail`);
-  dashBatch.box(mats.interiorTrimMat, 0.68, 0.22, 0.22, { pos: [0, 0.02, 0.06] }, 0.045);
-  dashBatch.box(mats.interiorTrimMat, 0.72, 0.035, 0.3, {
-    pos: [0, 0.14, 0.03],
-    rot: [0.1, 0, 0],
-  }, 0.015);
-  // Air vents either side of the cluster + rotary knobs + switch row
-  for (const vx of [-0.42, 0.42]) {
-    dashBatch.box(mats.panelGapMat, 0.16, 0.07, 0.03, { pos: [vx, 0.05, -0.02] }, 0.012);
-    for (let sLine = 0; sLine < 3; sLine++) {
-      dashBatch.box(mats.darkSteelMat, 0.14, 0.008, 0.012, {
-        pos: [vx, 0.028 + sLine * 0.022, -0.038],
-      }, 0.003);
-    }
-  }
-  for (let k = 0; k < 3; k++) {
-    dashBatch.cyl(mats.darkSteelMat, 0.03, 0.038, {
-      pos: [-0.09 + k * 0.09, -0.115, -0.03],
+  // The driver sees the physical lips of the cowl and the metal dial bezels.
+  // Instruments are behind the bezel fronts, not floating ahead of the trim.
+  dashBatch.box(mats.interiorTrimMat, 0.82, 0.246, 0.22, {
+    pos: [0, 0.047, 0.057],
+  }, 0.032);
+  dashBatch.box(mats.panelGapMat, 0.803, 0.201, 0.035, {
+    pos: [0, 0.043, -0.066],
+  }, 0.014);
+  dashBatch.box(mats.interiorTrimMat, 0.834, 0.038, 0.24, {
+    pos: [0, 0.152, 0.029],
+    rot: [0.08, 0, 0],
+  }, 0.016);
+  // Lower shoulder blends into the existing dash rail below the cluster.
+  dashBatch.box(mats.interiorTrimMat, 0.84, 0.1, 0.21, {
+    pos: [0, -0.081, 0.05],
+  }, 0.028);
+  const faceWidth = 0.792;
+  const faceHeight = faceWidth / 4;
+  const faceY = 0.043;
+  const faceZ = -0.085;
+  const rpmMax = Math.ceil(spec.redlineRpm / 500) * 500;
+  const speedMax = spec.category === 'bus' ? 100 : 110;
+  const majorSpeed = Array.from({ length: 6 }, (_, i) => i * 20);
+  if (speedMax > 100) majorSpeed.push(speedMax);
+  const dials = [
+    { id: 'speed', x: -0.2, y: 0.041, r: 0.084, max: speedMax, unit: 'km/h',
+      ticks: majorSpeed, step: 10, scaleLabel: 1 },
+    { id: 'rpm', x: 0.2, y: 0.041, r: 0.084, max: rpmMax, unit: 'rpm × 1000',
+      ticks: Array.from({ length: rpmMax / 500 + 1 }, (_, i) => i * 500), step: 250,
+      scaleLabel: 1000, redline: spec.redlineRpm },
+    { id: 'air', x: -0.347, y: 0.046, r: 0.034, max: spec.airTankCapacityPsi, unit: 'psi',
+      ticks: [0, spec.airTankCapacityPsi], step: spec.airTankCapacityPsi / 4, scaleLabel: 1 },
+    { id: 'fuel', x: 0.347, y: 0.046, r: 0.034, max: 100, unit: 'fuel',
+      ticks: [0, 100], step: 25, scaleLabel: 1 },
+  ] as const;
+  for (const dial of dials) {
+    dashBatch.torus(mats.darkSteelMat, dial.r * 2 + 0.008, 0.011, {
+      pos: [dial.x, dial.y, faceZ - 0.015],
+      rot: [Math.PI / 2, 0, 0],
+    });
+    dashBatch.cyl(mats.darkSteelMat, 0.006, dial.r > 0.04 ? 0.016 : 0.01, {
+      pos: [dial.x, dial.y, faceZ - 0.012],
       rot: [Math.PI / 2, 0, 0],
     }, 12);
   }
-  for (let sw = 0; sw < 5; sw++) {
-    dashBatch.box(sw === 2 ? mats.brakeMat : mats.panelGapMat, 0.032, 0.045, 0.02, {
-      pos: [0.2 + sw * 0.05, -0.115, -0.03],
-      rot: [0.18, 0, 0],
-    }, 0.006);
+
+  const readoutY = 0.037;
+  const readoutWidth = 0.176;
+  const readoutHeight = 0.092;
+  for (const side of [-1, 1]) {
+    dashBatch.box(mats.darkSteelMat, readoutWidth + 0.017, 0.008, 0.019, {
+      pos: [0, readoutY + side * (readoutHeight / 2 + 0.004), faceZ - 0.014],
+    }, 0.0025);
+    dashBatch.box(mats.darkSteelMat, 0.008, readoutHeight, 0.019, {
+      pos: [side * (readoutWidth / 2 + 0.004), readoutY, faceZ - 0.014],
+    }, 0.0025);
   }
   dashBatch.build(parent, allMeshes);
 
   const dashFaceTexture = new DynamicTexture(
     `${prefix}-dash-tex`,
-    { width: 512, height: 192 },
+    { width: 1024, height: 256 },
     scene,
     true,
   );
   const ctx = dashFaceTexture.getContext() as unknown as CanvasRenderingContext2D;
-  ctx.fillStyle = '#0d1016';
-  ctx.fillRect(0, 0, 512, 192);
+  dashFaceTexture.hasAlpha = true;
+  ctx.clearRect(0, 0, 1024, 256);
+  const pixelsPerM = 1024 / faceWidth;
 
-  const drawDial = (cx: number, cy: number, r: number, label: string, redZoneStart = 1.0) => {
-    // Recessed dial face: radial falloff + bezel ring instead of flat black.
-    const face = ctx.createRadialGradient(cx, cy - r * 0.25, r * 0.15, cx, cy, r * 1.08);
-    face.addColorStop(0, '#1c2431');
-    face.addColorStop(0.75, '#11161f');
-    face.addColorStop(1, '#090c11');
-    ctx.fillStyle = face;
+  for (const dial of dials) {
+    const cx = 512 + dial.x * pixelsPerM;
+    const cy = 128 - (dial.y - faceY) * pixelsPerM;
+    const r = dial.r * pixelsPerM;
+    const inner = ctx.createRadialGradient(cx, cy - r * 0.35, r * 0.12, cx, cy, r);
+    inner.addColorStop(0, '#272b2a');
+    inner.addColorStop(1, '#121616');
+    ctx.fillStyle = inner;
     ctx.beginPath();
-    ctx.arc(cx, cy, r * 1.08, 0, Math.PI * 2);
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = '#475569';
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#687271';
+    ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.arc(cx, cy, r * 1.08, 0, Math.PI * 2);
+    ctx.arc(cx, cy, r * 0.94, dialMarkAngle(0, dial.max), dialMarkAngle(dial.max, dial.max));
     ctx.stroke();
 
-    ctx.strokeStyle = '#334155';
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.arc(cx, cy, r, Math.PI * 0.75, Math.PI * 2.25);
-    ctx.stroke();
-
-    if (redZoneStart < 1.0) {
-      ctx.strokeStyle = '#ef4444';
-      ctx.lineWidth = 5;
+    if ('redline' in dial) {
+      ctx.strokeStyle = '#ec795d';
+      ctx.lineWidth = 4;
       ctx.beginPath();
-      ctx.arc(cx, cy, r - 3, Math.PI * (0.75 + 1.5 * redZoneStart), Math.PI * 2.25);
+      ctx.arc(cx, cy, r * 0.94, dialMarkAngle(dial.redline, dial.max), dialMarkAngle(dial.max, dial.max));
       ctx.stroke();
     }
 
-    for (let i = 0; i <= 8; i++) {
-      const a = Math.PI * 0.75 + (i / 8) * Math.PI * 1.5;
-      ctx.strokeStyle = i >= 7 && redZoneStart < 1 ? '#f87171' : '#f59e0b';
-      ctx.lineWidth = i % 2 === 0 ? 3 : 1.5;
-      ctx.beginPath();
-      ctx.moveTo(cx + Math.cos(a) * (r - 12), cy + Math.sin(a) * (r - 12));
-      ctx.lineTo(cx + Math.cos(a) * (r - 3), cy + Math.sin(a) * (r - 3));
-      ctx.stroke();
-    }
-
-    ctx.fillStyle = '#e2e8f0';
-    ctx.font = 'bold 14px monospace';
+    const major = new Set<number>(dial.ticks);
+    const ticks = new Set(major);
+    for (let value = 0; value < dial.max; value += dial.step) ticks.add(value);
     ctx.textAlign = 'center';
-    ctx.fillText(label, cx, cy + r * 0.55);
-  };
-
-  drawDial(115, 98, 66, `KM/H ${maxSpeedKmh}`);
-  drawDial(265, 98, 66, `RPM ${Math.round(redlineRpm / 100)}x`, 0.8);
-  drawDial(388, 72, 38, 'AIR PSI');
-  drawDial(462, 122, 38, 'FUEL');
+    ctx.textBaseline = 'middle';
+    ctx.font = `700 ${r > 60 ? 19 : 12}px monospace`;
+    for (const tick of ticks) {
+      const a = dialMarkAngle(tick, dial.max);
+      const long = major.has(tick);
+      const c = Math.cos(a), s = Math.sin(a);
+      ctx.strokeStyle = long ? '#ecebe0' : '#8b9895';
+      ctx.lineWidth = long ? 2.6 : 1.3;
+      ctx.beginPath();
+      ctx.moveTo(cx + c * r * (long ? 0.81 : 0.875), cy + s * r * (long ? 0.81 : 0.875));
+      ctx.lineTo(cx + c * r * 0.93, cy + s * r * 0.93);
+      ctx.stroke();
+      if (long) {
+        ctx.fillStyle = '#f6f1df';
+        ctx.fillText(String(tick / dial.scaleLabel), cx + c * r * 0.67, cy + s * r * 0.66);
+      }
+    }
+    ctx.fillStyle = '#b9c6bc';
+    ctx.font = `700 ${r > 60 ? 16 : 12}px monospace`;
+    ctx.fillText(dial.unit, cx, cy + r * 0.43);
+  }
   dashFaceTexture.update();
 
-  const dashFaceMat = new StandardMaterial(`${prefix}-dash-face-mat`, scene);
+  const instrumentMaterial = (id: string, texture: DynamicTexture): StandardMaterial => {
+    const mat = new StandardMaterial(`${prefix}-dash-${id}-mat`, scene);
+    mat.emissiveTexture = texture;
+    mat.diffuseColor = Color3.Black();
+    mat.specularColor = Color3.Black();
+    mat.disableLighting = true;
+    return mat;
+  };
+  const dashFaceMat = instrumentMaterial('face', dashFaceTexture);
+  // Cut out the apertures from one atlas; the surrounding fascia can now
+  // respond to the scene's lighting instead of being painted on the texture.
   dashFaceMat.diffuseTexture = dashFaceTexture;
-  dashFaceMat.emissiveTexture = dashFaceTexture;
-  dashFaceMat.emissiveColor = new Color3(0.85, 0.85, 0.85);
-  dashFaceMat.disableLighting = true;
-
+  dashFaceMat.transparencyMode = StandardMaterial.MATERIAL_ALPHATEST;
+  dashFaceMat.alphaCutOff = 0.5;
   const facePlane = CreatePlane(
     `${prefix}-dash-face`,
-    { width: 0.62, height: 0.18 },
+    { width: faceWidth, height: faceHeight },
     scene,
   );
+  // Babylon's plane front is -Z, already toward the driver looking +Z.
   facePlane.parent = parent;
-  facePlane.position.set(0, 0.025, -0.055);
-  // Face toward driver (-Z)
-  facePlane.rotation.y = Math.PI;
+  facePlane.position.set(0, faceY, faceZ);
   facePlane.material = dashFaceMat;
   allMeshes.push(facePlane);
+
+  const readoutTexture = new DynamicTexture(`${prefix}-dash-readout-tex`, {
+    width: 256,
+    height: 128,
+  }, scene, false, Texture.BILINEAR_SAMPLINGMODE);
+  const readout = CreatePlane(`${prefix}-dash-readout`, {
+    width: readoutWidth,
+    height: readoutHeight,
+  }, scene);
+  readout.parent = parent;
+  readout.position.set(0, readoutY, faceZ - 0.006);
+  readout.material = instrumentMaterial('readout', readoutTexture);
+  allMeshes.push(readout);
+
+  const screen = readoutTexture.getContext() as unknown as CanvasRenderingContext2D;
+  const lit = spec.category === 'bus' ? '#bde0d2' : '#f4d9a1';
+  const dim = spec.category === 'bus' ? '#82af9d' : '#b9a275';
+  let lastReadoutKey = '';
+  const updateReadout: DashboardGauges['updateReadout'] = (speedKmh, rpm, gear) => {
+    const values = formatCabReadout(speedKmh, rpm, gear);
+    const key = `${values.speed}|${values.rpm}|${values.gear}`;
+    if (lastReadoutKey === key) return;
+    lastReadoutKey = key;
+    screen.fillStyle = spec.category === 'bus' ? '#101e19' : '#211b12';
+    screen.fillRect(0, 0, 256, 128);
+    screen.fillStyle = dim;
+    screen.fillRect(12, 11, 232, 1);
+    screen.textAlign = 'right';
+    screen.textBaseline = 'alphabetic';
+    screen.fillStyle = lit;
+    screen.font = 'bold 68px monospace';
+    screen.fillText(values.speed, 147, 77, 136);
+    screen.textAlign = 'center';
+    screen.fillStyle = dim;
+    screen.font = 'bold 16px monospace';
+    screen.fillText('KM/H', 198, 37);
+    screen.fillStyle = lit;
+    screen.font = 'bold 33px monospace';
+    screen.fillText(values.gear, 198, 75, 53);
+    screen.fillStyle = dim;
+    screen.fillRect(16, 87, 224, 1);
+    screen.fillStyle = lit;
+    screen.font = 'bold 19px monospace';
+    screen.fillText(`${values.rpm} RPM`, 128, 114);
+    readoutTexture.update();
+  };
+  // No made-up boot readings. First simulation tick supplies the source data.
+  updateReadout(NaN, NaN, NaN);
 
   const needleMat = createEmissiveMaterial(
     scene,
     `${prefix}-needle-mat`,
-    new Color3(0.98, 0.45, 0.08),
-    new Color3(0.95, 0.35, 0.05),
+    new Color3(0.88, 0.18, 0.075),
+    new Color3(0.65, 0.17, 0.055),
   );
 
-  const makeNeedle = (id: string, x: number, y: number, len: number): TransformNode => {
-    const pivot = new TransformNode(`${prefix}-needle-${id}`, scene);
+  const makeNeedle = (dial: typeof dials[number]): TransformNode => {
+    const pivot = new TransformNode(`${prefix}-needle-${dial.id}`, scene);
     pivot.parent = parent;
-    pivot.position.set(x, y, -0.062);
-
-    const bar = CreateBox(
-      `${prefix}-needle-bar-${id}`,
-      { width: 0.008, height: len, depth: 0.006 },
-      scene,
-    );
+    pivot.position.set(dial.x, dial.y, faceZ - 0.007);
+    pivot.rotation.z = dialNeedleAngle(0, dial.max);
+    const len = dial.r * 0.88;
+    const bar = CreateBox(`${prefix}-needle-bar-${dial.id}`, {
+      width: dial.r > 0.04 ? 0.0046 : 0.0028,
+      height: len,
+      depth: 0.0028,
+    }, scene);
     bar.parent = pivot;
     bar.position.set(0, len * 0.42, 0);
     bar.material = needleMat;
     allMeshes.push(bar);
     return pivot;
   };
-
-  // Plane width 0.62 maps x in [-0.31, +0.31] when facing -Z (left on screen = -x from driver POV)
-  const speedNeedle = makeNeedle('speed', -0.17, 0.02, 0.058);
-  const rpmNeedle = makeNeedle('rpm', 0.012, 0.02, 0.058);
-  const airPsiNeedle = makeNeedle('air', 0.16, 0.048, 0.034);
-  const fuelNeedle = makeNeedle('fuel', 0.245, -0.002, 0.034);
+  const speedNeedle = makeNeedle(dials[0]);
+  const rpmNeedle = makeNeedle(dials[1]);
+  const airPsiNeedle = makeNeedle(dials[2]);
+  const fuelNeedle = makeNeedle(dials[3]);
 
   const warningLampMat = createEmissiveMaterial(
     scene,
@@ -2056,11 +2142,11 @@ export function createDashboardWithNeedles(
   );
   const warningLampMesh = CreateBox(
     `${prefix}-warn-lamp-mesh`,
-    { width: 0.032, height: 0.018, depth: 0.01 },
+    { width: 0.021, height: 0.008, depth: 0.004 },
     scene,
   );
   warningLampMesh.parent = parent;
-  warningLampMesh.position.set(-0.08, 0.085, -0.06);
+  warningLampMesh.position.set(0, 0.109, faceZ - 0.006);
   warningLampMesh.material = warningLampMat;
   allMeshes.push(warningLampMesh);
 
@@ -2071,8 +2157,11 @@ export function createDashboardWithNeedles(
     fuelNeedle,
     warningLampMesh,
     warningLampMat,
-    dashFaceMat,
+    speedMax,
+    rpmMax,
+    updateReadout,
     dashFaceTexture,
+    readoutTexture,
   };
 }
 

@@ -638,7 +638,9 @@ export function buildGarudaTruckBundle(
 
   const dashClusterPivot = new TransformNode(`${prefix}-dash-cluster-piv`, scene);
   dashClusterPivot.parent = bodyRoot;
-  const gauges = createDashboardWithNeedles(scene, prefix, dashClusterPivot, 110, spec.redlineRpm, mats, allMeshes);
+  dashClusterPivot.rotation.x = 0.26;
+  dashClusterPivot.scaling.set(0.86, 0.86, 1);
+  const gauges = createDashboardWithNeedles(scene, prefix, dashClusterPivot, spec, mats, allMeshes);
   const steeringColumnPivot = new TransformNode(`${prefix}-steer-col-piv`, scene);
   steeringColumnPivot.parent = bodyRoot;
   steeringColumnPivot.rotation.x = 0.68;
@@ -667,8 +669,8 @@ export function buildGarudaTruckBundle(
     rhdXOffset,
     baseY: driverBaseY,
     baseZ: driverBaseZ,
-    cabCameraOffset: new Vector3(0, 1.06, -0.08),
-    cabLookOffset: new Vector3(0, 0.96, 12.0),
+    cabCameraOffset: new Vector3(0, 1.00, -0.32),
+    cabLookOffset: new Vector3(0, -0.48, 12.0),
     seatGroup,
     steeringColumnPivot,
     steeringWheelPivot,
@@ -771,7 +773,7 @@ export function buildGarudaTruckBundle(
     driverRig.seatGroup.position.set(x, driverRig.baseY, driverRig.baseZ);
     coSeatGroup.position.set(-x, driverRig.baseY, driverRig.baseZ);
     driverRig.steeringColumnPivot.position.set(x, driverRig.baseY + 0.62, driverRig.baseZ + 0.36);
-    driverRig.dashClusterPivot.position.set(x, driverRig.baseY + 0.66, driverRig.baseZ + 0.52);
+    driverRig.dashClusterPivot.position.set(x, driverRig.baseY + 0.82, driverRig.baseZ + 0.55);
     driverRig.pedalsPivot.position.set(x, driverRig.baseY + 0.04, driverRig.baseZ + 0.56);
     driverRig.cabCameraAnchor.position.set(
       x + driverRig.cabCameraOffset.x,
@@ -852,6 +854,7 @@ export function buildGarudaTruckBundle(
       }
       for (const s of headlightSpots) s.dispose();
       gauges.dashFaceTexture.dispose();
+      gauges.readoutTexture.dispose();
       windshieldOverlay.texture.dispose();
       chassisRoot.dispose(false, true);
     },

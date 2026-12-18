@@ -15,7 +15,6 @@
   --dr-color-surface-raised: #1c1f1e;
   --dr-color-surface-raised-hover: #242826;
   --dr-color-surface-inset: #101212;
-  --dr-color-surface-overlay: rgba(8, 9, 9, 0.86);
 
   /* --- Color: text --- */
   --dr-color-text-primary: #f2f0ea;
@@ -145,15 +144,12 @@
   --dr-color-danger-text: #ffb3b0;
 }
 
-/* --- Base: every UI root is self-contained (App mounts components directly,
-   there is no .dr-ui-root wrapper in the tree). --- */
-.dr-ui-root,
+/* --- Base: UI components mount directly with no shared wrapper. --- */
 .dr-menu-overlay,
 .dr-hud-layer,
 .dr-modal-backdrop,
 .dr-inspector-drawer,
-.dr-touch-layer,
-.dr-loading-screen {
+.dr-touch-layer {
   font-family: var(--dr-font-sans);
   color: var(--dr-color-text-primary);
   font-size: calc(var(--dr-text-base) * var(--dr-ui-scale));
@@ -162,21 +158,12 @@
   text-rendering: optimizeLegibility;
 }
 
-.dr-ui-root, .dr-ui-root *,
 .dr-menu-overlay, .dr-menu-overlay *,
 .dr-hud-layer, .dr-hud-layer *,
 .dr-modal-backdrop, .dr-modal-backdrop *,
 .dr-inspector-drawer, .dr-inspector-drawer *,
-.dr-touch-layer, .dr-touch-layer *,
-.dr-loading-screen, .dr-loading-screen * {
+.dr-touch-layer, .dr-touch-layer * {
   box-sizing: border-box;
-}
-
-.dr-ui-root {
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: var(--dr-z-hud);
 }
 
 /* Visible keyboard focus everywhere; never remove without replacement. */
@@ -304,22 +291,6 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--dr-space-3);
-}
-
-/* --- Loading / init-error (classes used by App.tsx) --- */
-.dr-loading-screen {
-  position: fixed;
-  inset: 0;
-  z-index: var(--dr-z-loading);
-  display: flex;
-  align-items: flex-end;
-  padding: var(--dr-space-10);
-  background: var(--dr-color-surface-overlay);
-}
-.dr-loading-card {
-  max-width: 560px;
-  border-left: var(--dr-rule-accent) solid var(--dr-color-accent);
-  padding-left: var(--dr-space-5);
 }
 
 /* ==========================================================================
@@ -723,6 +694,26 @@
 
 /* Instrument cluster */
 .dr-hud-bottom-row { display: flex; align-items: flex-end; justify-content: flex-end; }
+.dr-driving-controls { width: min(408px, 100%); }
+.dr-driving-controls .dr-cluster { width: 100%; }
+.dr-hud-cab-rhd .dr-hud-bottom-row { justify-content: flex-start; }
+.dr-cab-controls { pointer-events: auto; max-width: 100%; }
+.dr-cab-controls-toggle {
+  width: fit-content;
+  margin-inline-start: auto;
+  list-style: none;
+  cursor: pointer;
+}
+.dr-hud-cab-rhd .dr-cab-controls-toggle { margin-inline-start: 0; }
+.dr-cab-controls-toggle::-webkit-details-marker { display: none; }
+.dr-cab-controls-toggle::after { content: " +"; }
+.dr-cab-controls[open] .dr-cab-controls-toggle::after { content: " −"; }
+.dr-cab-controls[open] .dr-cluster {
+  margin-top: var(--dr-space-2);
+  width: min(320px, calc(100vw - 24px));
+  max-height: 45dvh;
+  overflow: auto;
+}
 .dr-cluster {
   pointer-events: auto;
   background: var(--dr-color-surface-panel);
@@ -1046,6 +1037,7 @@ button.dr-card:hover { border-color: var(--dr-color-border-strong); background: 
   .dr-hud-quick-actions { max-width: 100%; justify-content: flex-start; }
   .dr-hud-icon-btn { min-height: 36px; }
   .dr-hud-left-feed { width: 100%; }
+  .dr-driving-controls { width: 100%; }
   .dr-cluster { width: 100%; padding: var(--dr-space-2) var(--dr-space-3); gap: var(--dr-space-2); }
   .dr-speed-block { min-width: 76px; }
   .dr-speed-num { font-size: 2.1rem; }
@@ -1057,11 +1049,11 @@ button.dr-card:hover { border-color: var(--dr-color-border-strong); background: 
   .dr-modal-body { padding: var(--dr-space-4); }
   .dr-menu-controls-hint { grid-template-columns: 1fr; }
   .dr-menu-spec-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .dr-loading-screen { padding: var(--dr-space-6); }
 }
 @media (max-height: 520px) {
   .dr-menu-shell { align-content: start; row-gap: var(--dr-space-5); }
   .dr-hud-layer { padding-bottom: 104px; }
+  .dr-driving-controls { width: min(360px, 100%); }
   .dr-cluster { width: min(360px, 100%); padding: var(--dr-space-2) var(--dr-space-3); gap: var(--dr-space-2); }
   .dr-speed-num { font-size: 2rem; }
   .dr-touch-pad { min-width: 60px; height: 56px; }
