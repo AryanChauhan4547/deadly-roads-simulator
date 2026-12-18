@@ -31,3 +31,9 @@ Physical-GPU test instructions: docs/graphics-overhaul/MILESTONE2_REPORT.md.
 ## Ford water budget
 
 One shared PBR material and one streamed mesh per near ford, as before. The ribbon is static and capped at 388 vertices, with shoreline colour and opacity calculated only when the chunk is built. Dry positions are rejected by two crossing bounds; points near water test strip bounds and only candidate triangles before querying the terrain. No additional render target, water reflection pass, fluid solver or per-frame geometry rebuild. This is a structural budget, **not** a measured device frame time. Sustained M1/mobile/console and physical-GPU performance remain unverified.
+
+## Rainy-night replay: measurement problem, not an optimization result
+
+An earlier Low-after-High Linux Chromium / WebGL2 SwiftShader smoke (harness checkout `931da7e`, 1280×720 CSS, foreground) recorded **26 rAF intervals in 151.294 s**, p50 4,199.9 ms, p95 12,182.7 ms, worst 24,082.4 ms, with no uncaught page errors. The first drive failed its one-metre assertion. At four 1/120 s simulation steps per render callback, roughly 27 callbacks allow at most 0.9 simulated seconds, not 151 s of driving. The fixed 5.5 s key hold was therefore ambiguous; the trace did not establish that W was sampled. Applying Low after initial High boot also need not rebuild resident vegetation. Neither observation diagnoses the cause of every long frame.
+
+The revised [matched Low protocol](gameplay/MAC_BASELINE.md) checks input and terrain separately and records actual canvas backing pixels. Do not compare software vs physical GPU, observational fixture tests vs game runs, or unlike resolutions. **No improved frame rate, M1/M3 result, or product graphics reduction is claimed by this harness change.**

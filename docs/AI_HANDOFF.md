@@ -48,3 +48,7 @@ is implemented and validated except e2e + physical-GPU checks.
 ## Ford water slice (feature branch based on M2)
 
 The two authored water bands in `src/schemas/data/himalayan_route.json` are the source of bed depth. `FordSurface` builds one small ribbon per ford; chunk rendering and the vehicle query use its **same world-space triangles**. Do not infer depth solely from the road surface tag or the midpoint elevation. To replay, enter the cargo mission and use `placeVehicleForTest('seg-main-01', 0.6175)`; the midpoint on `seg-main-05` is 0.23. No third-party assets or water solvers were imported.
+
+## Drive benchmark: preset and input provenance
+
+Use the new [Mac baseline / matched Low protocol](gameplay/MAC_BASELINE.md) for this branch. A passing preflight is **not** a benchmark. Sol should review the harness independently before matched production-game runs on a quiet machine. Leave the four-tick cap and the art intact; a stalled software replay is not a diagnosed M1 problem.

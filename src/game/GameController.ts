@@ -1106,6 +1106,14 @@ export class GameController {
   private installDebugApi(): void {
     window.__DEADLY_ROADS_DEBUG__ = {
       getSnapshot: () => this.buildDebugSnapshot(),
+      getReplayProbe: (includeTerrain = false) => ({
+        wheelGrounded: this.vehiclePhysics?.wheelGrounded.slice() ?? [],
+        terrain: includeTerrain ? {
+          profilePreset: this.presetManager.getActivePreset(),
+          profileDensity: this.presetManager.getProfile().vegetationDensity,
+          ...this.chunkStreamer.getTerrainBuildEvidence(),
+        } : null,
+      }),
       getRoadGraphSample: (segmentId, sNorm) => this.roadGraph.sampleSegment(segmentId, sNorm),
       setTimeOfDay: (hours) => this.setTimeOfDay(hours),
       setWeather: (weather) => this.setWeather(weather),

@@ -110,6 +110,12 @@ export interface DeadlyRoadsDebugSnapshot {
 
 export interface DeadlyRoadsDebugAPI {
   getSnapshot(): DeadlyRoadsDebugSnapshot;
+  getReplayProbe(includeTerrain?: boolean): {
+    wheelGrounded: boolean[];
+    terrain: { profilePreset: GraphicsPreset; profileDensity: number;
+      configuredDensity: number; nearChunksByBuildDensity: Record<string, number>;
+      thinInstanceSources: number; residentThinInstances: number } | null;
+  };
   getRoadGraphSample(segmentId: string, sNorm: number): RoadSample;
   setTimeOfDay(hours: number): void;
   setWeather(weather: WeatherId): void;

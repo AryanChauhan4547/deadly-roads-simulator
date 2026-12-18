@@ -32,6 +32,8 @@ export const CHUNK_SIZE_M = 256;
 
 export interface BuiltTerrainChunk {
   spec: TerrainChunkSpec;
+  /** Density supplied when this resident chunk was built, not its current preset. */
+  buildVegetationDensity: number;
   worldCenter: Vec3;
   mesh: Mesh;
   physicsBody: PhysicsBody | null;
@@ -493,6 +495,7 @@ export class TerrainChunkBuilder {
 
     return {
       spec,
+      buildVegetationDensity: vegetationDensity,
       worldCenter,
       mesh,
       physicsBody,

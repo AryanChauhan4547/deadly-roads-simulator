@@ -22,3 +22,7 @@
 ## Ford water slice
 
 Implemented for the existing two mountain fords: a graded, bank-faded, depth-tinted water surface with cross-slope ripples; continuous shallow-water resistance based on immersion; a centimetre HUD readout that appears only in water. The depth reference is the chassis centre at its nominal wheel-line datum, not individual tyres. The drag approximation opposes longitudinal motion. Per-wheel forces, lateral currents, buoyancy, wakes and free-surface simulation are **not** implemented by this slice.
+
+## Rainy-night drive baseline
+
+The test harness separates playable real-key motion from the timed capture and reports the resident terrain, not just the preset label. Chunk diagnostics are requested on demand; no art, physics, AI or rendering settings were removed. Matched full-game before/after and physical-GPU baselines remain outstanding. See [the protocol](gameplay/MAC_BASELINE.md).

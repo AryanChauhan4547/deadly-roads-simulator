@@ -68,6 +68,25 @@ export class ChunkStreamer {
     return Array.from(this.chunks.values());
   }
 
+  /** On-demand benchmark evidence only. Never enumerate instances in the game loop. */
+  public getTerrainBuildEvidence() {
+    const nearChunksByBuildDensity: Record<string, number> = {};
+    let thinInstanceSources = 0, residentThinInstances = 0;
+    for (const chunk of this.chunks.values()) {
+      if (chunk.spec.lodLevel === 2) continue; // bare vista terrain, no scattered detail
+      const key = String(chunk.buildVegetationDensity);
+      nearChunksByBuildDensity[key] = (nearChunksByBuildDensity[key] ?? 0) + 1;
+      for (const mesh of chunk.childMeshes) {
+        if (mesh.thinInstanceCount > 0) {
+          thinInstanceSources++;
+          residentThinInstances += mesh.thinInstanceCount;
+        }
+      }
+    }
+    return { configuredDensity: this.vegetationDensity, nearChunksByBuildDensity,
+      thinInstanceSources, residentThinInstances };
+  }
+
   public getChunk(chunkId: string): BuiltTerrainChunk | undefined {
     return this.chunks.get(chunkId);
   }
