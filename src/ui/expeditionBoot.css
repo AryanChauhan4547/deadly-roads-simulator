@@ -1,0 +1,29 @@
+.dr-expedition-boot {
+  position: fixed; inset: 0; z-index: var(--dr-z-loading);
+  display: grid; align-items: center; overflow-y: auto; box-sizing: border-box;
+  padding: max(1.5rem, env(safe-area-inset-top)) clamp(1.5rem, 7vw, 8rem);
+  color: #f4eddf; background:
+    radial-gradient(ellipse at 85% 15%, #304347 0%, transparent 58%),
+    linear-gradient(115deg, #101918 18%, #202b29 90%);
+  font-family: var(--dr-font-sans);
+}
+.dr-expedition-sheet { width: min(100%, 39rem); margin: auto 0; }
+.dr-expedition-sheet h1 { margin: .35em 0 .2em; font-size: clamp(2.5rem, 7vw, 5rem); font-weight: 750; line-height: .92; letter-spacing: -.055em; }
+.dr-expedition-sheet h1 em { color: #efac51; font-style: normal; }
+.dr-expedition-kicker, .dr-expedition-profile figcaption, .dr-expedition-stages {
+  font: 700 .67rem/1.4 var(--dr-font-mono); letter-spacing: .12em;
+}
+.dr-expedition-kicker { color: #efac51; }.dr-expedition-kicker span { color: #c6d0c9; }
+.dr-expedition-region { color: #d9dfd5; font-size: .95rem; }.dr-expedition-region span { color: #b3c3b9; white-space: nowrap; }
+.dr-expedition-profile { margin: clamp(1rem, 4vh, 2.2rem) 0; padding: .8rem 0; border-block: 1px solid #ffffff38; }
+.dr-expedition-profile figcaption, .dr-expedition-ends { display: flex; gap: .5rem; justify-content: space-between; }
+.dr-expedition-profile figcaption { color: #c6d0c9; }.dr-expedition-profile svg { display: block; width: 100%; max-height: 7.5rem; color: #efac51; }
+.dr-expedition-ends { font: .7rem/1.4 var(--dr-font-mono); color: #d9dfd5; }.dr-expedition-ends span:last-child { text-align: right; }
+.dr-expedition-stages { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: .5rem; text-transform: uppercase; }
+.dr-expedition-stages li { padding-top: .5rem; border-top: 2px solid #68756c; color: #acb7ae; }
+.dr-expedition-stages [data-state=active] { border-color: #efac51; color: #f8c581; }
+.dr-expedition-stages [data-state=complete] { border-color: #abc7b1; color: #d7e3d8; }
+.dr-expedition-activity, .dr-expedition-failure p { margin: .65rem 0 0; font-size: .9rem; }
+.dr-expedition-failure p { color: #e5cbc3; overflow-wrap: anywhere; }.dr-expedition-failure button { margin-top: .65rem; }
+.dr-expedition-failure button:focus-visible { outline: 2px solid #efac51; outline-offset: 3px; }
+@media (max-height: 500px) { .dr-expedition-sheet h1 { font-size: 2.3rem; }.dr-expedition-profile svg { max-height: 3rem; } }

@@ -17,6 +17,7 @@ import {
   type WaterQueryResult,
 } from './MountainHeightField.ts';
 import type { ProceduralPBRMaterials } from './ProceduralPBRMaterials.ts';
+import { buildOpeningPineCanopy, useOpeningPineCanopy } from './OpeningPineCanopy.ts';
 import {
   buildRoadsideDetail,
   buildWaterCrossingDetail,
@@ -835,8 +836,14 @@ export class TerrainChunkBuilder {
       trunk.material = this.materials.pineTrunkMaterial;
       const trunkOffset = Matrix.Translation(0, 1.45, 0);
 
-      // Layered drooping-shelf canopy with vertex-color depth (HeroRouteDetail).
-      const canopy = pineCanopyMesh(this.scene, `${prefix}_pine_canopies`, seed * 0.001 + 7);
+      let canopy: Mesh;
+      if (useOpeningPineCanopy(lodLevel, chunkCenter, this.heightField.getRouteStart())) {
+        canopy = new Mesh(`${prefix}_pine_canopies`, this.scene);
+        buildOpeningPineCanopy(seed).applyToMesh(canopy, false);
+      } else {
+        // Layered drooping-shelf canopy with vertex-color depth (HeroRouteDetail).
+        canopy = pineCanopyMesh(this.scene, `${prefix}_pine_canopies`, seed * 0.001 + 7);
+      }
       canopy.material = this.materials.pineFoliageMaterial;
       const canopyOffset = Matrix.Translation(0, 5.15, 0);
 

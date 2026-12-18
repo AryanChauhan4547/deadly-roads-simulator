@@ -592,7 +592,9 @@ export function buildHimachalBusBundle(
   createDriverSeatAssembly(scene, prefix, seatGroup, mats, allMeshes);
   const dashClusterPivot = new TransformNode(`${prefix}-dash-cluster-piv`, scene);
   dashClusterPivot.parent = bodyRoot;
-  const gauges = createDashboardWithNeedles(scene, prefix, dashClusterPivot, 100, spec.redlineRpm, mats, allMeshes);
+  dashClusterPivot.rotation.x = 0.26;
+  dashClusterPivot.scaling.set(0.86, 0.86, 1);
+  const gauges = createDashboardWithNeedles(scene, prefix, dashClusterPivot, spec, mats, allMeshes);
   const steeringColumnPivot = new TransformNode(`${prefix}-steer-col-piv`, scene);
   steeringColumnPivot.parent = bodyRoot;
   steeringColumnPivot.rotation.x = 0.58;
@@ -621,8 +623,8 @@ export function buildHimachalBusBundle(
     rhdXOffset,
     baseY: driverBaseY,
     baseZ: driverBaseZ,
-    cabCameraOffset: new Vector3(0, 1.04, -0.02),
-    cabLookOffset: new Vector3(0, 0.94, 14.0),
+    cabCameraOffset: new Vector3(0, 0.99, -0.31),
+    cabLookOffset: new Vector3(0, -0.68, 14.0),
     seatGroup,
     steeringColumnPivot,
     steeringWheelPivot,
@@ -734,7 +736,7 @@ export function buildHimachalBusBundle(
     const x = hand === 'LHD' ? driverRig.lhdXOffset : driverRig.rhdXOffset;
     driverRig.seatGroup.position.set(x, driverRig.baseY, driverRig.baseZ);
     driverRig.steeringColumnPivot.position.set(x, driverRig.baseY + 0.64, driverRig.baseZ + 0.42);
-    driverRig.dashClusterPivot.position.set(x, driverRig.baseY + 0.72, driverRig.baseZ + 0.66);
+    driverRig.dashClusterPivot.position.set(x, driverRig.baseY + 0.82, driverRig.baseZ + 0.64);
     driverRig.pedalsPivot.position.set(x, driverRig.baseY + 0.04, driverRig.baseZ + 0.58);
     driverRig.cabCameraAnchor.position.set(
       x + driverRig.cabCameraOffset.x,
@@ -822,6 +824,7 @@ export function buildHimachalBusBundle(
       }
       for (const s of headlightSpots) s.dispose();
       gauges.dashFaceTexture.dispose();
+      gauges.readoutTexture.dispose();
       windshieldOverlay.texture.dispose();
       chassisRoot.dispose(false, true);
     },

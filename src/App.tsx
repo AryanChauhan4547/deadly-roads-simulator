@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import type { BootStage } from './game/bootStages.ts';
+import { ExpeditionBoot } from './ui/ExpeditionBoot.tsx';
 import { MISSIONS_CATALOG } from './missions/MissionManager.ts';
 import {
   ECONOMY_CONFIG,
@@ -29,6 +31,9 @@ export const App: React.FC = () => {
   const controllerRef = useRef<GameController | null>(null);
   const [uiState, setUiState] = useState<UIStateSnapshot | null>(null);
 
+  const [bootStage, setBootStage] = useState<BootStage>('journal');
+  const [bootError, setBootError] = useState<string | null>(null);
+
   const [garageOpen, setGarageOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [recoveryOpen, setRecoveryOpen] = useState(false);
@@ -36,7 +41,7 @@ export const App: React.FC = () => {
   const [hudHidden, setHudHidden] = useState(false);
   const [forceTouchControls, setForceTouchControls] = useState(false);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
-  const [initProgress, setInitProgress] = useState<{ stage: string; fraction: number }>({
+  const [, setInitProgress] = useState<{ stage: string; fraction: number }>({
     stage: 'Starting engine',
     fraction: 0,
   });
@@ -59,17 +64,25 @@ export const App: React.FC = () => {
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
+    let active = true;
     const ctrl = new GameController(
       canvas,
       (nextState) => {
-        setUiState(nextState);
+        if (active) setUiState(nextState);
       },
       (stage, fraction) => setInitProgress({ stage, fraction }),
     );
     controllerRef.current = ctrl;
-    void ctrl.init();
+    queueMicrotask(() => {
+      if (!active) return; // React's development-only mount/cleanup must not boot a second renderer.
+      void ctrl.init(stage => { if (active) setBootStage(stage); }).catch((error: unknown) => {
+        if (!active) return;
+        setBootError(error instanceof Error ? error.message : String(error));
+      });
+    });
 
     return () => {
+      active = false;
       ctrl.dispose();
       controllerRef.current = null;
     };
@@ -177,49 +190,11 @@ export const App: React.FC = () => {
         }}
       />
 
-      {!uiState?.initialized && (
-        <div className="dr-loading-screen" data-testid="loading-screen">
-          <div className="dr-loading-card">
-            <div className="dr-menu-kicker">DEADLY ROADS: WORLD TRUCK &amp; BUS SIMULATOR</div>
-            <h2 style={{ margin: '8px 0 6px', fontSize: '1.25rem' }}>
-              Initializing Himalayan Terrain &amp; Havok Physics…
-            </h2>
-            <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--dr-text-muted)' }}>
-              Streaming single-lane Zoji La shelf road, procedural PBR materials &amp; autonomous Living World AI
-            </p>
-            <div
-              className="dr-loading-progress"
-              role="progressbar"
-              aria-label="Loading progress"
-              aria-valuenow={Math.round(initProgress.fraction * 100)}
-              aria-valuemin={0}
-              aria-valuemax={100}
-              data-testid="loading-progress"
-            >
-              <span style={{ width: `${Math.round(initProgress.fraction * 100)}%` }} />
-            </div>
-            <div className="dr-loading-stage dr-mono" data-testid="loading-stage">
-              {initProgress.stage} · {Math.round(initProgress.fraction * 100)}%
-            </div>
-          </div>
-        </div>
+      {(!uiState?.initialized || bootError !== null) && (
+        <ExpeditionBoot stage={bootStage} error={bootError} />
       )}
 
-      {uiState?.initError && (
-        <div className="dr-loading-screen" data-testid="init-error-screen">
-          <div className="dr-loading-card">
-            <div className="dr-hud-metric-label" style={{ color: '#fca5a5' }}>
-              Engine Initialization Error
-            </div>
-            <h2 style={{ margin: '6px 0' }}>WebGPU / WebGL2 Context Unavailable</h2>
-            <p style={{ margin: 0, color: 'var(--dr-text-muted)', fontSize: '0.85rem' }}>
-              {uiState.initError}
-            </p>
-          </div>
-        </div>
-      )}
-
-      {uiState && uiState.initialized && !uiState.initError && (
+      {uiState && uiState.initialized && bootError === null && (
         <>
           {!uiState.inMenu && !uiState.photoMode && (
             <>

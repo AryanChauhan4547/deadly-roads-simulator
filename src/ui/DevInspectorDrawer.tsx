@@ -65,6 +65,15 @@ export const DevInspectorDrawer: React.FC<DevInspectorDrawerProps> = ({
             <div className="dr-kv-cell">
               Frame: <strong>{perf.frameMs.toFixed(2)} ms</strong>
             </div>
+            {perf.framePacing && (
+              <>
+                <div className="dr-kv-cell">Frame budget: <strong>{perf.framePacing.targetMs.toFixed(2)} ms</strong></div>
+                <div className="dr-kv-cell">P95 / P99: <strong>{perf.framePacing.p95Ms} / {perf.framePacing.p99Ms} ms</strong></div>
+                <div className="dr-kv-cell">Worst frame: <strong>{perf.framePacing.worstMs} ms</strong></div>
+                <div className="dr-kv-cell">Over budget / sampled: <strong>{perf.framePacing.overBudgetFrames} / {perf.framePacing.sampleCount}</strong></div>
+                <div className="dr-kv-cell">Hitches &gt; 50 ms: <strong>{perf.framePacing.hitchFrames}</strong></div>
+              </>
+            )}
             <div className="dr-kv-cell">
               Physics: <strong>{perf.physicsStepMs.toFixed(2)} ms</strong>
             </div>

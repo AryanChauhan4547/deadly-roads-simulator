@@ -139,6 +139,7 @@ export class MountainHeightField {
   private readonly terminalPads: TerminalPad[] = [];
   private readonly waterCrossings: WaterCrossingSpec[] = [];
   private readonly corridorAnchors: Array<{ z: number; x: number; y: number }> = [];
+  private readonly routeStart: Readonly<Vec3> | null;
   private readonly seedOffset = 17.43;
 
   constructor(roadGraph: RoadGraphSampler) {
@@ -157,6 +158,11 @@ export class MountainHeightField {
 
     // Build Z-sorted corridor elevation anchors from main spine segments
     const mainSegs = graph.segments.filter((s) => !s.isAlternateRoute);
+    const incoming = new Set(mainSegs.map((segment) => segment.toNodeId));
+    const opening = mainSegs.find((segment) => !incoming.has(segment.fromNodeId)) ?? mainSegs[0];
+    this.routeStart = opening
+      ? graph.nodes.find((node) => node.id === opening.fromNodeId)?.position ?? null
+      : null;
     const rawAnchors: Array<{ z: number; x: number; y: number }> = [];
     for (const seg of mainSegs) {
       const samples = roadGraph.getAllSegmentSamples(seg.id);
@@ -238,6 +244,10 @@ export class MountainHeightField {
         cell.push(globalIdx);
       }
     }
+  }
+
+  public getRouteStart(): Readonly<Vec3> | null {
+    return this.routeStart;
   }
 
   public getWaterCrossings(): readonly WaterCrossingSpec[] {

@@ -13,6 +13,7 @@ import type {
   VehicleTelemetry,
   WeatherId,
 } from '../schemas/index.ts';
+import { dialNeedleAngle } from './dashboardInstruments.ts';
 import { mutedPaintColor } from './VehicleBuilderShared.ts';
 import type { MirrorUnit, VehicleMeshBundle } from './VehicleMeshTypes.ts';
 
@@ -37,6 +38,7 @@ export class VehicleAnimationController {
   private wiperCurrentNorm = 0;
   private doorOpenAlpha = 0;
   private lastMirrorFrame = -1;
+  private cabReadoutCooldownS = 0;
   private activeDriveHand: DriveHand;
   private currentPrimaryHex: string;
   private currentAccentHex: string;
@@ -168,24 +170,24 @@ export class VehicleAnimationController {
       }
     }
 
-    // 5. Dashboard gauge needles (angles rotate around local Z from driver POV)
-    const maxSpeed = this.bundle.category === 'bus' ? 100 : 110;
-    const speedNorm = clamp(telemetry.speedKmh / maxSpeed, 0, 1);
-    const rpmNorm = clamp(
-      (telemetry.rpm - this.spec.idleRpm) /
-        Math.max(1, this.spec.redlineRpm - this.spec.idleRpm),
-      0,
-      1,
-    );
-    const airNorm = clamp(telemetry.airPressurePsi / this.spec.airTankCapacityPsi, 0, 1);
-    const fuelNorm = clamp(telemetry.fuelPct / 100, 0, 1);
-
-    const dialMinAngle = 2.15;
-    const dialSweep = -4.3;
-    this.bundle.gauges.speedNeedle.rotation.z = dialMinAngle + speedNorm * dialSweep;
-    this.bundle.gauges.rpmNeedle.rotation.z = dialMinAngle + rpmNorm * dialSweep;
-    this.bundle.gauges.airPsiNeedle.rotation.z = dialMinAngle + airNorm * dialSweep;
-    this.bundle.gauges.fuelNeedle.rotation.z = dialMinAngle + fuelNorm * dialSweep;
+    // 5. Live instruments share one angular calibration with the printed ticks.
+    // Animate needles per simulation step; update the LCD only while in cab,
+    // at up to 12 uploads/s rather than at the 120 Hz simulation frequency.
+    const gauges = this.bundle.gauges;
+    gauges.speedNeedle.rotation.z = dialNeedleAngle(telemetry.speedKmh, gauges.speedMax);
+    gauges.rpmNeedle.rotation.z = dialNeedleAngle(telemetry.rpm, gauges.rpmMax);
+    gauges.airPsiNeedle.rotation.z = dialNeedleAngle(telemetry.airPressurePsi, this.spec.airTankCapacityPsi);
+    gauges.fuelNeedle.rotation.z = dialNeedleAngle(telemetry.fuelPct, 100);
+    if (cameraMode === 'cab') {
+      this.cabReadoutCooldownS -= safeDt;
+      if (this.cabReadoutCooldownS <= 0) {
+        gauges.updateReadout(telemetry.speedKmh, telemetry.rpm, telemetry.gear);
+        this.cabReadoutCooldownS = 1 / 12;
+      }
+    } else {
+      // Refresh immediately on the first cab frame.
+      this.cabReadoutCooldownS = 0;
+    }
 
     const faultWarning =
       telemetry.airPressurePsi < 50 ||

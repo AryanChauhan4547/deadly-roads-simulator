@@ -2,6 +2,7 @@ import type { AbstractEngine } from '@babylonjs/core/Engines/abstractEngine';
 import { SceneInstrumentation } from '@babylonjs/core/Instrumentation/sceneInstrumentation';
 import type { Scene } from '@babylonjs/core/scene';
 import type { PerformanceTelemetry, RendererBackend } from '../schemas/index.ts';
+import { summarizeFramePacing } from './frameTiming.ts';
 
 interface PerformanceMemoryLike {
   usedJSHeapSize?: number;
@@ -41,7 +42,18 @@ export class PerformanceGovernor {
   private readonly instrumentation: SceneInstrumentation;
 
   private readonly frameWindowMs: number[] = [];
-  private readonly maxSamples = 60;
+  private readonly maxSamples = 120;
+  private sumFrameMs = 0;
+  private nextFrameIndex = 0;
+  private skipNextFrame = false;
+  private readonly onVisibilityChange = () => this.resetFrameWindow(true);
+
+  private resetFrameWindow(skipNextFrame = false): void {
+    this.frameWindowMs.length = 0;
+    this.sumFrameMs = 0;
+    this.nextFrameIndex = 0;
+    this.skipNextFrame = skipNextFrame;
+  }
   private lastPhysicsStepMs = 0;
   private lastActiveChunks = 0;
 
@@ -65,19 +77,27 @@ export class PerformanceGovernor {
     this.instrumentation = new SceneInstrumentation(scene);
     this.instrumentation.captureFrameTime = false;
     this.instrumentation.captureRenderTime = true;
+    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', this.onVisibilityChange);
   }
 
   public recordFrame(frameMs: number, physicsStepMs: number, activeChunks: number): void {
-    const safeMs = Number.isFinite(frameMs) && frameMs > 0 ? Math.min(frameMs, 250) : 16.67;
-    this.frameWindowMs.push(safeMs);
-    if (this.frameWindowMs.length > this.maxSamples) {
-      this.frameWindowMs.shift();
-    }
     this.lastPhysicsStepMs = physicsStepMs;
     this.lastActiveChunks = activeChunks;
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+    if (this.skipNextFrame) {
+      this.skipNextFrame = false;
+      return;
+    }
+    if (!Number.isFinite(frameMs) || frameMs <= 0) return;
+    // Keep true hitches in telemetry; only the scaling controller sees a
+    // bounded sample, so an isolated stall cannot poison its EMA.
+    const expired = this.frameWindowMs[this.nextFrameIndex] ?? 0;
+    this.frameWindowMs[this.nextFrameIndex] = frameMs;
+    this.sumFrameMs += frameMs - expired;
+    this.nextFrameIndex = (this.nextFrameIndex + 1) % this.maxSamples;
 
     if (this.dynamicResolutionEnabled) {
-      this.updateDynamicResolution(safeMs);
+      this.updateDynamicResolution(Math.min(frameMs, 250));
     }
   }
 
@@ -149,6 +169,7 @@ export class PerformanceGovernor {
     ) {
       this.dynamicTargetFrameMs = options.targetFrameMs;
     }
+    this.resetFrameWindow();
     this.dynamicEmaFrameMs = this.dynamicTargetFrameMs;
     this.dynamicWarmupFrames = DYNAMIC_RESOLUTION_WARMUP_FRAMES;
     this.dynamicCooldownS = 0;
@@ -221,9 +242,8 @@ export class PerformanceGovernor {
 
   public getTelemetry(): PerformanceTelemetry {
     const count = this.frameWindowMs.length;
-    const avgFrameMs =
-      count > 0 ? this.frameWindowMs.reduce((acc, v) => acc + v, 0) / count : 16.67;
-    const fps = Math.round((1000 / Math.max(1, avgFrameMs)) * 10) / 10;
+    const avgFrameMs = count > 0 ? this.sumFrameMs / count : 0;
+    const fps = avgFrameMs > 0 ? Math.round((1000 / Math.max(1, avgFrameMs)) * 10) / 10 : 0;
 
     let activeVertices = 0;
     const activeMeshes = this.scene.getActiveMeshes();
@@ -246,6 +266,7 @@ export class PerformanceGovernor {
       rendererBackend: this.backend,
       fps,
       frameMs: Math.round(avgFrameMs * 100) / 100,
+      framePacing: summarizeFramePacing(this.frameWindowMs, this.dynamicTargetFrameMs),
       physicsStepMs: Math.round(this.lastPhysicsStepMs * 100) / 100,
       drawCalls: Math.round(this.instrumentation.drawCallsCounter.current),
       activeVertices,
@@ -257,6 +278,7 @@ export class PerformanceGovernor {
   }
 
   public dispose(): void {
+    if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', this.onVisibilityChange);
     this.instrumentation.dispose();
   }
 }

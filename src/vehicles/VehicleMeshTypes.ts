@@ -63,8 +63,11 @@ export interface DashboardGauges {
   fuelNeedle: TransformNode;
   warningLampMesh: Mesh;
   warningLampMat: StandardMaterial;
-  dashFaceMat: StandardMaterial;
+  speedMax: number;
+  rpmMax: number;
+  updateReadout: (speedKmh: number, rpm: number, gear: number) => void;
   dashFaceTexture: DynamicTexture;
+  readoutTexture: DynamicTexture;
 }
 
 export interface DriverRigAnchors {
