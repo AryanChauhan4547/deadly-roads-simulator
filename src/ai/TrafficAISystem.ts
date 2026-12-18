@@ -50,7 +50,17 @@ export interface PlayerTrafficContext {
   lateralOffsetM?: number;
   inPassingBay?: boolean;
   lengthM?: number;
+  widthM?: number;
 }
+
+/**
+ * M5 de-cluster (Aryan playtest: traffic too clustered, keep less).
+ * Hard cap on simultaneous AI regardless of config/requested count, and a
+ * minimum separation enforced at spawn and recycle so encounters stay
+ * occasional and readable instead of platooned.
+ */
+export const MAX_ACTIVE_AI_AGENTS = 5;
+export const MIN_AI_SEPARATION_M = 160;
 
 export interface TrafficAISystemOptions {
   scene: Scene | null;
@@ -75,6 +85,8 @@ interface InternalAIAgent extends NegotiableAgentState, RockfallPlanAgent {
   steerAngleRad: number;
   routeIndex: number;
   startNodeId: string;
+  /** Per-agent cruise variation so same-direction AI strings out, not platoons. */
+  cruiseFactor: number;
   stuckS: number;
   farFromPlayerS: number;
   stateAgeS: number;
@@ -142,8 +154,11 @@ export class TrafficAISystem implements IAICollisionProbe {
     }
 
     const desiredCount = Math.max(
-      6,
-      Math.min(12, options.agentCount ?? this.config.maxActiveTrafficAgents),
+      1,
+      Math.min(
+        MAX_ACTIVE_AI_AGENTS,
+        options.agentCount ?? this.config.maxActiveTrafficAgents,
+      ),
     );
     this.spawnInitialFleet(desiredCount);
   }
@@ -193,14 +208,15 @@ export class TrafficAISystem implements IAICollisionProbe {
 
       agent.stateAgeS += safeDt;
       const distToPlayerM = vec3Distance(agent.worldPos, player.worldPos);
-      agent.farFromPlayerS = distToPlayerM > 1000 ? agent.farFromPlayerS + safeDt : 0;
+      agent.farFromPlayerS = distToPlayerM > 900 ? agent.farFromPlayerS + safeDt : 0;
       if (agent.farFromPlayerS > 10 && this.recycleCooldownS <= 0) {
-        if (this.recycleNearPlayer(agent, player)) { this.recycleCooldownS = 6; continue; }
+        if (this.recycleNearPlayer(agent, player)) { this.recycleCooldownS = 14; continue; }
       }
       const sample = this.roadGraph.sampleSegment(agent.segmentId, agent.sNorm);
       agent.lastClosestSample = sample;
       agent.worldPos = { ...sample.worldPos };
-      const baseCruiseMs = (agent.template.maxCruiseKmh / 3.6) * weatherSpeedMult;
+      const baseCruiseMs =
+        (agent.template.maxCruiseKmh / 3.6) * weatherSpeedMult * agent.cruiseFactor;
       agent.maxCruiseMs = this.curveGradientCap(agent, seg, sample, baseCruiseMs);
 
       // Record spline history before advancing
@@ -284,7 +300,7 @@ export class TrafficAISystem implements IAICollisionProbe {
         hornActive = conflictDecision.hornActive;
       }
 
-      // 3. Apply >= 18 m AI-vs-AI platoon spacing
+      // 3. Apply >= 30 m AI-vs-AI platoon spacing (M5 de-cluster)
       const forwardPeers = sameDirPeers.filter((p) => p.gapAheadM > 0);
       if (!reversing && forwardPeers.length > 0) {
         const platoon = this.negotiator.applyPlatoonSpacing(
@@ -356,11 +372,18 @@ export class TrafficAISystem implements IAICollisionProbe {
       }
 
       if (agent.state !== prevState) agent.stateAgeS = 0;
-      // Stuck detection: barely moving while trying to cruise/signal, far from player -> recycle
-      if (Math.abs(agent.speedMs) < 0.25 && (agent.state === 'cruising' || agent.state === 'signaling_conflict')) {
+      // Stuck detection: barely moving while trying to cruise/signal (or
+      // deadlocked reversing/waiting), far from player -> recycle spaced out
+      if (
+        Math.abs(agent.speedMs) < 0.25 &&
+        (agent.state === 'cruising' ||
+          agent.state === 'signaling_conflict' ||
+          agent.state === 'reversing_to_bay' ||
+          agent.state === 'waiting_in_bay')
+      ) {
         agent.stuckS += safeDt;
-        if (agent.stuckS > 25 && distToPlayerM > 220 && this.recycleCooldownS <= 0) {
-          if (this.recycleNearPlayer(agent, player)) { this.recycleCooldownS = 6; continue; }
+        if (agent.stuckS > 30 && distToPlayerM > 260 && this.recycleCooldownS <= 0) {
+          if (this.recycleNearPlayer(agent, player)) { this.recycleCooldownS = 14; continue; }
           agent.stuckS = 0;
         }
       } else agent.stuckS = 0;
@@ -467,7 +490,18 @@ export class TrafficAISystem implements IAICollisionProbe {
     const templates = this.config.fleetTemplates;
     if (templates.length === 0) return;
 
-    // Distribute vehicles deterministically across both directions and multiple segments
+    // M5 de-cluster: distribute deterministically by route arc length so
+    // agents start >1 km apart along the road (alternating directions),
+    // never bunched on neighbouring segments.
+    const routeArc: Array<{ segId: string; startM: number; lengthM: number }> = [];
+    let totalRouteM = 0;
+    for (const segId of forwardRoute) {
+      const seg = this.segmentById.get(segId);
+      if (!seg) continue;
+      routeArc.push({ segId, startM: totalRouteM, lengthM: seg.lengthM });
+      totalRouteM += seg.lengthM;
+    }
+
     for (let i = 0; i < desiredCount; i++) {
       const template = templates[i % templates.length];
       const isReverse = i % 2 === 0;
@@ -475,25 +509,38 @@ export class TrafficAISystem implements IAICollisionProbe {
       const startNodeId = isReverse ? lastNodeId : firstNodeId;
       const targetNodeId = isReverse ? firstNodeId : lastNodeId;
 
-      const routeIdx = Math.min(
-        baseRoute.length - 1,
-        Math.floor((i / desiredCount) * baseRoute.length),
-      );
-      const segId = baseRoute[routeIdx];
-      const seg = this.segmentById.get(segId) ?? graph.segments[0];
+      const slotArcM = ((i + 0.5) / desiredCount) * totalRouteM;
+      const slot =
+        routeArc.find((r) => slotArcM < r.startM + r.lengthM) ??
+        routeArc[routeArc.length - 1];
+      const seg = this.segmentById.get(slot.segId) ?? graph.segments[0];
+      const routeIdx = Math.max(0, baseRoute.indexOf(seg.id));
       const direction = this.computeDirectionOnSegment(seg, baseRoute, routeIdx, targetNodeId);
 
-      // Avoid spawning right on top of Baltal Depot start pad (sNorm < 0.12 on seg-main-01)
-      let sNorm = 0.28 + ((i * 0.19) % 0.56);
-      if (seg.id === 'seg-main-01' && sNorm < 0.25) {
-        sNorm = 0.42;
+      let sNorm = Math.min(
+        0.94,
+        Math.max(0.06, (slotArcM - slot.startM) / Math.max(1, slot.lengthM)),
+      );
+      // Avoid spawning right on top of Baltal Depot start pad
+      if (seg.id === 'seg-main-01' && sNorm < 0.3) {
+        sNorm = 0.45;
       }
 
-      // Avoid spawning overlapped with an already-placed agent on same segment
-      for (const placed of this.agents) {
-        if (placed.segmentId === seg.id && Math.abs(placed.sNorm - sNorm) * seg.lengthM < 30) {
-          sNorm = Math.min(0.92, sNorm + 36 / seg.lengthM);
-        }
+      // Enforce minimum separation from already-placed agents (along-road
+      // on the same segment, Euclidean across switchbacks).
+      for (let attempt = 0; attempt < 5; attempt++) {
+        const candidate = this.roadGraph.sampleSegment(seg.id, sNorm).worldPos;
+        const tooClose = this.agents.some((placed) => {
+          if (
+            placed.segmentId === seg.id &&
+            Math.abs(placed.sNorm - sNorm) * seg.lengthM < MIN_AI_SEPARATION_M
+          ) {
+            return true;
+          }
+          return vec3Distance(placed.worldPos, candidate) < MIN_AI_SEPARATION_M * 0.75;
+        });
+        if (!tooClose) break;
+        sNorm = Math.min(0.94, sNorm + (MIN_AI_SEPARATION_M + 30) / seg.lengthM);
       }
       const id = `ai-${String(i + 1).padStart(2, '0')}`;
       const sample = this.roadGraph.sampleSegment(seg.id, sNorm);
@@ -553,6 +600,7 @@ export class TrafficAISystem implements IAICollisionProbe {
         reversing: false,
         conflictAgeS: 0,
         clearWaitS: 0,
+        standoffS: 0,
         splineHistory: [{ segmentId: seg.id, sNorm }],
         targetNodeId,
         startNodeId,
@@ -574,6 +622,7 @@ export class TrafficAISystem implements IAICollisionProbe {
         reversingToUpstreamForBypass: false,
         bypassRoute: null,
         lastEmittedState: 'cruising',
+        cruiseFactor: 0.88 + ((i * 37) % 5) * 0.03,
         stuckS: 0,
         farFromPlayerS: 0,
         stateAgeS: 0,
@@ -797,6 +846,7 @@ export class TrafficAISystem implements IAICollisionProbe {
           lateralOffsetM: playerLateralOffsetM,
           inPassingBay: playerInPassingBay,
           lengthM: player.lengthM ?? 8.2,
+          widthM: player.widthM ?? 2.5,
         };
       }
     } else if (playerOncoming) {
@@ -829,6 +879,7 @@ export class TrafficAISystem implements IAICollisionProbe {
             lateralOffsetM: playerLateralOffsetM,
             inPassingBay: playerInPassingBay,
             lengthM: player.lengthM ?? 8.2,
+          widthM: player.widthM ?? 2.5,
           };
         }
       }
@@ -867,6 +918,7 @@ export class TrafficAISystem implements IAICollisionProbe {
             other.state === 'reversing_to_bay' ||
             other.state === 'waiting_in_bay',
           lengthM: other.lengthM,
+          widthM: other.widthM,
         };
       }
     }
@@ -892,6 +944,7 @@ export class TrafficAISystem implements IAICollisionProbe {
               inPassingBay: other.state === 'waiting_in_bay' || Math.abs(other.lateralOffsetM) >= 1.6,
               isYieldingOrReversing: other.state === 'yielding_to_bay' || other.state === 'reversing_to_bay' || other.state === 'waiting_in_bay',
               lengthM: other.lengthM,
+              widthM: other.widthM,
             };
           }
         }
@@ -974,13 +1027,25 @@ export class TrafficAISystem implements IAICollisionProbe {
     const route = dir === 1 ? this.forwardRoute : this.reverseRoute;
     const routeIdx = route.indexOf(player.segmentId);
     if (routeIdx < 0) return false;
-    const offsetM = 280 + (idx % 4) * 45;
+    // M5 de-cluster: recycle far out and staggered per agent, never into
+    // an existing cluster and never within sight of the player.
+    const offsetM = 340 + (idx % 5) * 110;
     const signed = oncoming ? offsetM * playerDir : -offsetM * playerDir;
     const sNorm = player.sNorm + signed / pSeg.lengthM;
     if (sNorm < 0.04 || sNorm > 0.96) return false;
+    const candidatePos = this.roadGraph.sampleSegment(player.segmentId, sNorm).worldPos;
+    if (vec3Distance(candidatePos, player.worldPos) < 260) return false;
     for (const other of this.agents) {
       if (other.id === agent.id) continue;
-      if (other.segmentId === player.segmentId && Math.abs(other.sNorm - sNorm) * pSeg.lengthM < 34) return false;
+      if (
+        other.segmentId === player.segmentId &&
+        Math.abs(other.sNorm - sNorm) * pSeg.lengthM < MIN_AI_SEPARATION_M
+      ) {
+        return false;
+      }
+      if (vec3Distance(other.worldPos, candidatePos) < MIN_AI_SEPARATION_M * 0.75) {
+        return false;
+      }
     }
     agent.segmentId = player.segmentId;
     agent.sNorm = sNorm;
@@ -990,7 +1055,7 @@ export class TrafficAISystem implements IAICollisionProbe {
     agent.targetNodeId = dir === 1 ? this.roadGraph.getGraph().nodes.at(-1)!.id : this.roadGraph.getGraph().nodes[0].id;
     agent.state = 'cruising';
     agent.stateAgeS = 0; agent.stuckS = 0; agent.farFromPlayerS = 0;
-    agent.conflictAgeS = 0; agent.clearWaitS = 0;
+    agent.conflictAgeS = 0; agent.clearWaitS = 0; agent.standoffS = 0;
     agent.targetBayId = null; agent.targetBaySNorm = null; agent.targetBaySegmentId = null;
     agent.reversing = false; agent.braking = false; agent.hazardLights = false;
     agent.speedMs = (agent.template.maxCruiseKmh / 3.6) * 0.7;

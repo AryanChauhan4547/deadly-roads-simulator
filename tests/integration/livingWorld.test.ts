@@ -40,7 +40,7 @@ describe('LivingWorldEngine (Headless Integration)', () => {
     });
 
     const initial = engine.getAIVehicles();
-    expect(initial.length).toBe(8);
+    expect(initial.length).toBe(5); // M5 de-cluster cap (requested 8)
 
     const playerFar = roadGraph.sampleSegment('seg-main-01', 0.02);
     const weather = makeWeather('clear');
@@ -73,11 +73,11 @@ describe('LivingWorldEngine (Headless Integration)', () => {
     const movedCount = after.filter(
       (agent, idx) => vec3Distance(agent.worldPos, initial[idx].worldPos) > 1.0,
     ).length;
-    expect(movedCount).toBeGreaterThanOrEqual(6);
+    expect(movedCount).toBeGreaterThanOrEqual(4);
 
     // Ensure no two AI collision hulls overlap/clip in world space
     const hulls = engine.getActiveHulls();
-    expect(hulls.length).toBe(8);
+    expect(hulls.length).toBe(5); // M5 de-cluster cap
     for (let i = 0; i < hulls.length; i++) {
       for (let j = i + 1; j < hulls.length; j++) {
         const dist = vec3Distance(hulls[i].worldPos, hulls[j].worldPos);
@@ -255,7 +255,7 @@ describe('LivingWorldEngine (Headless Integration)', () => {
     let sawWaitingBlocked = false;
     let sawRequestingRecovery = false;
 
-    for (let i = 0; i < 320; i++) {
+    for (let i = 0; i < 1600; i++) { // M5: sparser traffic starts farther from blockage
       const snaps = engine.update({
         dt: 0.1,
         playerPose: {

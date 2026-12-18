@@ -225,7 +225,7 @@ describe('HeavyVehiclePhysics, ComponentDamageSystem & RecoverySystem', () => {
     expect(stormDist).toBeGreaterThan(rainDist * 1.12);
   });
 
-  it('applies persistent component damage that degrades steering, braking, and engine output', () => {
+  it('M5 outer-damage-only: impacts dent the body but never reduce speed/power or immobilize', () => {
     const bus = new EventBus();
     const events: string[] = [];
     bus.on('vehicle:collision', () => events.push('collision'));
@@ -233,124 +233,120 @@ describe('HeavyVehiclePhysics, ComponentDamageSystem & RecoverySystem', () => {
     const damage = new ComponentDamageSystem(truckSpec, bus);
     damage.stepClock(0.2, 0, 120);
 
-    // Front-left impact hitting wheel_fl, suspension_fl, steering, brakes, engine
-    const frontLeftImpact = damage.processImpact(
-      { x: -1.0, y: 2840.7, z: 10 },
-      { x: -0.95, y: 0.7, z: truckSpec.axles[0].zOffsetM },
-      { x: 0.4, y: 0, z: -0.9 },
-      24000,
-      'boulder',
-    );
-    expect(frontLeftImpact).not.toBeNull();
-    expect(events.length).toBe(1);
-
-    damage.stepClock(0.2, 0, 120);
-    // Second heavy frontal impact to push engine below 60% for misfire & severe degradation
-    damage.processImpact(
-      { x: 0, y: 2840.8, z: 12 },
-      { x: 0, y: 0.8, z: truckSpec.lengthM * 0.46 },
-      { x: 0, y: 0, z: -1 },
-      32000,
-      'rock-wall',
-    );
-
-    const mods = damage.getModifiers();
-    const state = damage.getState();
-
-    expect(state.overallPct).toBeLessThan(85);
-    expect(state.components.steering).toBeLessThan(0.85);
-    expect(state.components.brakes).toBeLessThan(0.85);
-    expect(state.components.engine).toBeLessThan(0.6);
-    expect(mods.steeringLockMultiplier).toBeLessThan(1);
-    expect(Math.abs(mods.steeringPullRad)).toBeGreaterThan(0);
-    expect(mods.brakeClampingMultiplier).toBeLessThan(1);
-    expect(mods.engineTorqueMultiplier).toBeLessThan(0.8);
-
-    // Misfire triggers intermittently across simTime when engine < 0.6
-    let misfireObserved = mods.engineMisfireActive;
-    for (let i = 0; i < 60 && !misfireObserved; i++) {
-      damage.stepClock(0.05, 0, 120);
-      misfireObserved = damage.getModifiers().engineMisfireActive;
+    // Repeated heavy frontal / wheel impacts that previously destroyed
+    // engine, steering, brakes and wheels
+    for (let hit = 0; hit < 6; hit++) {
+      damage.stepClock(0.2, 0, 120);
+      const impact = damage.processImpact(
+        { x: -1.0, y: 2840.7, z: 10 },
+        { x: -0.95, y: 0.7, z: truckSpec.axles[0].zOffsetM },
+        { x: 0.4, y: 0, z: -0.9 },
+        40000,
+        'boulder',
+      );
+      expect(impact).not.toBeNull();
+      // Only outer/visual components are ever affected
+      for (const id of impact!.affectedComponents) {
+        expect(['chassis', 'windshield', 'headlights']).toContain(id);
+      }
     }
-    expect(misfireObserved).toBe(true);
+    expect(events.length).toBe(6);
 
-    // Persistent serialization / restoration
+    const state = damage.getState();
+    // Outer visual damage is real and persistent
+    expect(state.overallPct).toBeLessThan(100);
+    expect(state.components.chassis).toBeLessThan(1);
+    expect(state.deformHits.length).toBe(6);
+    // Internal components never degrade
+    expect(state.components.engine).toBe(1);
+    expect(state.components.steering).toBe(1);
+    expect(state.components.brakes).toBe(1);
+    expect(state.components.wheel_fl).toBe(1);
+    expect(state.components.suspension_fl).toBe(1);
+
+    // Modifiers fully neutral: no torque/steering/brake/traction loss, no misfire
+    for (let i = 0; i < 30; i++) {
+      damage.stepClock(0.05, 0, 120);
+      const mods = damage.getModifiers();
+      expect(mods.engineTorqueMultiplier).toBe(1);
+      expect(mods.engineMisfireActive).toBe(false);
+      expect(mods.steeringLockMultiplier).toBe(1);
+      expect(mods.steeringPullRad).toBe(0);
+      expect(mods.brakeClampingMultiplier).toBe(1);
+      expect(mods.wheelTractionMultipliers.every((m) => m === 1)).toBe(true);
+      expect(mods.wheelDragMultipliers.every((m) => m === 1)).toBe(true);
+      expect(mods.suspensionStiffnessMultipliers.every((m) => m === 1)).toBe(true);
+    }
+
+    // Persistence: outer damage + deform hits survive, internal stays healed
     const restored = new ComponentDamageSystem(truckSpec);
     restored.loadState(state);
     expect(restored.getState().overallPct).toBe(state.overallPct);
-    expect(restored.getState().components.engine).toBe(state.components.engine);
     expect(restored.getState().deformHits.length).toBe(state.deformHits.length);
+    expect(restored.getState().components.engine).toBe(1);
 
-    // Verify damaged brakes increase stopping distance in HeavyVehiclePhysics
+    // Pre-M5 save with a destroyed engine heals internal damage on load
+    const legacy = new ComponentDamageSystem(truckSpec);
+    legacy.loadState({
+      ...state,
+      components: { ...state.components, engine: 0, steering: 0.1, brakes: 0 },
+    });
+    expect(legacy.getState().components.engine).toBe(1);
+    expect(legacy.getModifiers().engineTorqueMultiplier).toBe(1);
+
+    // Driving proof: heavily "damaged" truck accelerates and brakes
+    // identically to a healthy one (damage does not affect speed/power)
     const { env } = createFlatRoadEnv('clear', 'tarmac');
+    const runDriveCycle = (phys: HeavyVehiclePhysics) => {
+      phys.placeAtWorldPose(
+        { x: 0, y: 2840.25, z: 0 },
+        { x: 0, y: 0, z: 0, w: 1 },
+        { x: 0, y: 0, z: 0 },
+      );
+      let topSpeedKmh = 0;
+      for (let i = 0; i < 240; i++) {
+        const t = phys.step(1 / 60, { throttle: 1, brake: 0, steer: 0, horn: false }, env);
+        topSpeedKmh = Math.max(topSpeedKmh, t.speedKmh);
+      }
+      const brakeStartZ = phys.getWorldPosition().z;
+      for (let i = 0; i < 400; i++) {
+        const t = phys.step(
+          1 / 60,
+          { throttle: 0, brake: 1, steer: 0, horn: false, autoShiftAssist: false },
+          env,
+        );
+        if (t.speedKmh < 0.5) break;
+      }
+      return { topSpeedKmh, stopDist: phys.getWorldPosition().z - brakeStartZ };
+    };
     const healthyPhys = new HeavyVehiclePhysics(truckSpec);
-    healthyPhys.placeAtWorldPose(
-      { x: 0, y: 2840.25, z: 0 },
-      { x: 0, y: 0, z: 0, w: 1 },
-      { x: 0, y: 0, z: 0 },
-    );
+    const healthy = runDriveCycle(healthyPhys);
     const damagedPhys = new HeavyVehiclePhysics(truckSpec, { damageSystem: restored });
-    damagedPhys.placeAtWorldPose(
-      { x: 0, y: 2840.25, z: 0 },
-      { x: 0, y: 0, z: 0, w: 1 },
-      { x: 0, y: 0, z: 0 },
-    );
+    const damaged = runDriveCycle(damagedPhys);
+    expect(damaged.topSpeedKmh).toBeCloseTo(healthy.topSpeedKmh, 5);
+    expect(damaged.stopDist).toBeCloseTo(healthy.stopDist, 5);
+    expect(damagedPhys.getTelemetry().immobilized).toBe(false);
 
-    // Accelerate healthy to target speed, copy same braking test using a healthy accel then damaged brakes
-    for (let i = 0; i < 240; i++) {
-      healthyPhys.step(1 / 60, { throttle: 1, brake: 0, steer: 0, horn: false }, env);
+    // Damage alone never immobilizes via RecoverySystem (engine_destroyed off)
+    const recovery = new RecoverySystem(new EventBus());
+    const sampler = createHimalayanRoadGraphSampler();
+    const sample = sampler.sampleSegment('seg-main-02', 0.5);
+    const telemetry = {
+      ...damagedPhys.getTelemetry(),
+      speedKmh: 0,
+      cliffEdgeDistM: 1.2,
+      fuelPct: 80,
+      rollDeg: 0,
+      pitchDeg: 0,
+    };
+    for (let i = 0; i < 30; i++) {
+      recovery.update(0.1, telemetry, sample.worldPos, sample, damagedPhys);
     }
-    const healthyStart = healthyPhys.getWorldPosition().z;
-    for (let i = 0; i < 400; i++) {
-      const t = healthyPhys.step(
-        1 / 60,
-        { throttle: 0, brake: 1, steer: 0, horn: false, autoShiftAssist: false },
-        env,
-      );
-      if (t.speedKmh < 0.5) break;
-    }
-    const healthyStopDist = healthyPhys.getWorldPosition().z - healthyStart;
-
-    // Now simulate identical healthy run then inject severe brake damage right before braking
-    const brakeDamage = new ComponentDamageSystem(truckSpec);
-    for (let hit = 0; hit < 3; hit++) {
-      brakeDamage.stepClock(0.2, 0, 120);
-      brakeDamage.processImpact(
-        { x: 0, y: 2842.0, z: -2 },
-        { x: 0, y: truckSpec.heightM * 0.7, z: -truckSpec.lengthM * 0.44 },
-        { x: 0, y: 0, z: 1 },
-        35000,
-        'rear-wall',
-      );
-    }
-    expect(brakeDamage.getModifiers().brakeClampingMultiplier).toBeLessThan(0.35);
-
-    const postImpactPhys = new HeavyVehiclePhysics(truckSpec);
-    postImpactPhys.placeAtWorldPose(
-      { x: 0, y: 2840.25, z: 0 },
-      { x: 0, y: 0, z: 0, w: 1 },
-      { x: 0, y: 0, z: 0 },
-    );
-    for (let i = 0; i < 240; i++) {
-      postImpactPhys.step(1 / 60, { throttle: 1, brake: 0, steer: 0, horn: false }, env);
-    }
-    postImpactPhys.damageSystem.loadState(brakeDamage.getState());
-    const dmgStart = postImpactPhys.getWorldPosition().z;
-    for (let i = 0; i < 400; i++) {
-      const t = postImpactPhys.step(
-        1 / 60,
-        { throttle: 0, brake: 1, steer: 0, horn: false, autoShiftAssist: false },
-        env,
-      );
-      if (t.speedKmh < 0.5) break;
-    }
-    const damagedStopDist = postImpactPhys.getWorldPosition().z - dmgStart;
-
-    expect(damagedStopDist).toBeGreaterThan(healthyStopDist * 1.25);
+    expect(recovery.getStatus().immobilized).toBe(false);
+    expect(recovery.getStatus().reason).toBeNull();
 
     healthyPhys.dispose();
     damagedPhys.dispose();
-    postImpactPhys.dispose();
   });
 
   it('immobilizes on cliff-fall or overturn without auto-reset, and recovers via winch or tow preserving damage & fuel', () => {

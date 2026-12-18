@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "maxActiveTrafficAgents": 8,
+  "maxActiveTrafficAgents": 5,
   "conflictDetectionDistanceM": 95,
-  "platoonFollowDistanceM": 20,
+  "platoonFollowDistanceM": 30,
   "visibilitySlowdownFactor": 0.45,
   "deadEndRockfallClearTimeoutS": 25,
   "pedestriansPerVillage": 4,

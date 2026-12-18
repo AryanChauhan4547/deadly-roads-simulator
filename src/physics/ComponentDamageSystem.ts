@@ -17,6 +17,41 @@ function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v));
 }
 
+/**
+ * M5 outer-damage-only (Aryan playtest, 2026-12-18): engine/internal
+ * damage is OFF. No engine destruction, no powertrain failure, no
+ * speed/power/steering/brake reduction and no immobilization from damage.
+ * Only outer visual damage remains: body panels (chassis), cracked
+ * windshield, headlamp assembly, plus deform hits (dents/scratches).
+ *
+ * The full internal-damage model below is kept in code, gated by this
+ * flag — flip to true to restore mechanical degradation. While false:
+ * internal components never degrade (and are healed on save load),
+ * getModifiers() returns neutral values, and overallPct reflects the
+ * outer components only.
+ */
+export const INTERNAL_DAMAGE_ENABLED = false;
+
+/** Components that still take (visual-only) damage while internal is off. */
+export const OUTER_DAMAGE_COMPONENTS: readonly DamageComponentId[] = [
+  'chassis',
+  'windshield',
+  'headlights',
+];
+
+const OUTER_DAMAGE_SET = new Set<DamageComponentId>(OUTER_DAMAGE_COMPONENTS);
+
+/** Overall % from outer components only (what HUD/garage display in M5). */
+export function computeOuterDamagePct(
+  components: Record<DamageComponentId, number>,
+): number {
+  let sum = 0;
+  for (const id of OUTER_DAMAGE_COMPONENTS) {
+    sum += clamp(components[id] ?? 1, 0, 1);
+  }
+  return Math.round((sum / OUTER_DAMAGE_COMPONENTS.length) * 1000) / 10;
+}
+
 export interface ComponentDamageModifiers {
   steeringLockMultiplier: number;
   steeringPullRad: number;
@@ -72,6 +107,25 @@ export class ComponentDamageSystem {
           deformHits: [...initialState.deformHits],
         }
       : createDefaultVehicleDamageState(spec.airTankCapacityPsi);
+    this.sanitizeInternalComponents();
+  }
+
+  /**
+   * While internal damage is off, pin internal components to full health
+   * (heals saves written before M5) and report outer-only overall %.
+   */
+  private sanitizeInternalComponents(): void {
+    if (INTERNAL_DAMAGE_ENABLED) return;
+    for (const id of ALL_DAMAGE_COMPONENT_IDS) {
+      if (!OUTER_DAMAGE_SET.has(id)) this.state.components[id] = 1.0;
+    }
+    this.state.overallPct = computeOuterDamagePct(this.state.components);
+  }
+
+  private recomputeOverallPct(): void {
+    this.state.overallPct = INTERNAL_DAMAGE_ENABLED
+      ? computeOverallDamagePct(this.state.components, this.spec.axles.length)
+      : computeOuterDamagePct(this.state.components);
   }
 
   public setTotalMassKg(massKg: number): void {
@@ -154,7 +208,11 @@ export class ComponentDamageSystem {
     // Normalize impact severity by vehicle mass and impulse magnitude
     const deltaV = impulse / Math.max(4000, this.totalMassKg);
     const severity = clamp(Math.max((impulse - 800) / 36000, deltaV / 5.5), 0.02, 0.72);
-    const affected = this.mapImpactToComponents(localPos);
+    // M5: impacts only ever damage outer/visual components. Deform hits
+    // (dents, cracked glass) below still record for the visual system.
+    const affected = this.mapImpactToComponents(localPos).filter(
+      (id) => INTERNAL_DAMAGE_ENABLED || OUTER_DAMAGE_SET.has(id),
+    );
 
     for (let i = 0; i < affected.length; i++) {
       const compId = affected[i];
@@ -163,10 +221,7 @@ export class ComponentDamageSystem {
       this.state.components[compId] = clamp(cur - severity * weight, 0, 1);
     }
 
-    this.state.overallPct = computeOverallDamagePct(
-      this.state.components,
-      this.spec.axles.length,
-    );
+    this.recomputeOverallPct();
 
     if (this.state.deformHits.length >= MAX_STORED_DEFORM_HITS) {
       this.state.deformHits.shift();
@@ -260,6 +315,27 @@ export class ComponentDamageSystem {
   }
 
   public getModifiers(): ComponentDamageModifiers {
+    if (!INTERNAL_DAMAGE_ENABLED) {
+      // M5 outer-damage-only: damage must not affect speed, power,
+      // steering, braking, traction or suspension in any way. Headlamp
+      // dimming stays — it is purely visual.
+      const wheelCount = this.spec.axles.length * 2;
+      const headlightsHealth = clamp(this.state.components.headlights ?? 1, 0, 1);
+      return {
+        steeringLockMultiplier: 1,
+        steeringPullRad: 0,
+        brakeClampingMultiplier: 1,
+        engineTorqueMultiplier: 1,
+        engineMisfireActive: false,
+        headlightIntensityMultiplier: 0.2 + 0.8 * headlightsHealth,
+        suspensionStiffnessMultipliers: new Array(wheelCount).fill(1),
+        suspensionSagM: new Array(wheelCount).fill(0),
+        wheelTractionMultipliers: new Array(wheelCount).fill(1),
+        wheelDragMultipliers: new Array(wheelCount).fill(1),
+        wheelWobbleAmpsRad: new Array(wheelCount).fill(0),
+        wheelPullBias: 0,
+      };
+    }
     const c = this.state.components;
     const steeringHealth = clamp(c.steering ?? 1, 0, 1);
     const brakesHealth = clamp(c.brakes ?? 1, 0, 1);
@@ -376,14 +452,13 @@ export class ComponentDamageSystem {
           }))
         : [],
     };
+    // Heal any internal damage from pre-M5 saves; outer damage persists.
+    this.sanitizeInternalComponents();
   }
 
   public repairComponent(id: DamageComponentId): void {
     this.state.components[id] = 1.0;
-    this.state.overallPct = computeOverallDamagePct(
-      this.state.components,
-      this.spec.axles.length,
-    );
+    this.recomputeOverallPct();
     if (id === 'windshield' || id === 'chassis') {
       this.onDeformCallback?.(
         { x: 0, y: 0, z: 0 },

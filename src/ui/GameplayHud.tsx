@@ -649,7 +649,7 @@ export const GameplayHud: React.FC<GameplayHudProps> = ({
                 </span>
               </div>
               <div className="dr-mini-gauge">
-                <span className="dr-mini-gauge-label">Chassis</span>
+                <span className="dr-mini-gauge-label">Body</span>
                 <span
                   className={`dr-mini-gauge-val dr-mono${vehicle.damage.overallPct < 45 ? ' is-danger' : ''}`}
                 >

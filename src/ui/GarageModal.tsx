@@ -14,6 +14,10 @@ import type {
   VehicleDamageState,
   VehicleSpec,
 } from '../schemas/index.ts';
+import {
+  INTERNAL_DAMAGE_ENABLED,
+  OUTER_DAMAGE_COMPONENTS,
+} from '../physics/ComponentDamageSystem.ts';
 import type { FleetVehicle } from '../fleet/catalog.ts';
 import { estimateTopSpeedKmh } from '../fleet/fleetSpec.ts';
 import { computeDriverProgression } from './progression.ts';
@@ -52,7 +56,7 @@ const TWO_AXLE_EXCLUDED = new Set<DamageComponentId>([
 ]);
 
 const COMPONENT_LABELS: Record<DamageComponentId, string> = {
-  chassis: 'Chassis Frame',
+  chassis: 'Body Panels & Frame',
   engine: 'Diesel Engine',
   steering: 'Steering Rack',
   brakes: 'Air Brakes & Drums',
@@ -197,8 +201,13 @@ export const GarageModal: React.FC<GarageModalProps> = ({
   const missingLiters = ((100 - fuelPct) / 100) * activeVehicle.fuelCapacityL;
   const refuelCost = missingLiters > 0.2 ? Math.max(1, Math.ceil(missingLiters * economy.fuelCostPerLiter)) : 0;
 
+  // M5 outer-damage-only: internal components (engine/steering/brakes/…)
+  // never degrade, so don't list fake diagnostics or charge repairs for
+  // them. Only body/glass/headlamps are shown and repairable.
   const activeComponents = ALL_DAMAGE_COMPONENT_IDS.filter(
-    (id) => activeVehicle.axles.length >= 3 || !TWO_AXLE_EXCLUDED.has(id),
+    (id) =>
+      (INTERNAL_DAMAGE_ENABLED || OUTER_DAMAGE_COMPONENTS.includes(id)) &&
+      (activeVehicle.axles.length >= 3 || !TWO_AXLE_EXCLUDED.has(id)),
   );
 
   const totalRepairCost = activeComponents.reduce((sum, id) => {
@@ -571,7 +580,7 @@ export const GarageModal: React.FC<GarageModalProps> = ({
 
               <div className="dr-row-between">
                 <div style={{ fontSize: '0.8em' }}>
-                  Overall Integrity:{' '}
+                  Body Condition:{' '}
                   <strong className="dr-mono">{Math.round(healthState.overallPct)}%</strong> · Power:{' '}
                   <strong className="dr-mono">{effectiveHp} HP</strong>
                 </div>

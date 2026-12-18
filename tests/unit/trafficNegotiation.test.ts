@@ -5,10 +5,21 @@ import { LivingWorldEngine } from '../../src/ai/LivingWorldEngine.ts';
 import {
   computeCurveGradientSpeedMs,
   computeFollowSpeedMs,
+  computeSidePassPlan,
+  evaluateSingleLaneConflict,
   keepLeftOffsetM,
+  maxSafeLateralOffsetM,
+  type NegotiableAgentState,
+  type OncomingTarget,
 } from '../../src/ai/PassingBayNegotiator.ts';
+import { MAX_ACTIVE_AI_AGENTS, MIN_AI_SEPARATION_M } from '../../src/ai/TrafficAISystem.ts';
 import { createHimalayanRoadGraphSampler } from '../../src/world/RoadGraphSampler.ts';
-import type { WeatherCatalogSpec, WeatherState } from '../../src/schemas/index.ts';
+import type {
+  RoadSample,
+  RoadSegment,
+  WeatherCatalogSpec,
+  WeatherState,
+} from '../../src/schemas/index.ts';
 
 const catalog = weatherPresetsJson as WeatherCatalogSpec;
 function weather(): WeatherState {
@@ -85,6 +96,176 @@ describe('traffic follow / curve / keep-left (M4)', () => {
     expect(ai.speedKmh).toBeLessThan(6);
     expect(ai.state).not.toBe('reversing_to_bay');
     expect(minGapM).toBeGreaterThan(4);
+    engine.dispose();
+  });
+});
+
+describe('M5 side-pass negotiation + de-cluster', () => {
+  function makeAgent(over: Partial<NegotiableAgentState> = {}): NegotiableAgentState {
+    return {
+      id: 'ai-01', segmentId: 'seg-test', sNorm: 0.5, direction: 1,
+      lengthM: 6.8, widthM: 2.35, speedMs: 4, maxCruiseMs: 9,
+      lateralOffsetM: 0, targetLateralOffsetM: 0, state: 'cruising',
+      targetBayId: null, targetBaySNorm: null, targetBaySegmentId: null,
+      targetBayWidthM: 3.6, targetBaySide: 'wall', braking: false,
+      hazardLights: false, flashingHeadlights: false, hornActive: false,
+      reversing: false, conflictAgeS: 2, clearWaitS: 0, standoffS: 0,
+      splineHistory: [], ...over,
+    };
+  }
+  function makeSample(widthM: number, cliffSide: RoadSample['cliffSide'] = 'right'): RoadSample {
+    return {
+      segmentId: 'seg-test', sNorm: 0.5, globalDistanceM: 0,
+      worldPos: { x: 0, y: 0, z: 0 }, tangent: { x: 0, y: 0, z: 1 },
+      right: { x: 1, y: 0, z: 0 }, normal: { x: 0, y: 1, z: 0 },
+      widthM, surface: 'gravel', cliffSide, isPassingBay: false,
+      activeBayId: null, slopeRad: 0, gradientPct: 0,
+    };
+  }
+  function makeSegment(bays: RoadSegment['passingBays'] = []): RoadSegment {
+    return {
+      id: 'seg-test', fromNodeId: 'n1', toNodeId: 'n2', name: 'Test',
+      isAlternateRoute: false, controlPoints: [], lengthM: 1000,
+      widthMinM: 2.8, widthMaxM: 4.2, widthProfile: [], surfaceProfile: [],
+      cliffSide: 'right', passingBays: bays, blindCornerZones: [],
+      rockfallZoneIds: [], allowTraffic: true,
+    };
+  }
+  function makePlayer(over: Partial<OncomingTarget> = {}): OncomingTarget {
+    return {
+      id: 'player', isPlayer: true, segmentId: 'seg-test', sNorm: 0.54,
+      direction: -1, speedMs: 3, lateralOffsetM: 0, inPassingBay: false,
+      lengthM: 8.2, widthM: 2.5, ...over,
+    };
+  }
+  const bayBehind = [{ id: 'bay-1', segmentId: 'seg-test', sNorm: 0.44, bayWidthM: 7.2, side: 'wall' as const, lengthM: 22 }];
+
+  it('side-pass geometry: feasible on typical width, impossible on narrowest', () => {
+    const wide = computeSidePassPlan({
+      roadWidthM: 3.6, cliffSide: 'right', agentDirection: 1,
+      agentWidthM: 2.35, oncomingWidthM: 2.5,
+      oncomingLateralOffsetM: 0, oncomingIsPlayer: true,
+    });
+    expect(wide.feasible).toBe(true);
+    expect(wide.targetLateralOffsetM).toBeLessThan(-1.2); // edges to its left (wall side)
+    const narrow = computeSidePassPlan({
+      roadWidthM: 3.0, cliffSide: 'right', agentDirection: 1,
+      agentWidthM: 2.35, oncomingWidthM: 2.5,
+      oncomingLateralOffsetM: 0, oncomingIsPlayer: true,
+    });
+    expect(narrow.feasible).toBe(false);
+    // Valley/cliff side offset is capped tight: body never past the lip
+    const valley = maxSafeLateralOffsetM({
+      roadWidthM: 3.6, vehicleWidthM: 2.35, sideSign: 1, cliffSide: 'right',
+    });
+    expect(valley).toBeLessThanOrEqual(3.6 / 2 + 0.35 - 2.35 / 2);
+  });
+
+  it('prefers side-pass over reversing when width allows, even with a bay behind', () => {
+    const decision = evaluateSingleLaneConflict({
+      agent: makeAgent({ standoffS: 30 }), // even after a long standoff
+      agentSample: makeSample(3.8),
+      segment: makeSegment(bayBehind),
+      oncoming: makePlayer(),
+      approachDistM: 40,
+    });
+    expect(decision.reversing).toBe(false);
+    expect(decision.nextState).toBe('signaling_conflict');
+    expect(decision.targetLateralOffsetM).toBeLessThan(-1.2); // edged over
+    expect(decision.targetSpeedMs).toBeGreaterThan(0); // crawling past
+  });
+
+  it('crawls past once both sides have edged over (separation sufficient)', () => {
+    const decision = evaluateSingleLaneConflict({
+      agent: makeAgent({ lateralOffsetM: -1.9, speedMs: 1.5 }),
+      agentSample: makeSample(3.8),
+      segment: makeSegment(bayBehind),
+      oncoming: makePlayer({ lateralOffsetM: 0.85, speedMs: 1.2 }),
+      approachDistM: 12,
+    });
+    expect(decision.reversing).toBe(false);
+    expect(decision.targetSpeedMs).toBeGreaterThan(0);
+    expect(decision.targetSpeedMs).toBeLessThanOrEqual(2.6);
+  });
+
+  it('never clips: stops edged-over when player stays centred at close range', () => {
+    const decision = evaluateSingleLaneConflict({
+      agent: makeAgent({ lateralOffsetM: -1.9, speedMs: 1.5 }),
+      agentSample: makeSample(3.8),
+      segment: makeSegment(bayBehind),
+      oncoming: makePlayer({ lateralOffsetM: 0, speedMs: 0 }),
+      approachDistM: 12,
+    });
+    expect(decision.targetSpeedMs).toBe(0);
+    expect(decision.reversing).toBe(false); // gives room first, no instant reverse
+    expect(decision.hazardLights).toBe(true);
+  });
+
+  it('reverses only as last resort: impossible width + proven standoff', () => {
+    const base = {
+      agentSample: makeSample(3.0),
+      segment: makeSegment(bayBehind),
+      oncoming: makePlayer({ speedMs: 0 }),
+      approachDistM: 30,
+    };
+    // No standoff yet: edge over and hold, do not reverse
+    const early = evaluateSingleLaneConflict({ ...base, agent: makeAgent({ standoffS: 0 }) });
+    expect(early.reversing).toBe(false);
+    expect(early.nextState).toBe('signaling_conflict');
+    expect(early.targetLateralOffsetM).toBeLessThan(0);
+    // Long stopped standoff on impossible width: reverse to bay behind
+    const late = evaluateSingleLaneConflict({
+      ...base,
+      agent: makeAgent({ standoffS: 10, state: 'signaling_conflict', speedMs: 0 }),
+    });
+    expect(late.reversing).toBe(true);
+    expect(late.nextState).toBe('reversing_to_bay');
+    expect(late.targetBayId).toBe('bay-1');
+  });
+
+  it('AI-vs-AI impossible width: lower ID holds, higher ID reverses after standoff', () => {
+    const oncomingAI = makePlayer({ id: 'ai-02', isPlayer: false, speedMs: 0, widthM: 2.35 });
+    const hold = evaluateSingleLaneConflict({
+      agent: makeAgent({ id: 'ai-01', standoffS: 10, state: 'signaling_conflict', speedMs: 0 }),
+      agentSample: makeSample(3.0),
+      segment: makeSegment(bayBehind),
+      oncoming: oncomingAI,
+      approachDistM: 25,
+    });
+    expect(hold.reversing).toBe(false);
+    const yieldDecision = evaluateSingleLaneConflict({
+      agent: makeAgent({ id: 'ai-03', standoffS: 10, state: 'signaling_conflict', speedMs: 0 }),
+      agentSample: makeSample(3.0),
+      segment: makeSegment(bayBehind),
+      oncoming: oncomingAI,
+      approachDistM: 25,
+    });
+    expect(yieldDecision.reversing).toBe(true);
+  });
+
+  it('caps active AI at 5 and spawns them separated, not clustered', () => {
+    const roadGraph = createHimalayanRoadGraphSampler();
+    const engine = new LivingWorldEngine({
+      scene: null, roadGraph, eventBus: new EventBus(), trafficCount: 12,
+    });
+    const agents = engine.getAIVehicles();
+    expect(agents.length).toBe(MAX_ACTIVE_AI_AGENTS);
+    expect(agents.length).toBeLessThanOrEqual(5);
+    for (let i = 0; i < agents.length; i++) {
+      for (let j = i + 1; j < agents.length; j++) {
+        const a = agents[i], b = agents[j];
+        if (a.segmentId === b.segmentId) {
+          const segLen = roadGraph.getSegmentActualLengthM(a.segmentId);
+          expect(Math.abs(a.sNorm - b.sNorm) * segLen).toBeGreaterThanOrEqual(MIN_AI_SEPARATION_M);
+        }
+        const d = Math.hypot(
+          a.worldPos.x - b.worldPos.x,
+          a.worldPos.y - b.worldPos.y,
+          a.worldPos.z - b.worldPos.z,
+        );
+        expect(d).toBeGreaterThan(90); // no spawn cluster (switchbacks aside)
+      }
+    }
     engine.dispose();
   });
 });
