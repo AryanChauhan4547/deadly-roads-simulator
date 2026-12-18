@@ -11,6 +11,7 @@ export class FixedTimestepLoop {
   private rafId: number | null = null;
   private lastRafTimeMs = 0;
   private lastRenderTimeMs = 0;
+  private nextCappedRenderTimeMs = 0;
   private accumulatorS = 0;
   private mobileFpsMode: MobileFpsMode = 60;
   private tickFn: FixedTickCallback | null = null;
@@ -21,6 +22,7 @@ export class FixedTimestepLoop {
   }
 
   public setMobileFpsMode(mode: MobileFpsMode): void {
+    if (this.mobileFpsMode !== mode) this.nextCappedRenderTimeMs = 0;
     this.mobileFpsMode = mode;
   }
 
@@ -39,15 +41,27 @@ export class FixedTimestepLoop {
     this.running = true;
     this.lastRafTimeMs = performance.now();
     this.lastRenderTimeMs = this.lastRafTimeMs;
+    this.nextCappedRenderTimeMs = 0;
     this.accumulatorS = 0;
 
     const step = (nowMs: number) => {
       if (!this.running) return;
       this.rafId = requestAnimationFrame(step);
 
-      const minIntervalMs = this.mobileFpsMode === 30 ? 1000 / 30 : 0;
-      if (minIntervalMs > 0 && nowMs - this.lastRenderTimeMs < minIntervalMs - 1.5) {
-        return;
+      if (this.mobileFpsMode === 30) {
+        const targetIntervalMs = 1000 / 30;
+        if (this.nextCappedRenderTimeMs === 0) {
+          this.nextCappedRenderTimeMs = this.lastRenderTimeMs + targetIntervalMs;
+        }
+        if (nowMs < this.nextCappedRenderTimeMs - 0.5) return;
+        // Advance the deadline, not the last observed callback. On a 75 Hz
+        // display that alternates 2 and 3 refreshes rather than locking to 25 Hz.
+        // Drop missed deadlines after a stall without rendering a catch-up burst.
+        const intervals = Math.max(
+          1,
+          Math.floor((nowMs - this.nextCappedRenderTimeMs + 0.5) / targetIntervalMs) + 1,
+        );
+        this.nextCappedRenderTimeMs += intervals * targetIntervalMs;
       }
 
       const rawDtS = Math.min(0.1, Math.max(0, (nowMs - this.lastRafTimeMs) / 1000));
