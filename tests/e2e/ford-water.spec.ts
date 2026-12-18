@@ -15,7 +15,7 @@ test('wading HUD reads measured water and disappears on dry land', async ({ page
   });
   await expect(depth).toBeVisible();
   await expect(depth).toBeInViewport();
-  await expect(depth).toContainText(/\b[34]\d cm\b/); // one of the two authored, shallow fords
+  await expect(depth.getByText(/^[34]\d cm$/)).toBeVisible(); // one of the two authored, shallow fords
   const sampled = await page.evaluate(() => window.__DEADLY_ROADS_DEBUG__!.getSnapshot().vehicle.waterImmersionM);
   expect(sampled).toBeGreaterThan(0.30);
   expect(sampled).toBeLessThan(0.50);
