@@ -7,6 +7,9 @@ export interface MainMenuProps {
   missions: readonly MissionSpec[];
   isPausedInGame?: boolean;
   onContinue: () => void;
+  onStartPractice?: () => void;
+  switching?: boolean;
+  launchError?: string | null;
   onStartMission: (missionId: string) => void;
   onOpenGarage: () => void;
   onOpenSettings: () => void;
@@ -32,6 +35,9 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   missions,
   isPausedInGame = false,
   onContinue,
+  onStartPractice,
+  switching = false,
+  launchError,
   onStartMission,
   onOpenGarage,
   onOpenSettings,
@@ -64,7 +70,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
 
   return (
     <div className="dr-menu-overlay" role="dialog" aria-modal="true" aria-label="Main Menu">
-      <div className="dr-menu-shell">
+      <div className="dr-menu-shell" inert={switching} aria-busy={switching}>
         <header className="dr-menu-header">
           <div className="dr-menu-kicker">Himalayan Vertical Slice · Zoji La Corridor</div>
           <h1 className="dr-menu-title">
@@ -212,6 +218,26 @@ export const MainMenu: React.FC<MainMenuProps> = ({
             </span>
             <span className="dr-badge">{freeRoamCompleted ? 'CLEARED' : 'OPEN'}</span>
           </button>
+          {onStartPractice && (
+            <button
+              type="button"
+              className="dr-mission-card-btn"
+              data-testid="btn-rainy-night"
+              onClick={onStartPractice}
+              disabled={switching}
+            >
+              <span className="dr-mission-index" aria-hidden="true">05</span>
+              <span className="dr-mission-card-body">
+                <span className="dr-mission-card-title">Rainy Night Practice</span>
+                <span className="dr-mission-card-sub">
+                  Baltal Depot · 21:30 · Your rig, headlights on. Your career is checkpointed;
+                  this drive is not saved. Esc or End practice returns to the menu.
+                </span>
+              </span>
+              <span className="dr-badge">{switching ? 'LOADING' : 'PRACTICE'}</span>
+            </button>
+          )}
+          {launchError && <p role="alert">{launchError}</p>}
         </nav>
 
         <aside className="dr-menu-side-col" aria-label="Fleet and Controls">

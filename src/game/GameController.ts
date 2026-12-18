@@ -1,3 +1,4 @@
+import { RainyNightPractice, type SessionJournal } from './RainyNightPractice.ts';
 import type { BootStage } from './bootStages.ts';
 import { RescueDispatch } from '../ai/RescueDispatch.ts';
 import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera';
@@ -88,6 +89,7 @@ export interface UIStateSnapshot {
   initialized: boolean;
   paused: boolean;
   inMenu: boolean;
+  practiceMode: boolean;
   saveGame: SaveGameV1;
   debugSnapshot: DeadlyRoadsDebugSnapshot;
   activeMission: MissionSpec;
@@ -114,7 +116,8 @@ export class GameController {
   private readonly onUiState: (state: UIStateSnapshot) => void;
 
   private readonly eventBus = new EventBus();
-  private readonly saveManager = new SaveManager();
+  private saveManager: SessionJournal = new SaveManager();
+  private practiceMode = false;
   private readonly inputManager = new InputManager();
   private readonly audio = new ProceduralAudioEngine();
   private readonly fixedLoop = new FixedTimestepLoop();
@@ -432,6 +435,7 @@ export class GameController {
       initialCargoKg,
       initialPassengers: initialPax,
       initialFuelPct: savedFuel,
+      initialHeadlights: this.practiceMode,
       initialDriveHand: custom.driveHand,
       installedUpgrades: custom.installedUpgrades,
     });
@@ -1078,6 +1082,7 @@ export class GameController {
       initialized: this.initialized,
       paused: this.paused,
       inMenu: this.inMenu,
+      practiceMode: this.practiceMode,
       saveGame: { ...this.saveGame },
       debugSnapshot: snap,
       activeMission,
@@ -1141,6 +1146,30 @@ export class GameController {
 
   public async unlockAudio(): Promise<void> {
     await this.audio.unlock();
+  }
+
+  /** Checkpoint once, then reuse the warmed renderer, Havok world and shader cache.
+   * From here on, every save/reset route uses only the separate practice journal.
+   * Exiting reloads the normal checkpoint, including its mission and weather. */
+  public async startRainyNightPractice(): Promise<void> {
+    if (!this.initialized || !this.inMenu || this.practiceMode) return;
+    await this.persistSaveNow();
+    if (this.disposed) return;
+    const primary = this.saveManager;
+    const practice = new RainyNightPractice(this.saveGame);
+    this.saveGame = await practice.load();
+    if (this.disposed) return;
+    this.saveManager = practice;
+    this.practiceMode = true;
+    void primary.dispose();
+    this.cameraMode = 'cab';
+    this.inputOverride = null;
+    this.weatherSystem.loadRockfallStates([]);
+    this.weatherSystem.setWeather(this.saveGame.weather);
+    this.weatherSystem.setTimeOfDay(this.saveGame.worldTimeHours);
+    // A career parked at the summit may have no depot physics tiles loaded.
+    this.chunkStreamer.preloadAround(this.saveGame.playerPose.worldPos);
+    this.startMission('mission-himalayan-free-roam');
   }
 
   public startMission(missionId: string): void {
@@ -1452,7 +1481,11 @@ export class GameController {
     this.saveGame.rescueCall = this.response.call && {...this.response.call};
     this.saveGame.activeRockfalls = snap.rockfalls;
     this.saveGame.activeMissionSnapshot = snap.missionState;
-    this.saveGame = await this.saveManager.save(this.saveGame);
+    const journal = this.saveManager;
+    const written = await journal.save(this.saveGame);
+    // A late completion from an older journal must never replace practice state.
+    if (this.disposed || journal !== this.saveManager) return;
+    this.saveGame = written;
     this.emitUiState();
   }
 

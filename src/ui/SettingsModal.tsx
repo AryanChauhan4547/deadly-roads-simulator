@@ -8,6 +8,7 @@ import type {
 } from '../schemas/index.ts';
 
 export interface SettingsModalProps {
+  practiceMode?: boolean;
   isOpen: boolean;
   activePreset: GraphicsPreset;
   mobileFpsMode: MobileFpsMode;
@@ -49,6 +50,7 @@ function formatClock(hours: number): string {
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
   isOpen,
+  practiceMode = false,
   activePreset,
   mobileFpsMode,
   weather,
@@ -420,8 +422,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
           </section>
 
-          {/* Persistence & PWA */}
-          <section className="dr-card">
+          {/* Practice has no persistent journal, even when settings change. */}
+          {practiceMode ? (
+            <section className="dr-card">
+              <div className="dr-menu-section-label">Temporary practice</div>
+              <p>Settings and driving progress here do not change your career.</p>
+            </section>
+          ) : <section className="dr-card">
             <div className="dr-row-between">
               <div>
                 <div className="dr-menu-section-label">Save Data (IndexedDB) &amp; App</div>
@@ -471,7 +478,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 )}
               </div>
             </div>
-          </section>
+          </section>}
         </div>
 
         <footer className="dr-modal-footer">

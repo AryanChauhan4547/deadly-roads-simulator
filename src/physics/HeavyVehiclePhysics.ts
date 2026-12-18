@@ -92,6 +92,7 @@ export interface HeavyVehiclePhysicsOptions {
   initialCargoKg?: number;
   initialPassengers?: number;
   initialFuelPct?: number;
+  initialHeadlights?: boolean;
   initialDriveHand?: DriveHand;
   installedUpgrades?: readonly GarageUpgradeId[];
 }
@@ -195,6 +196,7 @@ export class HeavyVehiclePhysics {
 
     this.cargoKg = Math.max(0, options.initialCargoKg ?? 0);
     this.passengerCount = Math.max(0, options.initialPassengers ?? 0);
+    this.headlights = options.initialHeadlights ?? false;
     this.fuelPct = clamp(options.initialFuelPct ?? 100, 0, 100);
     this.driveHand = options.initialDriveHand ?? spec.defaultDriveHand;
     this.awdEngaged = spec.drivetrain !== '4x2';

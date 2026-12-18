@@ -10,6 +10,7 @@ import type {
 } from '../schemas/index.ts';
 
 export interface GameplayHudProps {
+  practiceMode?: boolean;
   snapshot: DeadlyRoadsDebugSnapshot;
   activeMission: MissionSpec | null;
   vehicleSpec?: VehicleSpec | null;
@@ -111,6 +112,7 @@ export const GameplayHud: React.FC<GameplayHudProps> = ({
   onOpenGarage,
   onOpenSettings,
   onOpenMenu,
+  practiceMode = false,
   onOpenRecovery,
   onToggleAudioMute,
   onToggleLowRange,
@@ -219,7 +221,7 @@ export const GameplayHud: React.FC<GameplayHudProps> = ({
           <div className="dr-hud-divider" />
 
           <div className="dr-hud-metric">
-            <span className="dr-hud-metric-label">Weather &amp; Time</span>
+            <span className="dr-hud-metric-label">{practiceMode ? 'Practice · Weather & Time' : 'Weather & Time'}</span>
             <span className="dr-hud-metric-value dr-mono" data-testid="hud-weather-time">
               {WEATHER_LABELS[weather.id]} {weather.temperatureC?.toFixed(0)}°C · {formatClock24h(weather.timeOfDayHours)}
             </span>
@@ -331,9 +333,9 @@ export const GameplayHud: React.FC<GameplayHudProps> = ({
             className="dr-hud-icon-btn"
             data-testid="hud-menu-btn"
             onClick={onOpenMenu}
-            title="Pause / Menu (Esc)"
+            title={practiceMode ? "End temporary practice and return to the career menu (Esc)" : "Pause / Menu (Esc)"}
           >
-            Menu (Esc)
+            {practiceMode ? 'End practice (Esc)' : 'Menu (Esc)'}
           </button>
         </div>
       </div>

@@ -32,6 +32,8 @@ export const App: React.FC = () => {
   const [bootStage, setBootStage] = useState<BootStage>('journal');
   const [bootError, setBootError] = useState<string | null>(null);
 
+  const [switching, setSwitching] = useState(false);
+  const [launchError, setLaunchError] = useState<string | null>(null);
   const [garageOpen, setGarageOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [recoveryOpen, setRecoveryOpen] = useState(false);
@@ -72,9 +74,15 @@ export const App: React.FC = () => {
     };
   }, []);
 
+  const practiceMode = uiState?.practiceMode ?? false;
+  const goToMenu = useCallback(() => {
+    if (practiceMode) window.location.reload();
+    else controllerRef.current?.openMenu();
+  }, [practiceMode]);
+
   useEffect(() => {
     const onKeyDown = (ev: KeyboardEvent) => {
-      if (ev.repeat) return;
+      if (ev.repeat || switching) return;
       if (ev.code === 'F9') {
         ev.preventDefault();
         setInspectorOpen((v) => !v);
@@ -94,7 +102,7 @@ export const App: React.FC = () => {
         } else if (recoveryOpen && !uiState?.recoveryStatus.immobilized) {
           setRecoveryOpen(false);
         } else if (uiState && !uiState.inMenu) {
-          controllerRef.current?.openMenu();
+          goToMenu();
         } else if (uiState && uiState.inMenu) {
           controllerRef.current?.continueJourney();
         }
@@ -102,7 +110,7 @@ export const App: React.FC = () => {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [garageOpen, settingsOpen, recoveryOpen, uiState]);
+  }, [garageOpen, settingsOpen, recoveryOpen, uiState, goToMenu, switching]);
 
   const handleInstallPwa = useCallback(async () => {
     if (!installPrompt) return;
@@ -112,6 +120,18 @@ export const App: React.FC = () => {
   }, [installPrompt]);
 
   const ctrl = controllerRef.current;
+  const launchPractice = async () => {
+    if (!ctrl || !uiState || switching || practiceMode) return;
+    setSwitching(true);
+    setLaunchError(null);
+    try {
+      await ctrl.startRainyNightPractice();
+    } catch {
+      setLaunchError('Practice could not start. Reload to reopen your career checkpoint.');
+    } finally {
+      setSwitching(false);
+    }
+  };
 
   return (
     <div style={{ position: 'fixed', inset: 0, overflow: 'hidden', background: '#0b0d10' }}>
@@ -138,6 +158,7 @@ export const App: React.FC = () => {
           {!uiState.inMenu && (
             <>
               <GameplayHud
+                practiceMode={practiceMode}
                 snapshot={uiState.debugSnapshot}
                 activeMission={uiState.activeMission}
                 vehicleSpec={uiState.activeVehicle}
@@ -160,7 +181,7 @@ export const App: React.FC = () => {
                   ctrl?.setPaused(true);
                   setSettingsOpen(true);
                 }}
-                onOpenMenu={() => ctrl?.openMenu()}
+                onOpenMenu={goToMenu}
                 onOpenRecovery={() => setRecoveryOpen(true)}
                 onToggleAudioMute={() => ctrl?.toggleAudioMute()}
                 onToggleLowRange={() => ctrl?.triggerDiscreteAction('toggle_low_range')}
@@ -172,7 +193,7 @@ export const App: React.FC = () => {
                 onToggleWipers={() => ctrl?.triggerDiscreteAction('toggle_wipers')}
                 onToggleDoors={() => ctrl?.triggerDiscreteAction('toggle_doors')}
                 onToggleDriveHand={() => ctrl?.triggerDiscreteAction('toggle_drive_hand')}
-                onDismissMissionToMenu={() => ctrl?.openMenu()}
+                onDismissMissionToMenu={goToMenu}
                 onRestartMission={() => ctrl?.startMission(uiState.activeMission.id)}
               />
 
@@ -198,6 +219,9 @@ export const App: React.FC = () => {
               missions={MISSIONS_CATALOG}
               isPausedInGame={uiState.debugSnapshot.missionState.elapsedS > 1}
               onContinue={() => ctrl?.continueJourney()}
+              onStartPractice={() => { void launchPractice(); }}
+              switching={switching}
+              launchError={launchError}
               onStartMission={(id) => ctrl?.startMission(id)}
               onOpenGarage={() => setGarageOpen(true)}
               onOpenSettings={() => setSettingsOpen(true)}
@@ -222,6 +246,7 @@ export const App: React.FC = () => {
           />
 
           <SettingsModal
+            practiceMode={practiceMode}
             isOpen={settingsOpen}
             activePreset={uiState.saveGame.selectedPreset}
             mobileFpsMode={uiState.saveGame.mobileFpsMode}
