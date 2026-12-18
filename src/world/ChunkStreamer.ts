@@ -45,7 +45,20 @@ export class ChunkStreamer {
     this.activePhysicsRadiusM = options.activePhysicsRadiusM ?? 480;
     this.midLodRadiusM = options.midLodRadiusM ?? 820;
     this.vistaRadiusM = options.vistaRadiusM ?? 1300;
-    this.vegetationDensity = options.vegetationDensity ?? 0.85;
+    this.vegetationDensity = ChunkStreamer.floorVegetationDensity(
+      options.vegetationDensity ?? 0.85,
+    );
+  }
+
+  /**
+   * M6: floor the vegetation density at 0.5. The Low preset's 0.25 left
+   * the roadside visibly barren (sparse triangles, no ground cover) in
+   * the M6 before shots; thin-instanced props are cheap enough that
+   * near-field cover is worth more than the saved instances. Presets at
+   * or above the floor are untouched.
+   */
+  private static floorVegetationDensity(density: number): number {
+    return Math.max(0.5, Math.min(1.5, density));
   }
 
   public get activeChunkCount(): number {
@@ -73,7 +86,7 @@ export class ChunkStreamer {
   }
 
   public setVegetationDensity(density: number, rebuildLoaded = false): void {
-    const clamped = Math.max(0.1, Math.min(1.5, density));
+    const clamped = ChunkStreamer.floorVegetationDensity(density);
     if (Math.abs(clamped - this.vegetationDensity) < 0.02) return;
     this.vegetationDensity = clamped;
     if (rebuildLoaded) {

@@ -153,23 +153,30 @@ export class TerrainChunkBuilder {
         let b = 0.32;
         const innerSide = wy > info.roadY + 0.15;
 
-        if (info.isRoad || info.distToRoadEdgeM < 0.9) {
+        if (info.isRoad || info.distToRoadEdgeM < 2.4) {
           // distToRoadEdgeM is negative inside the road: depth from the edge.
           const depthFromEdge = clamp(-info.distToRoadEdgeM, 0, 2.6);
           const rutBand = info.isRoad
-            ? Math.exp(-Math.pow((depthFromEdge - 0.85) / 0.32, 2))
+            ? Math.exp(-Math.pow((depthFromEdge - 0.85) / 0.3, 2))
             : 0;
           // Dark compacted edge band + pale loose crown: this contrast pair
           // is what makes the shelf read as a road against the cliff.
-          const edgeBand = info.isRoad ? Math.exp(-Math.pow(depthFromEdge / 0.3, 2)) : 0;
+          const edgeBand = info.isRoad ? Math.exp(-Math.pow(depthFromEdge / 0.34, 2)) : 0;
           const crown = info.isRoad ? clamp01((depthFromEdge - 1.25) / 0.8) : 0;
-          const shoulderFade = info.isRoad ? 1 : clamp01(1 - info.distToRoadEdgeM / 0.9);
+          // M6 shoulder: 2.4 m apron with a noise-wobbled boundary so the
+          // road melts into the slope instead of ending in a hard ribbon
+          // edge. Wobble wavelength ~7 m (meso) breaks the straight line.
+          const wobbledDist = info.distToRoadEdgeM + meso * 1.1 + macro * 0.5;
+          const shoulderT = info.isRoad
+            ? 0
+            : clamp01(wobbledDist / 2.4);
+          const shoulderFade = 1 - shoulderT * shoulderT * (3 - 2 * shoulderT);
 
           if (info.surface === 'mud') {
-            r = 0.31 + meso * 0.025;
-            g = 0.22 + meso * 0.02;
-            b = 0.15 + meso * 0.012;
-            const rutDark = 1 - rutBand * 0.42; // wet, churned wheel lines
+            r = 0.34 + meso * 0.03;
+            g = 0.225 + meso * 0.022;
+            b = 0.14 + meso * 0.012;
+            const rutDark = 1 - rutBand * 0.52; // wet, churned wheel lines
             r *= rutDark;
             g *= rutDark;
             b *= 1 - rutBand * 0.34;
@@ -186,41 +193,49 @@ export class TerrainChunkBuilder {
             g += edgeLine * 0.29;
             b += edgeLine * 0.24;
           } else if (info.surface === 'rock') {
-            r = 0.48 + meso * 0.03;
-            g = 0.45 + meso * 0.03;
-            b = 0.4 + meso * 0.025;
-            const rutDark = 1 - rutBand * 0.18;
+            r = 0.46 + meso * 0.035;
+            g = 0.42 + meso * 0.03;
+            b = 0.355 + meso * 0.025;
+            const rutDark = 1 - rutBand * 0.3;
             r *= rutDark;
             g *= rutDark;
             b *= rutDark;
           } else {
-            // gravel: warm pale dust crown, darker compacted wheel lines
-            r = 0.57 + meso * 0.035 + macro * 0.02;
-            g = 0.49 + meso * 0.03 + macro * 0.015;
-            b = 0.38 + meso * 0.022;
-            const rutDark = 1 - rutBand * 0.38;
+            // gravel: saturated warm ochre (M6; was pale beige 0.57/0.49/
+            // 0.38 which washed to cream under sun+ACES), dark wheel ruts.
+            r = 0.6 + meso * 0.045 + macro * 0.03;
+            g = 0.455 + meso * 0.035 + macro * 0.02;
+            b = 0.3 + meso * 0.022;
+            const rutDark = 1 - rutBand * 0.5;
             r *= rutDark;
-            g *= rutDark * 0.98;
-            b *= 1 - rutBand * 0.28;
+            g *= rutDark * 0.97;
+            b *= 1 - rutBand * 0.36;
           }
-          const edgeDark = 1 - edgeBand * 0.34;
+          const edgeDark = 1 - edgeBand * 0.46;
           r *= edgeDark;
           g *= edgeDark;
-          b *= 1 - edgeBand * 0.28;
-          const crownPale = 1 + crown * 0.09;
+          b *= 1 - edgeBand * 0.36;
+          const crownPale = 1 + crown * 0.07;
           r *= crownPale;
           g *= crownPale;
-          b *= 1 + crown * 0.05;
+          b *= 1 + crown * 0.04;
 
           if (!info.isRoad) {
-            // Shoulder apron: pale gravel outside, dark damp ditch line on
-            // the inner (cut) side where drainage actually runs.
-            const apronR = innerSide ? 0.3 : 0.5;
-            const apronG = innerSide ? 0.28 : 0.46;
-            const apronB = innerSide ? 0.22 : 0.39;
-            r = lerp(apronR + meso * 0.02, r, shoulderFade);
-            g = lerp(apronG + meso * 0.02, g, shoulderFade);
-            b = lerp(apronB + meso * 0.015, b, shoulderFade);
+            // Shoulder apron grading into terrain tones by 2.4 m: dark
+            // damp ditch soil on the inner (cut) side, ochre scree berm
+            // on the cliff side with a pale loose-gravel ridge ~0.4 m out.
+            const apronR = innerSide ? 0.235 : 0.35;
+            const apronG = innerSide ? 0.215 : 0.315;
+            const apronB = innerSide ? 0.16 : 0.255;
+            r = lerp(apronR + meso * 0.03, r, shoulderFade);
+            g = lerp(apronG + meso * 0.026, g, shoulderFade);
+            b = lerp(apronB + meso * 0.018, b, shoulderFade);
+            if (!innerSide) {
+              const berm = Math.exp(-Math.pow((info.distToRoadEdgeM - 0.42) / 0.34, 2));
+              r += berm * 0.07;
+              g += berm * 0.055;
+              b += berm * 0.035;
+            }
           }
         } else {
           const hDx = this.heightField.sampleGroundHeight(wx + 3, wz) - wy;
@@ -239,51 +254,53 @@ export class TerrainChunkBuilder {
           const scree = clamp01(1 - Math.abs(slope - 0.55) / 0.48);
           // Vertical gully streaks down steep faces (noise stretched in Y).
           const gully = clamp01((-fbm2D((wx + wz) * 0.016, wy * 0.0035, 2) - 0.06) * 1.9);
-          // M5: darker, higher-contrast cliff rock so valley walls read
-          // as geology instead of pale washed slopes.
+          // M6: darker cool grey-brown cliff with saturated strata swing
+          // (warm ochre beds vs cool grey beds) so walls read as geology
+          // against the warm road instead of one pale beige mass.
           const rockLum =
-            0.3 + meso * 0.05 + macro * 0.042 - steep * 0.1 + scree * 0.095;
-          r = rockLum * (0.9 + band * 0.24 + bandFine * 0.09 + rust * 0.42);
-          g = rockLum * (0.93 + band * 0.08 + bandFine * 0.04 + rust * 0.09);
-          b = rockLum * (1.07 - band * 0.14 - bandFine * 0.05 - rust * 0.24);
-          const gullyDark = 1 - gully * steep * 0.46;
+            0.345 + meso * 0.06 + macro * 0.05 - steep * 0.115 + scree * 0.1;
+          r = rockLum * (0.88 + band * 0.24 + bandFine * 0.09 + rust * 0.34);
+          g = rockLum * (0.9 + band * 0.1 + bandFine * 0.05 + rust * 0.12);
+          b = rockLum * (1.12 - band * 0.2 - bandFine * 0.07 - rust * 0.3);
+          const gullyAmt = gully * clamp01((slope - 0.42) / 0.85);
+          const gullyDark = 1 - gullyAmt * 0.55;
           r *= gullyDark;
           g *= gullyDark;
-          b *= 1 - gully * steep * 0.3;
+          b *= 1 - gullyAmt * 0.38;
 
           // Alpine grass / dry scrub on gentler ground, patchy by moisture,
           // yellowing and thinning toward the snowline.
           const altitudeFade = clamp01(1 - (wy - 3260) / 300);
           const grassMask =
-            clamp01(1 - slope / 0.62) *
+            clamp01(1 - slope / 0.78) *
             altitudeFade *
-            clamp01(moisture * 1.7 + 0.62) *
-            clamp01(info.distToRoadEdgeM / 3.5);
+            clamp01(moisture * 1.7 + 0.72) *
+            clamp01((info.distToRoadEdgeM - 1.2) / 3.5);
           if (grassMask > 0.01) {
             const dry = clamp01((wy - 3060) / 340) * 0.65 + clamp01(meso * 1.4 + 0.2) * 0.35;
-            r = lerp(r, lerp(0.14, 0.4, dry), grassMask * 0.92);
-            g = lerp(g, lerp(0.36, 0.4, dry), grassMask * 0.92);
-            b = lerp(b, lerp(0.11, 0.19, dry), grassMask * 0.92);
+            r = lerp(r, lerp(0.095, 0.43, dry), grassMask * 0.96);
+            g = lerp(g, lerp(0.34, 0.39, dry), grassMask * 0.96);
+            b = lerp(b, lerp(0.085, 0.17, dry), grassMask * 0.96);
           }
           // Olive scrub clinging to moderate slopes below the grass line.
           const scrubMask =
-            clamp01(1 - Math.abs(slope - 0.72) / 0.52) *
+            clamp01(1 - Math.abs(slope - 0.72) / 0.58) *
             altitudeFade *
-            clamp01(moisture * 1.5 + 0.35) *
-            clamp01(info.distToRoadEdgeM / 4);
+            clamp01(moisture * 1.5 + 0.45) *
+            clamp01((info.distToRoadEdgeM - 1.2) / 4);
           if (scrubMask > 0.01) {
-            r = lerp(r, 0.29, scrubMask * 0.5);
-            g = lerp(g, 0.34, scrubMask * 0.5);
-            b = lerp(b, 0.19, scrubMask * 0.5);
+            r = lerp(r, 0.26, scrubMask * 0.62);
+            g = lerp(g, 0.33, scrubMask * 0.62);
+            b = lerp(b, 0.15, scrubMask * 0.62);
           }
 
           // Valley floor far below the shelf: deep forest-green tint, then
           // pale riverine gravel with teal wet patches at the gorge bottom.
           if (relY < -110 && slope < 0.85) {
             const forest = clamp01((-relY - 110) / 130) * clamp01(moisture * 1.6 + 0.7);
-            r = lerp(r, 0.15, forest * 0.72);
-            g = lerp(g, 0.27, forest * 0.72);
-            b = lerp(b, 0.16, forest * 0.72);
+            r = lerp(r, 0.1, forest * 0.8);
+            g = lerp(g, 0.25, forest * 0.8);
+            b = lerp(b, 0.12, forest * 0.8);
           }
           if (relY < -245 && slope < 0.5) {
             const river = clamp01((-relY - 245) / 70);
@@ -295,18 +312,18 @@ export class TerrainChunkBuilder {
 
           // Road-edge definition beyond the shoulder: dark drainage ditch
           // on the inner cut, pale scree lip on the cliff side.
-          if (info.distToRoadEdgeM < 3.6) {
+          if (info.distToRoadEdgeM < 5.2) {
             if (innerSide) {
               const ditch =
-                Math.exp(-Math.pow((info.distToRoadEdgeM - 1.25) / 0.55, 2)) * 0.75;
-              r = lerp(r, 0.23, ditch);
-              g = lerp(g, 0.22, ditch);
-              b = lerp(b, 0.16, ditch);
+                Math.exp(-Math.pow((info.distToRoadEdgeM - 3.0) / 0.85, 2)) * 0.7;
+              r = lerp(r, 0.2, ditch);
+              g = lerp(g, 0.19, ditch);
+              b = lerp(b, 0.135, ditch);
             } else {
-              const lip = clamp01(1 - (info.distToRoadEdgeM - 0.9) / 2.2) * 0.55;
-              r = lerp(r, 0.52, lip);
-              g = lerp(g, 0.48, lip);
-              b = lerp(b, 0.41, lip);
+              const lip = clamp01(1 - (info.distToRoadEdgeM - 2.4) / 2.4) * 0.5;
+              r = lerp(r, 0.47, lip);
+              g = lerp(g, 0.42, lip);
+              b = lerp(b, 0.34, lip);
             }
           }
 
@@ -318,12 +335,24 @@ export class TerrainChunkBuilder {
             clamp01((wy - snowline) / 175) * clamp01(1.3 - slope * 0.88);
           if (snowMask > 0.01) {
             const fresh = clamp01(snowMask * 1.7 - 0.4);
-            r = lerp(r, lerp(0.6, 0.89, fresh), snowMask * 0.9);
-            g = lerp(g, lerp(0.68, 0.91, fresh), snowMask * 0.9);
-            b = lerp(b, lerp(0.84, 0.96, fresh), snowMask * 0.9);
+            r = lerp(r, lerp(0.64, 0.92, fresh), snowMask * 0.92);
+            g = lerp(g, lerp(0.71, 0.94, fresh), snowMask * 0.92);
+            b = lerp(b, lerp(0.86, 0.98, fresh), snowMask * 0.92);
           }
         }
 
+        if (lodLevel > 0 && !info.isRoad) {
+          // Distant chunks: pre-compensate aerial/fog wash with extra
+          // saturation + contrast so ridges keep rock/grass/snow identity
+          // instead of collapsing to one flat blue-grey (fog itself is
+          // owned by the sky/lighting track).
+          const sat = lodLevel === 1 ? 1.18 : 1.38;
+          const lum = r * 0.299 + g * 0.587 + b * 0.114;
+          const contrast = lodLevel === 1 ? 1.06 : 1.14;
+          r = (lum + (r - lum) * sat) * contrast;
+          g = (lum + (g - lum) * sat) * contrast;
+          b = (lum + (b - lum) * sat) * contrast;
+        }
         colors[vIdx * 4] = clamp01(r);
         colors[vIdx * 4 + 1] = clamp01(g);
         colors[vIdx * 4 + 2] = clamp01(b);
@@ -332,10 +361,10 @@ export class TerrainChunkBuilder {
           // Warm boost compensates texture x vertex-color double darkening on
           // the driving surface. Slightly reduced from 1.65/1.46/1.24 so the
           // pale gravel crown doesn't clip under ACES tone mapping.
-          const tint = 1 + 0.05 * fbm2D(wx * 0.35, wz * 0.35, 2);
-          colors[vIdx * 4] *= 1.5 * tint;
-          colors[vIdx * 4 + 1] *= 1.36 * tint;
-          colors[vIdx * 4 + 2] *= 1.18 * tint;
+          const tint = 1 + 0.06 * fbm2D(wx * 0.35, wz * 0.35, 2);
+          colors[vIdx * 4] *= 1.42 * tint;
+          colors[vIdx * 4 + 1] *= 1.3 * tint;
+          colors[vIdx * 4 + 2] *= 1.1 * tint;
         }
         return vIdx;
     };
@@ -759,7 +788,7 @@ export class TerrainChunkBuilder {
       // Never encroach on the driving shelf: clearance scales with size.
       if (info.isRoad || info.distToRoadEdgeM < 1.15 + scale * 0.85) continue;
       const bSlope = slopeAt(p.wx, p.wz, info.height);
-      if (bSlope > 2.4) continue;
+      if (bSlope > 1.7) continue; // steeper: boulders visibly float downhill
       boulderMatrices.push(
         Matrix.Compose(
           new Vector3(
@@ -770,17 +799,19 @@ export class TerrainChunkBuilder {
           Quaternion.FromEulerAngles(rng() * 0.7, rng() * Math.PI * 2, rng() * 0.7),
           new Vector3(
             p.wx - chunkCenter.x,
-            info.height - chunkCenter.y + scale * 0.12 - bSlope * scale * 0.5,
+            // Embed: downhill ground drops ~slope*scale below the center
+            // sample; sink past it so no daylight gap shows under the rock.
+            info.height - chunkCenter.y - scale * 0.08 - bSlope * scale * 0.85,
             p.wz - chunkCenter.z,
           ),
         ),
       );
-      const tone = 0.74 + rng() * 0.48;
+      const tone = 0.52 + rng() * 0.42;
       const warm = rng();
       boulderColors.push(
-        tone * (0.93 + warm * 0.16),
-        tone * (0.95 + warm * 0.04),
-        tone * (1.03 - warm * 0.15),
+        tone * (0.92 + warm * 0.2),
+        tone * (0.95 + warm * 0.05),
+        tone * (1.04 - warm * 0.18),
         1,
       );
     }
@@ -797,7 +828,7 @@ export class TerrainChunkBuilder {
       const sSlope = slopeAt(p.wx, p.wz, info.height);
       if (sSlope < 0.55 || sSlope > 2.6) continue;
       const len = 2.2 + Math.pow(rng(), 1.3) * 4.6;
-      const tone = 0.68 + rng() * 0.4;
+      const tone = 0.5 + rng() * 0.36;
       const warm = rng();
       boulderMatrices.push(
         Matrix.Compose(
@@ -807,7 +838,7 @@ export class TerrainChunkBuilder {
           ),
           new Vector3(
             p.wx - chunkCenter.x,
-            info.height - chunkCenter.y - 0.18 - sSlope * 0.35,
+            info.height - chunkCenter.y - 0.3 - sSlope * 0.55,
             p.wz - chunkCenter.z,
           ),
         ),

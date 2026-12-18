@@ -80,7 +80,10 @@ export class BabylonEngineManager {
     }
 
     const scene = new Scene(engine);
-    scene.clearColor = new Color4(0.05, 0.07, 0.1, 1.0);
+    // Pale alpine horizon tone: any frame where the sky dome has not yet
+    // covered the viewport (first frame, menu edges) reads as daylight,
+    // not as the near-black backdrop that made the menu look unlit.
+    scene.clearColor = new Color4(0.42, 0.55, 0.66, 1.0);
     scene.useRightHandedSystem = false;
 
     // Performance flags, deliberately conservative:
@@ -98,20 +101,21 @@ export class BabylonEngineManager {
 
     // Filmic first frame, before GraphicsPresetManager.applyPreset runs:
     // pin ACES (Babylon defaults to standard tone mapping) with the High
-    // preset's exposure/contrast. applyPreset overwrites these per preset
-    // (including disabling tone mapping on Low), so this is only a baseline.
+    // preset's exposure/contrast. applyPreset overwrites these per preset,
+    // so this is only a baseline.
     const imageProcessing = scene.imageProcessingConfiguration;
     imageProcessing.isEnabled = true;
     imageProcessing.toneMappingEnabled = true;
     imageProcessing.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_ACES;
-    imageProcessing.exposure = 1.15;
-    imageProcessing.contrast = 1.06;
+    imageProcessing.exposure = 1.1;
+    imageProcessing.contrast = 1.11;
+    imageProcessing.ditheringEnabled = true;
     imageProcessing.vignetteEnabled = false;
 
     // Baseline IBL strength for the procedural sky environment texture
     // (SkyAndDayNightSystem); GraphicsPresetManager/SkyAndDayNightSystem
-    // overwrite this from the active preset profile (0 on Low).
-    scene.environmentIntensity = 0.62;
+    // overwrite this from the active preset profile.
+    scene.environmentIntensity = 0.55;
 
     return new BabylonEngineManager(engine, scene, backend);
   }

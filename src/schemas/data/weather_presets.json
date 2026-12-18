@@ -7,7 +7,7 @@
       "id": "clear",
       "label": "Clear Alpine Sun",
       "rainIntensity": 0.0,
-      "fogDensity": 0.00055,
+      "fogDensity": 0.0011,
       "visibilityM": 1800,
       "surfaceFrictionMultiplier": 1.0,
       "crosswindMps": 3.5,

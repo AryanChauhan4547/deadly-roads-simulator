@@ -348,23 +348,25 @@ const PAINTERS: Record<SurfaceMaterialKey, Painter> = {
     const stoneMask = smoothstep(0.46, 0.16, c.stoneF1);
     const gap = smoothstep(0.09, 0.015, c.stoneEdge);
     const dust = smoothstep(0.05, 0.5, c.macro);
-    const fines = 0.83 + c.detail * 0.09 + c.micro * 0.05 + dust * 0.09;
-    // Per-stone luminance: mostly mid-grey/warm, a few dark basalt, a few pale quartz.
-    let stoneLum = 0.8 + ((c.stoneId * 7.13) % 1) * 0.18;
-    if (c.stoneId < 0.12) stoneLum = 0.68;
-    else if (c.stoneId > 0.9) stoneLum = 1.0;
-    stoneLum += c.micro * 0.04;
-    let lum = mix(fines, stoneLum, stoneMask * 0.5);
-    lum *= 1 - gap * 0.08; // crevice AO between stones
-    lum += c.grain * 0.035;
+    const soil = smoothstep(0.1, 0.55, -c.macro - c.patch * 0.4);
+    const fines = 0.76 + c.detail * 0.13 + c.micro * 0.07 + dust * 0.16 - soil * 0.14;
+    // Per-stone luminance: wide spread (dark basalt .. pale quartz) so the
+    // aggregate still reads after mip averaging at chase-camera distance.
+    let stoneLum = 0.62 + ((c.stoneId * 7.13) % 1) * 0.42;
+    if (c.stoneId < 0.14) stoneLum = 0.5;
+    else if (c.stoneId > 0.88) stoneLum = 1.05;
+    stoneLum += c.micro * 0.05;
+    let lum = mix(fines, stoneLum, stoneMask * 0.78);
+    lum *= 1 - gap * 0.3; // shadowed soil between stones
+    lum += c.grain * 0.045;
     const warm = c.stoneId * stoneMask + 0.5 * (1 - stoneMask);
-    out.r = lum * (1.02 + warm * 0.05);
-    out.g = lum * 0.99;
-    out.b = lum * (0.92 - warm * 0.06);
+    out.r = lum * (1.04 + warm * 0.09 + dust * 0.03);
+    out.g = lum * (0.99 + dust * 0.01);
+    out.b = lum * (0.88 - warm * 0.1 - dust * 0.03);
     // Worn stone tops polish smoother than the fines/dust between them.
     out.rough = clamp(mix(0.97, 0.72, stoneMask) + gap * 0.03 - dust * 0.02, 0.66, 1);
     const dome = Math.max(0, 1 - c.stoneF1 * 1.7);
-    out.height = dome * dome * stoneMask + c.detail * 0.16 + c.micro * 0.07 - gap * 0.4;
+    out.height = dome * dome * 1.25 * stoneMask + c.detail * 0.22 + c.micro * 0.09 - gap * 0.65;
   },
 
   // Asphalt: dark bitumen, pale/dark aggregate chips, thin cracks, glossy
@@ -425,24 +427,33 @@ const PAINTERS: Record<SurfaceMaterialKey, Painter> = {
     const phase = c.v * 7 + c.warp * 0.85 + c.meso * 0.22;
     const band = Math.sin(phase * Math.PI * 2);
     const bandSoft = band * 0.5 + 0.5;
-    const joint = smoothstep(0.93, 0.995, 1 - Math.abs(c.detail * 0.8 + c.warp * 0.45));
+    // Hard bedding-plane shadow line at each band boundary: the strata
+    // cue that survives at 50-200 m, where smooth sine bands mip away.
+    const frac0 = phase - Math.floor(phase);
+    const bedding = smoothstep(0.86, 0.99, frac0) * smoothstep(1.0, 0.985, frac0 + 0.001)
+      + smoothstep(0.04, 0.0, frac0);
+    const joint = smoothstep(0.9, 0.99, 1 - Math.abs(c.detail * 0.8 + c.warp * 0.45));
+    const joint2 = smoothstep(0.92, 0.995, 1 - Math.abs(c.meso * 0.7 - c.detail * 0.4));
     const dust = smoothstep(0.15, 0.55, -c.detail) * 0.55 + smoothstep(0.2, 0.6, c.macro) * 0.3;
-    let lum = 0.88 + band * 0.042 + c.detail * 0.032 + c.micro * 0.018 + c.macro * 0.028;
-    lum = mix(lum, 0.96, clamp01(dust) * 0.45);
-    lum *= 1 - joint * 0.24;
-    out.r = lum * (1.0 + bandSoft * 0.07);
-    out.g = lum * (0.99 + bandSoft * 0.012);
-    out.b = lum * (0.965 - bandSoft * 0.075);
+    const rustBed = smoothstep(0.55, 0.9, band) * smoothstep(0.0, 0.45, c.patch);
+    let lum = 0.8 + band * 0.11 + c.detail * 0.075 + c.micro * 0.035 + c.macro * 0.06;
+    lum = mix(lum, 0.98, clamp01(dust) * 0.5); // pale scree dust in recesses
+    lum *= 1 - joint * 0.42 - joint2 * 0.3;
+    lum *= 1 - clamp01(bedding) * 0.34;
+    out.r = lum * (0.97 + bandSoft * 0.16 + rustBed * 0.22);
+    out.g = lum * (0.98 + bandSoft * 0.03 + rustBed * 0.02);
+    out.b = lum * (1.0 - bandSoft * 0.17 - rustBed * 0.16);
     const lichen =
-      smoothstep(0.4, 0.62, c.patch) * smoothstep(0.75, 0.25, Math.abs(band)) * 0.4;
-    out.r = mix(out.r, 0.68, lichen);
-    out.g = mix(out.g, 0.76, lichen);
-    out.b = mix(out.b, 0.56, lichen);
+      smoothstep(0.4, 0.62, c.patch) * smoothstep(0.75, 0.25, Math.abs(band)) * 0.45;
+    out.r = mix(out.r, 0.58, lichen);
+    out.g = mix(out.g, 0.72, lichen);
+    out.b = mix(out.b, 0.44, lichen);
     out.rough = clamp(0.92 - bandSoft * 0.07 + clamp01(dust) * 0.07 + joint * 0.04, 0.78, 1);
     // Sawtooth strata ledges + fracture grooves.
-    const frac = phase - Math.floor(phase);
-    const ledge = (Math.floor(phase) + smoothstep(0.72, 1, frac)) / 7;
-    out.height = ledge * 0.6 + c.detail * 0.14 + c.micro * 0.04 - joint * 0.4;
+    const ledge = (Math.floor(phase) + smoothstep(0.72, 1, frac0)) / 7;
+    out.height =
+      ledge * 0.95 + c.detail * 0.26 + c.micro * 0.07 - joint * 0.65 - joint2 * 0.4
+      - clamp01(bedding) * 0.3;
   },
 
   // Wet rock (fords, seepage faces): darker strata, glossy wet patches,
@@ -474,17 +485,17 @@ const PAINTERS: Record<SurfaceMaterialKey, Painter> = {
     const fragMask = smoothstep(0.54, 0.2, c.stoneF1);
     const gap = smoothstep(0.1, 0.015, c.stoneEdge);
     const bigMask = smoothstep(0.46, 0.18, c.fineF1);
-    const fines = 0.8 + c.detail * 0.07 + c.macro * 0.05;
-    let fragLum = 0.7 + ((c.stoneId * 6.31) % 1) * 0.36;
-    if (c.stoneId > 0.86) fragLum = 0.6; // occasional rusty fragment
-    let lum = mix(fines, fragLum, fragMask * 0.9);
-    lum = mix(lum, 0.78 + ((c.fineId * 4.3) % 1) * 0.26, bigMask * 0.45);
-    lum *= 1 - gap * 0.42;
-    lum += c.grain * 0.03;
+    const fines = 0.72 + c.detail * 0.1 + c.macro * 0.08;
+    let fragLum = 0.56 + ((c.stoneId * 6.31) % 1) * 0.52;
+    if (c.stoneId > 0.86) fragLum = 0.48; // occasional rusty fragment
+    let lum = mix(fines, fragLum, fragMask * 0.95);
+    lum = mix(lum, 0.66 + ((c.fineId * 4.3) % 1) * 0.4, bigMask * 0.5);
+    lum *= 1 - gap * 0.55;
+    lum += c.grain * 0.04;
     const warm = c.stoneId;
-    out.r = lum * (1.01 + warm * 0.05);
+    out.r = lum * (1.0 + warm * 0.1);
     out.g = lum * 0.99;
-    out.b = lum * (0.93 - warm * 0.05);
+    out.b = lum * (0.95 - warm * 0.12);
     out.rough = clamp(mix(0.98, 0.86, fragMask) + gap * 0.02, 0.8, 1);
     const flatTop = clamp01(Math.max(0, 1 - c.stoneF1 * 1.9) * 1.9);
     out.height = flatTop * 0.85 + bigMask * 0.3 + c.micro * 0.05 - gap * 0.5;
@@ -496,20 +507,20 @@ const PAINTERS: Record<SurfaceMaterialKey, Painter> = {
     const tuftMask = smoothstep(0.52, 0.16, c.fineF1);
     const gap = smoothstep(0.11, 0.02, c.fineEdge);
     const dry = smoothstep(0.02, 0.48, c.patch + c.macro * 0.3);
-    const blade = c.micro * 0.14 + c.grain * 0.1;
-    let r = 0.77 + c.meso * 0.06 + blade * 0.5;
-    let g = 0.89 + c.meso * 0.05 + blade;
-    let b = 0.57 + blade * 0.35;
-    const tuftShade = 0.82 + ((c.fineId * 5.13) % 1) * 0.3;
+    const blade = c.micro * 0.2 + c.grain * 0.14;
+    let r = 0.62 + c.meso * 0.09 + blade * 0.5;
+    let g = 0.84 + c.meso * 0.07 + blade;
+    let b = 0.4 + blade * 0.35;
+    const tuftShade = 0.66 + ((c.fineId * 5.13) % 1) * 0.52;
     r = mix(r, r * tuftShade, tuftMask);
     g = mix(g, g * tuftShade, tuftMask);
     b = mix(b, b * tuftShade, tuftMask);
-    r = mix(r, 0.95, dry * 0.45); // dry straw
-    g = mix(g, 0.85, dry * 0.45);
-    b = mix(b, 0.58, dry * 0.45);
-    r = mix(r, 0.46, gap * 0.8); // soil between tufts
-    g = mix(g, 0.37, gap * 0.8);
-    b = mix(b, 0.27, gap * 0.8);
+    r = mix(r, 1.02, dry * 0.55); // dry straw
+    g = mix(g, 0.86, dry * 0.55);
+    b = mix(b, 0.48, dry * 0.55);
+    r = mix(r, 0.36, gap * 0.85); // dark soil between tufts
+    g = mix(g, 0.28, gap * 0.85);
+    b = mix(b, 0.18, gap * 0.85);
     if (c.grain > 0.4965 && dry < 0.4) {
       r = mix(r, 1.0, 0.65);
       g = mix(g, 0.95, 0.65);
@@ -561,14 +572,16 @@ interface SurfaceSetSpec {
 const SURFACE_SETS: Record<SurfaceMaterialKey, SurfaceSetSpec> = {
   // Hero road surface at 1024 (5.3 m repeat -> ~5 mm/px, stones stay crisp
   // in chase/cabin views); everything else 512.
-  gravel: { size: 1024, uvScale: 17, normalStrength: 0.85, offsetU: 0, offsetV: 0, seed: 101 },
-  schistRock: { size: 512, uvScale: 7.5, normalStrength: 1.35, offsetU: 0.31, offsetV: 0.17, seed: 202 },
-  wetMud: { size: 512, uvScale: 14, normalStrength: 1.9, offsetU: 0.57, offsetV: 0.43, seed: 303 },
-  alpineGrass: { size: 512, uvScale: 17, normalStrength: 2.0, offsetU: 0.13, offsetV: 0.71, seed: 404 },
-  asphalt: { size: 512, uvScale: 9, normalStrength: 1.4, offsetU: 0.83, offsetV: 0.29, seed: 505 },
-  wetRock: { size: 512, uvScale: 7.5, normalStrength: 2.2, offsetU: 0.47, offsetV: 0.89, seed: 606 },
-  scree: { size: 512, uvScale: 11, normalStrength: 2.2, offsetU: 0.67, offsetV: 0.07, seed: 707 },
-  snow: { size: 512, uvScale: 9, normalStrength: 0.8, offsetU: 0.23, offsetV: 0.53, seed: 808 },
+  // M6: larger repeats (features big enough to read at gameplay distance)
+  // and stronger normals; macro breakup in the splat shader hides tiling.
+  gravel: { size: 1024, uvScale: 13, normalStrength: 1.1, offsetU: 0, offsetV: 0, seed: 101 },
+  schistRock: { size: 512, uvScale: 5.5, normalStrength: 1.4, offsetU: 0.31, offsetV: 0.17, seed: 202 },
+  wetMud: { size: 512, uvScale: 11, normalStrength: 2.2, offsetU: 0.57, offsetV: 0.43, seed: 303 },
+  alpineGrass: { size: 512, uvScale: 12, normalStrength: 1.5, offsetU: 0.13, offsetV: 0.71, seed: 404 },
+  asphalt: { size: 512, uvScale: 8, normalStrength: 1.7, offsetU: 0.83, offsetV: 0.29, seed: 505 },
+  wetRock: { size: 512, uvScale: 5.5, normalStrength: 1.6, offsetU: 0.47, offsetV: 0.89, seed: 606 },
+  scree: { size: 512, uvScale: 8, normalStrength: 1.7, offsetU: 0.67, offsetV: 0.07, seed: 707 },
+  snow: { size: 512, uvScale: 7, normalStrength: 1.0, offsetU: 0.23, offsetV: 0.53, seed: 808 },
 };
 
 interface SplatLayer {
@@ -704,32 +717,41 @@ float drRoughRatio = 1.0;
   #endif
   float drLum = dot(drVc, vec3(0.299, 0.587, 0.114));
   float drWarm = drVc.r - drVc.b;
+  // drSlope = 1 - cos(face angle): 20deg=0.06, 30deg=0.13, 45deg=0.29,
+  // 60deg=0.5. M6 thresholds are calibrated to that (the old 0.28-0.58
+  // rock ramp gave a 45deg cliff almost no rock layer, so scree+gravel
+  // detail washed every slope pale beige).
   float drSlope = 1.0 - clamp(geometricNormalW.y, 0.0, 1.0);
-  // Large-scale breakup (~140 m) sampled from the gravel set itself.
+  // Two-scale breakup (~140 m + ~55 m, second from the rock set) shifts
+  // thresholds and tint so the 5-12 m detail repeats never read as tiling.
   float drMacro = texture2D(albedoSampler, drUv * 0.043 + vec2(0.37, 0.71)).r;
-  float drBreak = (drMacro - 0.86) * 1.5;
+  float drMacro2 = texture2D(drRockAlbedoSampler, drUv * 0.11 + vec2(0.13, 0.57)).g;
+  float drBreak = (drMacro - 0.82) * 1.6 + (drMacro2 - 0.8) * 0.9;
 
   // Note: no reversed-edge smoothstep (undefined behaviour in GLSL ES).
   float wSnow = smoothstep(0.5, 0.72, drLum) * smoothstep(-0.02, 0.06, drVc.b - drVc.r)
-    * (1.0 - smoothstep(0.4, 0.8, drSlope)) * 3.0;
+    * (1.0 - smoothstep(0.3, 0.62, drSlope)) * 3.2;
   float wGrass = smoothstep(0.09, 0.17, drVc.g - drVc.b) * (1.0 - smoothstep(0.16, 0.3, drWarm))
-    * (1.0 - smoothstep(0.38, 0.72, drSlope)) * 2.0;
+    * (1.0 - smoothstep(0.24, 0.5, drSlope)) * 2.4;
   float wMud = smoothstep(0.15, 0.27, drWarm) * (1.0 - smoothstep(0.44, 0.6, drLum + drBreak * 0.25))
-    * (1.0 - smoothstep(0.22, 0.55, drSlope))
-    * (1.0 - smoothstep(0.1, 0.16, drVc.g - drVc.b) * 0.7) * 2.2;
+    * (1.0 - smoothstep(0.12, 0.34, drSlope))
+    * (1.0 - smoothstep(0.1, 0.16, drVc.g - drVc.b) * 0.7) * 2.4;
   float wGravel = smoothstep(0.12, 0.24, drWarm) * smoothstep(0.38, 0.56, drLum)
-    * (1.0 - smoothstep(0.25, 0.5, drSlope)) * 2.0
-    + 0.3 * (1.0 - smoothstep(0.18, 0.5, drSlope)) * smoothstep(0.04, 0.12, drWarm) + 0.05;
-  float wScree = smoothstep(0.16, 0.4, drSlope + drBreak * 0.2) * (1.0 - smoothstep(0.58, 0.88, drSlope))
+    * (1.0 - smoothstep(0.1, 0.3, drSlope)) * 2.4
+    + 0.22 * (1.0 - smoothstep(0.04, 0.16, drSlope)) * smoothstep(0.04, 0.12, drWarm) + 0.03;
+  float wScree = smoothstep(0.05, 0.2, drSlope + drBreak * 0.12) * (1.0 - smoothstep(0.34, 0.6, drSlope))
     * (1.0 - smoothstep(0.55, 0.75, drLum))
-    * (1.0 - smoothstep(0.05, 0.17, drWarm)) * 1.7
-    + 0.35 * (1.0 - smoothstep(0.1, 0.3, drSlope)) * (1.0 - smoothstep(0.05, 0.14, drWarm))
+    * (1.0 - smoothstep(0.05, 0.17, drWarm)) * 1.9
+    + 0.3 * (1.0 - smoothstep(0.05, 0.18, drSlope)) * (1.0 - smoothstep(0.05, 0.14, drWarm))
     * smoothstep(0.3, 0.45, drLum);
-  float wRock = smoothstep(0.28, 0.58, drSlope + drBreak * 0.22) * 3.4
-    + (1.0 - smoothstep(0.04, 0.14, drWarm)) * smoothstep(0.2, 0.48, drSlope) * 0.8;
+  float wRock = smoothstep(0.13, 0.34, drSlope + drBreak * 0.1) * 3.8
+    + (1.0 - smoothstep(0.04, 0.14, drWarm)) * smoothstep(0.08, 0.3, drSlope) * 0.9;
   // Tarmac: dark neutral, dead flat, g <= r (ford beds are teal, g > r).
-  float wAsphalt = (1.0 - smoothstep(0.03, 0.1, abs(drWarm)))
-    * (1.0 - smoothstep(0.38, 0.5, drLum)) * (1.0 - smoothstep(0.08, 0.22, drSlope))
+  // Tarmac vertex color after the road warm-boost is ~(0.34,0.31,0.28):
+  // warm ~0.065, dead flat. Gate slope hard so neutral scree slopes
+  // (also dark + low-warm) never pick up the asphalt layer.
+  float wAsphalt = (1.0 - smoothstep(0.07, 0.15, abs(drWarm - 0.05)))
+    * (1.0 - smoothstep(0.38, 0.5, drLum)) * (1.0 - smoothstep(0.02, 0.08, drSlope))
     * (1.0 - smoothstep(0.0, 0.03, drVc.g - drVc.r)) * 3.2;
 
   float drWsum = wSnow + wGrass + wMud + wGravel + wScree + wRock + wAsphalt + 1e-4;
@@ -746,26 +768,37 @@ float drRoughRatio = 1.0;
 
   vec4 drDetail = drGravelTex * wGravel + drRockTex * wRock + drScreeTex * wScree
     + drMudTex * wMud + drGrassTex * wGrass + drSnowTex * wSnow + drAsphaltTex * wAsphalt;
-  drDetail.rgb *= 0.95 + drBreak * 0.32;
+  drDetail.rgb *= 0.94 + drBreak * 0.42;
+  // Saturation lift on the detail layer only (vertex colors carry identity;
+  // this stops mip-averaged detail greying the whole mountainside).
+  float drDetailLum = dot(drDetail.rgb, vec3(0.299, 0.587, 0.114));
+  drDetail.rgb = mix(vec3(drDetailLum), drDetail.rgb, 1.22);
 
   // Puddles: reflective patches grow on flat road (gravel/mud) with wetness.
-  float drFlat = 1.0 - smoothstep(0.05, 0.2, drSlope);
+  float drFlat = 1.0 - smoothstep(0.03, 0.14, drSlope);
   float drPuddle = smoothstep(0.45, 0.85, drWetness) * drFlat * (wGravel + wMud + wAsphalt)
     * smoothstep(0.3, 0.62, (0.92 - drMacro) * 1.9 + wMud * 0.45);
   drDetail.rgb *= 1.0 - drPuddle * 0.28;
   drDetail.a = mix(drDetail.a, 0.055, drPuddle * 0.92);
 
-  surfaceAlbedo *= drDetail.rgb / max(drGravelTex.rgb, vec3(0.25));
-  drRoughRatio = drDetail.a / max(drGravelTex.a, 0.2);
-
+  vec2 drNormalXY = vec2(0.0);
   #ifdef BUMP
-    vec2 drNormalXY = (texture2D(bumpSampler, drUv).xy * 2.0 - 1.0) * wGravel
+    drNormalXY = (texture2D(bumpSampler, drUv).xy * 2.0 - 1.0) * wGravel
       + (texture2D(drRockNormalSampler, ${uv(L.rock)}).xy * 2.0 - 1.0) * wRock
       + (texture2D(drScreeNormalSampler, ${uv(L.scree)}).xy * 2.0 - 1.0) * wScree
       + (texture2D(drMudNormalSampler, ${uv(L.mud)}).xy * 2.0 - 1.0) * wMud
       + (texture2D(drGrassNormalSampler, ${uv(L.grass)}).xy * 2.0 - 1.0) * wGrass
       + (texture2D(drAsphaltNormalSampler, ${uv(L.asphalt)}).xy * 2.0 - 1.0) * wAsphalt;
-    drNormalXY *= mix(0.62, 0.18, drPuddle);
+    drNormalXY *= mix(1.05, 0.22, drPuddle);
+  #endif
+  // Cavity shading: crevices/joints darken even where the sun is diffuse,
+  // which is what makes relief read at distance. Fades in puddles.
+  drDetail.rgb *= 1.0 - clamp(length(drNormalXY), 0.0, 1.0) * 0.22 * (1.0 - drPuddle);
+
+  surfaceAlbedo *= drDetail.rgb / max(drGravelTex.rgb, vec3(0.25));
+  drRoughRatio = drDetail.a / max(drGravelTex.a, 0.2);
+
+  #ifdef BUMP
     vec3 drTS = normalize(vec3(drNormalXY, 1.0));
     mat3 drTBN = cotangent_frame(geometricNormalW, vPositionW, drUv, vec2(1.0, 1.0));
     normalW = normalize(drTBN * drTS);
@@ -913,7 +946,7 @@ export class ProceduralPBRMaterials {
     // blends rock/scree/mud/grass/snow detail by slope + vertex color.
     this.terrainMaterial = this.buildPbrMaterial(
       scene, 'mat-himalayan-terrain', sets.gravel,
-      new Color3(0.96, 0.96, 0.96), 0.92, 0.55, 0.5,
+      new Color3(0.96, 0.96, 0.96), 0.92, 0.85, 0.5,
     );
     this.terrainMaterial.clearCoat.isEnabled = true;
     this.terrainMaterial.clearCoat.intensity = 0;
@@ -938,12 +971,12 @@ export class ProceduralPBRMaterials {
 
     this.schistRockMaterial = this.buildPbrMaterial(
       scene, 'mat-schist-rock', sets.schistRock,
-      new Color3(0.47, 0.45, 0.42), 0.92, 0.7, 0.42,
+      new Color3(0.42, 0.4, 0.37), 0.92, 0.9, 0.42,
     );
 
     this.gravelMaterial = this.buildPbrMaterial(
       scene, 'mat-road-gravel', sets.gravel,
-      new Color3(0.58, 0.53, 0.46), 0.9, 0.55, 0.5,
+      new Color3(0.58, 0.5, 0.4), 0.9, 0.85, 0.5,
     );
     this.gravelMaterial.clearCoat.isEnabled = true;
     this.gravelMaterial.clearCoat.intensity = 0;
@@ -961,7 +994,7 @@ export class ProceduralPBRMaterials {
 
     this.alpineGrassMaterial = this.buildPbrMaterial(
       scene, 'mat-alpine-grass', sets.alpineGrass,
-      new Color3(0.46, 0.5, 0.44), 0.98, 0.5, 0.32,
+      new Color3(0.4, 0.48, 0.34), 0.98, 0.75, 0.32,
     );
     this.alpineGrassMaterial.sheen.isEnabled = true;
     this.alpineGrassMaterial.sheen.intensity = 0.25;
@@ -986,7 +1019,7 @@ export class ProceduralPBRMaterials {
 
     this.screeMaterial = this.buildPbrMaterial(
       scene, 'mat-scree', sets.scree,
-      new Color3(0.5, 0.47, 0.42), 0.96, 0.75, 0.38,
+      new Color3(0.48, 0.44, 0.38), 0.96, 0.95, 0.38,
     );
 
     this.snowMaterial = this.buildPbrMaterial(
@@ -1047,7 +1080,7 @@ export class ProceduralPBRMaterials {
     this.materials.push(this.pineFoliageMaterial);
 
     this.shrubMaterial = new PBRMaterial('mat-alpine-shrub', scene);
-    this.shrubMaterial.albedoColor = new Color3(0.2, 0.27, 0.14);
+    this.shrubMaterial.albedoColor = new Color3(0.11, 0.19, 0.08);
     this.shrubMaterial.bumpTexture = sets.alpineGrass.bump;
     this.shrubMaterial.metallic = 0.0;
     this.shrubMaterial.roughness = 0.9;
@@ -1064,7 +1097,7 @@ export class ProceduralPBRMaterials {
 
     this.boulderMaterial = this.buildPbrMaterial(
       scene, 'mat-rockfall-boulder', sets.schistRock,
-      new Color3(0.44, 0.42, 0.39), 0.9, 0.7, 0.42,
+      new Color3(0.4, 0.38, 0.35), 0.9, 0.9, 0.42,
     );
   }
 
@@ -1094,7 +1127,7 @@ export class ProceduralPBRMaterials {
 
     this.gravelMaterial.roughness = 0.9 - w * 0.46;
     const gTone = 1 - w * 0.28;
-    this.gravelMaterial.albedoColor.set(0.58 * gTone, 0.53 * gTone, 0.46 * gTone);
+    this.gravelMaterial.albedoColor.set(0.58 * gTone, 0.5 * gTone, 0.4 * gTone);
     this.gravelMaterial.specularIntensity = 0.5 + w * 0.55;
     this.gravelMaterial.clearCoat.intensity = w * 0.5;
 
@@ -1107,7 +1140,7 @@ export class ProceduralPBRMaterials {
 
     this.schistRockMaterial.roughness = 0.92 - w * 0.46;
     const sTone = 1 - w * 0.27;
-    this.schistRockMaterial.albedoColor.set(0.47 * sTone, 0.45 * sTone, 0.42 * sTone);
+    this.schistRockMaterial.albedoColor.set(0.42 * sTone, 0.4 * sTone, 0.37 * sTone);
     this.schistRockMaterial.specularIntensity = 0.42 + w * 0.5;
 
     this.wetRockMaterial.roughness = 0.8 - w * 0.34;
@@ -1117,7 +1150,7 @@ export class ProceduralPBRMaterials {
 
     this.screeMaterial.roughness = 0.96 - w * 0.4;
     const scTone = 1 - w * 0.24;
-    this.screeMaterial.albedoColor.set(0.5 * scTone, 0.47 * scTone, 0.42 * scTone);
+    this.screeMaterial.albedoColor.set(0.48 * scTone, 0.44 * scTone, 0.38 * scTone);
 
     this.wetMudMaterial.roughness = 0.85 - w * 0.36; // puddles go near-mirror
     const mTone = 1 - w * 0.3;
@@ -1128,7 +1161,7 @@ export class ProceduralPBRMaterials {
 
     this.alpineGrassMaterial.roughness = 0.98 - w * 0.34;
     const grTone = 1 - w * 0.22;
-    this.alpineGrassMaterial.albedoColor.set(0.46 * grTone, 0.5 * grTone, 0.44 * grTone);
+    this.alpineGrassMaterial.albedoColor.set(0.4 * grTone, 0.48 * grTone, 0.34 * grTone);
 
     // Wet snow turns to darker, glossier slush.
     this.snowMaterial.roughness = 0.85 - w * 0.38;
@@ -1138,7 +1171,7 @@ export class ProceduralPBRMaterials {
 
     this.boulderMaterial.roughness = 0.9 - w * 0.45;
     const bTone = 1 - w * 0.26;
-    this.boulderMaterial.albedoColor.set(0.44 * bTone, 0.42 * bTone, 0.39 * bTone);
+    this.boulderMaterial.albedoColor.set(0.4 * bTone, 0.38 * bTone, 0.35 * bTone);
 
     // Rain-darkened vegetation (foliage stays matte).
     const vegTone = 1 - w * 0.18;

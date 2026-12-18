@@ -94,8 +94,8 @@ float noise3(vec3 p) {
   return mix(nxy0, nxy1, f.z);
 }
 
-float fbmClouds(vec3 dir) {
-  vec3 p = dir * vec3(3.2, 6.5, 3.2) + vec3(uTime * 0.012, 0.0, uTime * 0.008);
+float fbmClouds(vec2 plane) {
+  vec3 p = vec3(plane.x, 0.0, plane.y) + vec3(uTime * 0.012, 0.0, uTime * 0.008);
   float sum = 0.0;
   float amp = 0.55;
   for (int i = 0; i < 4; i++) {
@@ -111,7 +111,10 @@ void main(void) {
   float elev = dir.y;
   float upFactor = clamp(elev, 0.0, 1.0);
 
-  float rayleighT = pow(upFactor, 0.52);
+  // Broad pale horizon band (aerial perspective) deepening to zenith blue
+  // only well above the ridge line; the old pow(elev, 0.52) reached full
+  // saturated zenith within a few degrees of the horizon.
+  float rayleighT = 1.0 - exp(-upFactor * 2.6);
   vec3 sky = mix(uHorizonColor, uZenithColor, rayleighT);
 
   if (elev < 0.0) {
@@ -125,7 +128,7 @@ void main(void) {
   float sunAzimuthGlow = pow(sunCos, 3.0) * horizonBand * uGoldenGlow;
   sky += vec3(1.0, 0.48, 0.16) * sunAzimuthGlow * 0.55;
 
-  float mieHalo = pow(sunCos, 10.0) * 0.35 + pow(sunCos, 64.0) * 0.65;
+  float mieHalo = pow(sunCos, 10.0) * 0.22 + pow(sunCos, 64.0) * 0.5;
   float sunDisc = smoothstep(0.99935, 0.99985, sunCos);
   float clearMask = 1.0 - smoothstep(0.2, 0.92, uOvercast);
   sky += uSunColor * (mieHalo * uMieStrength * clearMask + sunDisc * 2.4 * clearMask);
@@ -145,14 +148,22 @@ void main(void) {
     }
   }
 
-  if (elev > -0.05) {
-    float cloudNoise = fbmClouds(dir / max(elev + 0.25, 0.25));
-    float cloudCoverage = mix(0.62, 0.22, uOvercast);
-    float cloudMask = smoothstep(cloudCoverage, cloudCoverage + 0.28, cloudNoise) * smoothstep(-0.04, 0.18, elev);
-    vec3 cloudLit = mix(uHorizonColor * 0.95 + uSunColor * 0.22, uZenithColor * 0.55, uOvercast * 0.75);
-    vec3 cloudDark = mix(uZenithColor * 0.65, uHorizonColor * 0.5, 0.5);
-    vec3 cloudColor = mix(cloudDark, cloudLit, smoothstep(0.35, 0.8, cloudNoise));
-    sky = mix(sky, cloudColor, cloudMask * mix(0.42, 0.92, uOvercast));
+  if (elev > 0.0) {
+    // Planar cloud deck projected from the view direction: cumulus shapes
+    // stay coherent instead of smearing into vertical blue streaks near the
+    // horizon (the old dir/(elev+0.25) projection). Deck fades out before
+    // the ridge line so distant peaks stay clean.
+    vec2 cloudPlane = dir.xz / (elev + 0.32) * 1.35;
+    float cloudNoise = fbmClouds(cloudPlane);
+    float cloudCoverage = mix(0.66, 0.2, uOvercast);
+    float cloudMask = smoothstep(cloudCoverage, cloudCoverage + 0.34, cloudNoise)
+      * smoothstep(0.015, 0.2, elev);
+    // Warm sunlit tops, desaturated blue-grey bellies: never saturated blue.
+    vec3 cloudLit = mix(vec3(1.02, 0.99, 0.95) + uSunColor * pow(sunCos, 3.0) * 0.18,
+                        uHorizonColor * 0.82, uOvercast * 0.8);
+    vec3 cloudDark = mix(vec3(0.52, 0.58, 0.68), uZenithColor * 0.7 + vec3(0.08), uOvercast * 0.7);
+    vec3 cloudColor = mix(cloudDark, cloudLit, smoothstep(0.38, 0.82, cloudNoise));
+    sky = mix(sky, cloudColor, cloudMask * mix(0.62, 0.94, uOvercast));
   }
 
   if (uLightningFlash > 0.001) {
@@ -235,27 +246,32 @@ function buildRidgeRing(
     const x = Math.cos(ang) * radius;
     const z = Math.sin(ang) * radius;
     const top = profile(ang);
-    const facet = 0.82 + 0.36 * ((Math.sin(ang * 91 + seed) * 0.5) + 0.5);
-    // Bottom vertex: deep blue-grey valley shadow.
+    // Facet shading from the profile slope: faces falling away from the
+    // peak read darker than faces rising to it, so the ring models as
+    // ridges instead of a flat solid-blue silhouette (high-frequency
+    // sin(ang*91) striping removed).
+    const slope = (profile(ang + 0.012) - profile(ang - 0.012)) / Math.max(peakHeight, 1);
+    const facet = clamp(0.94 - slope * 0.55, 0.62, 1.16);
+    // Bottom vertex: desaturated blue-grey valley shadow.
     positions.push(x, -460, z);
-    colors.push(0.16 * facet, 0.2 * facet, 0.27 * facet, 0);
-    // Mid vertex: rock strata tone.
+    colors.push(0.14 * facet, 0.17 * facet, 0.21 * facet, 0);
+    // Mid vertex: grey rock strata, snow only well above the line.
     const midY = top * 0.42;
     positions.push(x, midY, z);
-    const midSnow = clamp01((midY - snowLine) / 260);
+    const midSnow = clamp01((midY - snowLine) / 300);
     colors.push(
-      (0.3 + midSnow * 0.5) * facet,
-      (0.34 + midSnow * 0.48) * facet,
-      (0.42 + midSnow * 0.46) * facet,
+      (0.27 + midSnow * 0.58) * facet,
+      (0.3 + midSnow * 0.57) * facet,
+      (0.35 + midSnow * 0.55) * facet,
       midSnow,
     );
-    // Peak vertex: snow above the line, bright blue-white.
+    // Peak vertex: near-neutral snow (warm sun does the tinting, not albedo).
     positions.push(x, top, z);
-    const snow = clamp01((top - snowLine) / 220);
+    const snow = clamp01((top - snowLine) / 240);
     colors.push(
-      (0.36 + snow * 0.58) * facet,
-      (0.4 + snow * 0.54) * facet,
-      (0.5 + snow * 0.48) * facet,
+      (0.32 + snow * 0.6) * facet,
+      (0.35 + snow * 0.58) * facet,
+      (0.4 + snow * 0.55) * facet,
       snow,
     );
     if (i < segments) {
@@ -325,10 +341,11 @@ export class SkyAndDayNightSystem {
   private nightActive = false;
   private currentTimeHours = 9.5;
 
-  // M5: deeper high-altitude zenith + cleaner horizon so the sky stops
-  // reading as washed-out pale blue in chase view.
-  private readonly cDayZenith = new Color3(0.05, 0.26, 0.62);
-  private readonly cDayHorizon = new Color3(0.42, 0.68, 0.9);
+  // M6: deep zenith but a pale, desaturated horizon band. Saturation lives
+  // overhead; the horizon/fog/ridge haze family is blue-grey so distance
+  // reads as aerial perspective instead of solid saturated blue.
+  private readonly cDayZenith = new Color3(0.045, 0.23, 0.6);
+  private readonly cDayHorizon = new Color3(0.64, 0.77, 0.88);
   private readonly cDayGround = new Color3(0.23, 0.27, 0.3);
   private readonly cGoldenZenith = new Color3(0.16, 0.22, 0.4);
   private readonly cGoldenHorizon = new Color3(0.95, 0.56, 0.32);
@@ -340,7 +357,7 @@ export class SkyAndDayNightSystem {
   private readonly cStormHorizon = new Color3(0.3, 0.35, 0.4);
   private readonly cFogHorizon = new Color3(0.62, 0.68, 0.74);
 
-  private readonly cSunNoon = new Color3(1.0, 0.97, 0.91);
+  private readonly cSunNoon = new Color3(1.0, 0.93, 0.81);
   private readonly cSunGolden = new Color3(1.0, 0.61, 0.3);
   private readonly cMoonTint = new Color3(0.56, 0.71, 1.0);
 
@@ -399,8 +416,9 @@ export class SkyAndDayNightSystem {
     // Distant snow-ridge haze layers beyond the streamed vista (2 draws).
     const ridgeLayers: Array<[number, number, number, number, number, number]> = [
       // radius, baseHeight, peakHeight, snowLine, seed, haze
-      [2050, 120, 620, 430, 1.7, 0.46],
-      [2720, 260, 900, 640, 4.3, 0.72],
+      // Stronger haze: far ring is mostly atmosphere, near ring keeps form.
+      [2050, 120, 620, 430, 1.7, 0.58],
+      [2720, 260, 900, 640, 4.3, 0.84],
     ];
     for (let i = 0; i < ridgeLayers.length; i++) {
       const [radius, baseH, peakH, snowLine, seed, haze] = ridgeLayers[i];
@@ -426,12 +444,12 @@ export class SkyAndDayNightSystem {
     }
 
     this.sunLight = new DirectionalLight('sun-directional-light', new Vector3(-0.4, -0.75, -0.4), scene);
-    this.sunLight.intensity = 2.2;
+    this.sunLight.intensity = 3.0;
     this.sunLight.shadowMinZ = 1;
     this.sunLight.shadowMaxZ = 220;
 
     this.hemiLight = new HemisphericLight('sky-hemi-light', new Vector3(0, 1, 0), scene);
-    this.hemiLight.intensity = 0.8;
+    this.hemiLight.intensity = 0.55;
 
     this.syncShadowProfile(GRAPHICS_PRESET_PROFILES[initialPreset]);
     this.update({
@@ -499,12 +517,15 @@ export class SkyAndDayNightSystem {
     this.scene.shadowsEnabled = true;
 
     if (profile.shadowCascadeCount >= 2) {
+      this.sunLight.autoUpdateExtends = true;
+      this.sunLight.shadowMinZ = 1;
+      this.sunLight.shadowMaxZ = 260;
       const csm = new CascadedShadowGenerator(profile.shadowMapSize, this.sunLight);
       csm.numCascades = Math.min(4, Math.max(2, profile.shadowCascadeCount));
       csm.shadowMaxZ = profile.shadowMaxDistanceM;
-      csm.lambda = 0.65;
-      csm.bias = 0.004;
-      csm.normalBias = 0.03;
+      csm.lambda = 0.68;
+      csm.bias = 0.0025;
+      csm.normalBias = 0.02;
       csm.stabilizeCascades = true;
       csm.autoCalcDepthBounds = false;
       // Soften cascade transitions; PCF quality is the per-preset cost knob
@@ -517,9 +538,21 @@ export class SkyAndDayNightSystem {
       const sg = new ShadowGenerator(profile.shadowMapSize, this.sunLight);
       sg.usePercentageCloserFiltering = true;
       sg.filteringQuality = shadowFilteringQualityValue(profile.shadowFilteringQuality);
-      sg.bias = 0.002;
-      sg.normalBias = 0.025;
-      this.sunLight.shadowOrthoScale = 0.35;
+      sg.bias = 0.0015;
+      sg.normalBias = 0.02;
+      // Fixed ortho box centred on the player-following light axis instead
+      // of auto-extents over every caster: the map's texels stay spent on
+      // the near field where the vehicle/props are, so Low shadows are
+      // crisp rather than a 100 m-wide blur. Light sits 130 m out (update).
+      const half = profile.shadowMaxDistanceM * 0.72;
+      this.sunLight.autoUpdateExtends = false;
+      this.sunLight.orthoLeft = -half;
+      this.sunLight.orthoRight = half;
+      this.sunLight.orthoTop = half;
+      this.sunLight.orthoBottom = -half;
+      this.sunLight.shadowOrthoScale = 0.08;
+      this.sunLight.shadowMinZ = Math.max(1, 130 - profile.shadowMaxDistanceM - 30);
+      this.sunLight.shadowMaxZ = 130 + profile.shadowMaxDistanceM + 40;
       this.shadowGenerator = sg;
     }
 
@@ -543,9 +576,14 @@ export class SkyAndDayNightSystem {
 
     // 06:00 sunrise (0 rad), 12:00 zenith (PI/2), 18:00 sunset (PI), 00:00 nadir
     const dayAngle = ((hours - 6.0) / 24.0) * Math.PI * 2.0;
-    const rawSunY = Math.sin(dayAngle) + 0.06;
-    const sunX = Math.cos(dayAngle) * 0.88;
-    const sunZ = -0.44;
+    // M6 sun path: flatter arc + stronger east-west swing. At the 09:30
+    // default the sun sits ~40 deg up and well to the side of the
+    // northbound route, so light rakes across slopes/vehicle instead of
+    // the old near-overhead top-light that flattened everything and left
+    // almost no readable shadow. Sunrise/sunset stay at 06:00/18:00.
+    const rawSunY = Math.sin(dayAngle) * 0.68 + 0.05;
+    const sunX = Math.cos(dayAngle) * 0.95;
+    const sunZ = -0.32;
 
     this.sunDirection.set(sunX, rawSunY, sunZ).normalize();
     const sunElev = this.sunDirection.y;
@@ -600,14 +638,16 @@ export class SkyAndDayNightSystem {
     // environmentIntensity to avoid double-lighting. Low (no ACES, no IBL)
     // keeps the exact previous intensities.
     const profile = input.presetProfile ?? this.currentProfile;
-    const sunBoost = profile.acesToneMapping ? 1.14 : 1.0;
-    let sunIntensity = lerp(0.32, 2.55, dayWeight) * sunBoost;
-    const hemiScale =
-      (1 - 0.38 * Math.min(1, profile.environmentIntensity / 0.75)) *
-      (profile.acesToneMapping ? 1.05 : 1.0);
-    let hemiIntensity = lerp(0.28, 0.88, dayWeight) * hemiScale;
+    const sunBoost = profile.acesToneMapping ? 1.12 : 1.0;
+    // Warm key / cool fill ratio is the modelling: sun up, hemisphere down,
+    // IBL tapered against hemi so ambient never double-lights the scene
+    // into the old washed flatness. Shadowed sides stay readable via the
+    // cool hemi + IBL floor, but clearly darker than sunlit faces.
+    let sunIntensity = lerp(0.3, 2.9, dayWeight) * sunBoost;
+    const hemiScale = 1 - 0.45 * Math.min(1, profile.environmentIntensity / 0.75);
+    let hemiIntensity = lerp(0.3, 0.98, dayWeight) * hemiScale;
     let overcast = 0.08;
-    let mieStrength = 0.85;
+    let mieStrength = 0.55;
 
     if (input.weather === 'fog') {
       overcast = 0.74;
@@ -654,12 +694,21 @@ export class SkyAndDayNightSystem {
     }
 
     const lightning = clamp01(input.lightningFlash ?? 0);
-    Color3.LerpToRef(this.horizonColor, this.zenithColor, 0.35, this.hemiSkyColor);
+    // Cool sky fill (toward zenith) against a warm, darker ground bounce.
+    Color3.LerpToRef(this.horizonColor, this.zenithColor, 0.55, this.hemiSkyColor);
     const gScale = 0.24 + 0.76 * dayWeight;
-    this.hemiGroundColor.set(0.35 * gScale, 0.31 * gScale, 0.26 * gScale);
-    // Fog sits between horizon and zenith for aerial depth; golden hour
-    // warms it toward the sunset band so distance glows instead of greying.
-    Color3.LerpToRef(this.horizonColor, this.zenithColor, 0.16, this.fogColor);
+    this.hemiGroundColor.set(0.34 * gScale, 0.27 * gScale, 0.19 * gScale);
+    // Fog = aerial perspective: start near the horizon colour, then pull
+    // saturation out toward a blue-grey of the same luminance. Distant
+    // ridges/terrain dissolve into haze instead of saturated blue slabs.
+    // Golden hour still warms it toward the sunset band (below).
+    Color3.LerpToRef(this.horizonColor, this.zenithColor, 0.1, this.fogColor);
+    const fogLum = 0.2126 * this.fogColor.r + 0.7152 * this.fogColor.g + 0.0722 * this.fogColor.b;
+    this.fogColor.set(
+      lerp(this.fogColor.r, fogLum * 0.9, 0.55),
+      lerp(this.fogColor.g, fogLum * 0.98, 0.55),
+      lerp(this.fogColor.b, fogLum * 1.1, 0.55),
+    );
     if (goldenWeight > 0.001) {
       Color3.LerpToRef(this.fogColor, this.cGoldenHorizon, goldenWeight * 0.45, this.fogColor);
     }
@@ -712,8 +761,8 @@ export class SkyAndDayNightSystem {
    * roughness-blurred PBR reflections/irradiance). Regenerated only when the
    * quantized day phase or weather changes, at most every
    * ENVIRONMENT_REGEN_MIN_INTERVAL_S. Preset-gated via
-   * profile.environmentIntensity: 0 (Low) detaches the texture entirely so
-   * PBR materials compile without IBL.
+   * profile.environmentIntensity: 0 detaches the texture entirely so PBR
+   * materials compile without IBL (no current preset uses 0).
    *
    * Limitations: LDR (8-bit) and no spherical-polynomial irradiance, so
    * diffuse IBL samples the blurred mip chain — directional but soft. That
@@ -808,7 +857,7 @@ export class SkyAndDayNightSystem {
           let g: number;
           let b: number;
           if (dy >= 0) {
-            const t = Math.pow(dy, 0.52);
+            const t = 1 - Math.exp(-dy * 2.6);
             r = lerp(this.horizonColor.r, this.zenithColor.r, t);
             g = lerp(this.horizonColor.g, this.zenithColor.g, t);
             b = lerp(this.horizonColor.b, this.zenithColor.b, t);
@@ -820,7 +869,7 @@ export class SkyAndDayNightSystem {
           }
 
           const sunCos = Math.max(0, dx * sun.x + dy * sun.y + dz * sun.z);
-          const halo = (Math.pow(sunCos, 8) * 0.3 + Math.pow(sunCos, 64) * 0.45) * clearMask;
+          const halo = (Math.pow(sunCos, 8) * 0.2 + Math.pow(sunCos, 64) * 0.35) * clearMask;
           r += this.sunColor.r * halo;
           g += this.sunColor.g * halo;
           b += this.sunColor.b * halo;

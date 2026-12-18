@@ -158,12 +158,20 @@ export function displacedRockMesh(
       const dy = y * inv;
       const dz = z * inv;
       const n =
-        fbm2D(dx * 1.9 + seed, dy * 1.6 + dz * 1.4 - seed, 3) * 0.34 +
-        fbm2D(dz * 3.4 - seed, dx * 3.1 + seed * 0.7, 2) * 0.16;
+        fbm2D(dx * 1.9 + seed, dy * 1.6 + dz * 1.4 - seed, 3) * 0.3 +
+        fbm2D(dz * 3.4 - seed, dx * 3.1 + seed * 0.7, 2) * 0.14;
       const r = radius * (1 + n);
-      pos[i] = dx * r;
-      pos[i + 1] = dy * r * 0.84; // settled, slightly squashed boulders
-      pos[i + 2] = dz * r;
+      // M6 grounding: placement puts the instance origin near the sampled
+      // ground height, so a symmetric blob floats whenever the downhill
+      // side falls away (the hovering boulder in the M6 driving shot).
+      // Extend a tapered root below the origin and squash the crown, so
+      // the visible rock always emerges from the slope instead of resting
+      // on it. Ford rocks benefit the same way (root stays underwater).
+      const below = dy < 0;
+      const rootTaper = below ? 1 + dy * 0.34 : 1;
+      pos[i] = dx * r * rootTaper;
+      pos[i + 1] = dy * r * (below ? 1.42 : 0.78);
+      pos[i + 2] = dz * r * rootTaper;
     }
     mesh.updateVerticesData(VertexBuffer.PositionKind, pos);
   }
@@ -174,7 +182,9 @@ export function displacedRockMesh(
     for (let v = 0; v < flat.length / 3; v++) {
       const y = flat[v * 3 + 1] / Math.max(0.01, radius);
       const band = Math.sin(y * 5.2 + seed) * 0.5 + 0.5;
-      const shade = 0.78 + band * 0.3 + clamp01(y * 0.5 + 0.5) * 0.14;
+      // Stronger strata contrast + dark buried root: pale uniform rocks
+      // read as floating styrofoam against the cut slope.
+      const shade = 0.52 + band * 0.42 + clamp01(y * 0.5 + 0.5) * 0.3;
       colors[v * 4] = shade * (0.98 + band * 0.07);
       colors[v * 4 + 1] = shade * 0.97;
       colors[v * 4 + 2] = shade * (1.03 - band * 0.08);
@@ -339,7 +349,7 @@ export function buildRoadsideDetail(
       const rightX = a.rightX + (b.rightX - a.rightX) * t;
       const rightZ = a.rightZ + (b.rightZ - a.rightZ) * t;
       const arcHere = a.arcM + segLen * t;
-      if (fbm2D(arcHere * 0.016, cx * 0.004, 2) > 0.52) continue; // weathered gap
+      if (fbm2D(arcHere * 0.016, cx * 0.004, 2) > 0.62) continue; // weathered gap
       const offset = halfWidth + 1.0;
       const wx = cx + rightX * inner * offset;
       const wz = cz + rightZ * inner * offset;
@@ -349,22 +359,38 @@ export function buildRoadsideDetail(
         wz + rightZ * inner * 0.8,
       );
       if (behind.isRoad || behind.height < cy + 0.12) continue;
-      const h = 0.95 + rng() * 0.42;
+      const h = 1.05 + rng() * 0.45;
       const yaw = Math.atan2(b.x - a.x, b.z - a.z) + (rng() - 0.5) * 0.03;
       const tone = 0.82 + rng() * 0.36;
       const warm = rng();
+      // Two stepped courses with independent tones: a single slab read
+      // as a concrete barrier, coursed masonry reads as retaining stone.
       addBox(
         wx,
-        cy + h * 0.5 - 0.44,
+        cy + h * 0.28 - 0.44,
         wz,
-        0.58,
-        h,
+        0.62,
+        h * 0.58,
         3.28,
         yaw,
-        tone * (0.98 + warm * 0.14),
-        tone * (0.93 + warm * 0.04),
-        tone * (0.86 - warm * 0.08),
+        tone * (0.92 + warm * 0.14),
+        tone * (0.87 + warm * 0.04),
+        tone * (0.8 - warm * 0.08),
         inner * 0.045, // battered back into the cut
+      );
+      const capTone = tone * (1.04 + rng() * 0.22);
+      addBox(
+        wx + rightX * inner * 0.13,
+        cy + h * 0.78 - 0.44,
+        wz + rightZ * inner * 0.13,
+        0.5,
+        h * 0.46,
+        3.18,
+        yaw + (rng() - 0.5) * 0.02,
+        capTone * (1.0 + warm * 0.12),
+        capTone * (0.95 + warm * 0.03),
+        capTone * (0.88 - warm * 0.07),
+        inner * 0.045,
       );
       result.wallSegments++;
     }
@@ -375,26 +401,29 @@ export function buildRoadsideDetail(
   const flagColors: number[] = [];
   let nextMilestone = 24;
   let nextSign = 62;
-  // ~Half of LOD0 chunks get a string (arc resets per chunk, so gate here
+  // Most LOD0 chunks get a string (arc resets per chunk, so gate here
   // rather than spacing globally): flags mark passes/bends, not every bend.
-  let nextFlags = rng() < 0.5 ? 150 + rng() * 120 : Number.POSITIVE_INFINITY;
+  let nextFlags = rng() < 0.65 ? 120 + rng() * 120 : Number.POSITIVE_INFINITY;
   for (const s of samples) {
     const inner = innerSideSign(s.cliffSide);
     const yawTangent = Math.atan2(s.tangentX, s.tangentZ);
 
     if (s.arcM >= nextMilestone) {
-      nextMilestone += 48;
-      if (inner === 0) continue; // A double-drop ridge has no safe inland side.
-      const offset = s.halfWidth + 1.75;
-      const wx = s.x + s.rightX * inner * offset;
-      const wz = s.z + s.rightZ * inner * offset;
-      const ground = heightField.sampleSurfaceInfo(wx, wz);
-      if (!ground.isRoad && ground.distToRoadEdgeM > 1.1) {
-        const baseY = Math.max(ground.height, s.y - 0.35);
-        // Whitewashed body + ochre-red cap (classic Himalayan km stone).
-        addBox(wx, baseY + 0.4, wz, 0.44, 0.92, 0.44, yawTangent, 2.05, 2.0, 1.9);
-        addBox(wx, baseY + 0.93, wz, 0.48, 0.2, 0.48, yawTangent, 1.85, 0.62, 0.3);
-        result.milestones++;
+      nextMilestone += 36;
+      if (inner !== 0) { // A double-drop ridge has no safe inland side.
+        const offset = s.halfWidth + 1.75;
+        const wx = s.x + s.rightX * inner * offset;
+        const wz = s.z + s.rightZ * inner * offset;
+        const ground = heightField.sampleSurfaceInfo(wx, wz);
+        // Ground on the sampled terrain and bury the foot; reject spots
+        // far below shelf level instead of floating the stone at road Y.
+        if (!ground.isRoad && ground.distToRoadEdgeM > 1.1 && ground.height > s.y - 1.4) {
+          const baseY = ground.height;
+          // Whitewashed body + ochre-red cap (classic Himalayan km stone).
+          addBox(wx, baseY + 0.34, wz, 0.46, 1.05, 0.46, yawTangent, 2.05, 2.0, 1.9);
+          addBox(wx, baseY + 0.94, wz, 0.5, 0.22, 0.5, yawTangent, 1.85, 0.62, 0.3);
+          result.milestones++;
+        }
       }
     }
 
@@ -404,12 +433,12 @@ export function buildRoadsideDetail(
       const wx = s.x + s.rightX * inner * offset;
       const wz = s.z + s.rightZ * inner * offset;
       const ground = heightField.sampleSurfaceInfo(wx, wz);
-      if (!ground.isRoad && ground.distToRoadEdgeM > 1.2) {
-        const baseY = Math.max(ground.height, s.y - 0.3);
+      if (!ground.isRoad && ground.distToRoadEdgeM > 1.2 && ground.height > s.y - 1.6) {
+        const baseY = ground.height;
         // Board faces the road; pale panel + dark stripe suggest painted
         // original signage without any texture/text dependency.
         const faceYaw = Math.atan2(-s.rightX * inner, -s.rightZ * inner);
-        addBox(wx, baseY + 1.05, wz, 0.13, 2.3, 0.13, yawTangent, 0.72, 0.48, 0.3);
+        addBox(wx, baseY + 0.95, wz, 0.13, 2.5, 0.13, yawTangent, 0.72, 0.48, 0.3);
         addBox(wx, baseY + 1.95, wz, 1.55, 0.88, 0.09, faceYaw, 0.3, 0.85, 0.92);
         const px = wx - s.rightX * inner * 0.07;
         const pz = wz - s.rightZ * inner * 0.07;
@@ -431,11 +460,11 @@ export function buildRoadsideDetail(
       const bz = s.z + s.rightZ * inner * offset + s.tangentZ * 5;
       const ga = heightField.sampleSurfaceInfo(ax, az);
       const gb = heightField.sampleSurfaceInfo(bx, bz);
-      if (!ga.isRoad && !gb.isRoad) {
-        const topA = Math.max(ga.height, s.y - 0.3) + 3.5;
-        const topB = Math.max(gb.height, s.y - 0.3) + 3.5;
-        addBox(ax, topA - 1.75, az, 0.11, 3.6, 0.11, yawTangent, 0.66, 0.44, 0.28);
-        addBox(bx, topB - 1.75, bz, 0.11, 3.6, 0.11, yawTangent, 0.66, 0.44, 0.28);
+      if (!ga.isRoad && !gb.isRoad && ga.height > s.y - 2.6 && gb.height > s.y - 2.6) {
+        const topA = ga.height + 4.1;
+        const topB = gb.height + 4.1;
+        addBox(ax, topA - 2.1, az, 0.11, 4.3, 0.11, yawTangent, 0.66, 0.44, 0.28);
+        addBox(bx, topB - 2.1, bz, 0.11, 4.3, 0.11, yawTangent, 0.66, 0.44, 0.28);
         const quads = 20;
         for (let q = 0; q < quads; q++) {
           const t = (q + 0.5) / quads;
@@ -457,6 +486,86 @@ export function buildRoadsideDetail(
           result.flagQuads++;
         }
         result.flagStrings++;
+      }
+    }
+  }
+
+  // --- Delineator stones + inner-shoulder ground cover (M6) -------------
+  // The driving shot read as bare dirt beside the shelf: uniform scatter
+  // rarely lands where the driver looks. This strip follows the scanned
+  // centerline on the INNER side only: whitewashed delineator stones at
+  // the shoulder edge (BRO-style, black cap), and between them grass
+  // tufts / shrubs / fallen stones grounded on sampled terrain height.
+  // Everything stays beyond the road edge; the cliff lip stays bare.
+  // Needs a continuous centerline, hence the sample-count gate.
+  const coverTuftMatrices: Matrix[] = [];
+  const coverTuftColors: number[] = [];
+  const coverShrubMatrices: Matrix[] = [];
+  const coverShrubColors: number[] = [];
+  if (samples.length >= 8) {
+    let nextDelineator = 6;
+    let nextCover = 2;
+    for (const s of samples) {
+      const inner = innerSideSign(s.cliffSide);
+      if (inner === 0) continue;
+      const yawTangent = Math.atan2(s.tangentX, s.tangentZ);
+      if (s.arcM >= nextDelineator) {
+        nextDelineator += 11 + rng() * 5;
+        const offset = s.halfWidth + 0.92;
+        const wx = s.x + s.rightX * inner * offset;
+        const wz = s.z + s.rightZ * inner * offset;
+        const ground = heightField.sampleSurfaceInfo(wx, wz);
+        if (!ground.isRoad && ground.distToRoadEdgeM > 0.55 && ground.height > s.y - 1.2) {
+          addBox(wx, ground.height + 0.18, wz, 0.34, 0.66, 0.34, yawTangent, 1.95, 1.92, 1.82);
+          addBox(wx, ground.height + 0.56, wz, 0.37, 0.15, 0.37, yawTangent, 0.16, 0.16, 0.17);
+        }
+      }
+      if (s.arcM >= nextCover) {
+        nextCover += 2.3 + rng() * 2.1;
+        const offset = s.halfWidth + 1.35 + Math.pow(rng(), 1.6) * 2.7;
+        const along = (rng() - 0.5) * 5;
+        const wx = s.x + s.rightX * inner * offset + s.tangentX * along;
+        const wz = s.z + s.rightZ * inner * offset + s.tangentZ * along;
+        const ground = heightField.sampleSurfaceInfo(wx, wz);
+        if (
+          ground.isRoad || ground.distToRoadEdgeM < 1.0 ||
+          ground.height < s.y - 2.4 || ground.height > s.y + 3.6
+        ) continue;
+        const roll = rng();
+        if (roll < 0.56) {
+          const sc = 0.85 + rng() * 0.75;
+          coverTuftMatrices.push(Matrix.Compose(
+            new Vector3(sc, sc * (0.85 + rng() * 0.6), sc),
+            Quaternion.FromEulerAngles((rng() - 0.5) * 0.16, rng() * Math.PI * 2, (rng() - 0.5) * 0.16),
+            new Vector3(wx - chunkCenter.x, ground.height - 0.04 - chunkCenter.y, wz - chunkCenter.z),
+          ));
+          const tone = 0.75 + rng() * 0.55;
+          const dry = rng();
+          coverTuftColors.push(
+            tone * (0.85 + dry * 0.75), tone * (1.0 + dry * 0.3), tone * (0.72 - dry * 0.18), 1,
+          );
+        } else if (roll < 0.84) {
+          const sc = 0.42 + rng() * 0.45;
+          coverShrubMatrices.push(Matrix.Compose(
+            new Vector3(sc * (0.9 + rng() * 0.4), sc * (0.75 + rng() * 0.45), sc),
+            Quaternion.FromEulerAngles(0, rng() * Math.PI * 2, 0),
+            new Vector3(wx - chunkCenter.x, ground.height - 0.06 - chunkCenter.y, wz - chunkCenter.z),
+          ));
+          const tone = 0.6 + rng() * 0.5;
+          const dry = rng();
+          coverShrubColors.push(
+            tone * (0.78 + dry * 0.4), tone * 1.0, tone * (0.8 - dry * 0.26), 1,
+          );
+        } else {
+          const size = 0.24 + Math.pow(rng(), 1.4) * 0.55;
+          const tone = 0.72 + rng() * 0.42;
+          addBox(
+            wx, ground.height + size * 0.14, wz,
+            size * (0.85 + rng() * 0.5), size * 0.72, size,
+            rng() * Math.PI, tone, tone * 0.95, tone * 0.88,
+            (rng() - 0.5) * 0.55, (rng() - 0.5) * 0.55,
+          );
+        }
       }
     }
   }
@@ -560,7 +669,7 @@ export function buildRoadsideDetail(
       const stz = s.z + s.rightZ * inner * stallOffset - s.tangentZ * 6;
       const sg = heightField.sampleSurfaceInfo(stx, stz);
       if (!sg.isRoad && sg.distToRoadEdgeM > 2.6 && Math.abs(sg.height - s.y) < 2.6) {
-        const baseY = Math.max(sg.height, s.y - 0.4) - 0.12;
+        const baseY = sg.height - 0.12;
         addBox(stx, baseY + 0.55, stz, 1.15, 1.1, 3.4, yaw, 0.95, 0.72, 0.48);
         addBox(stx, baseY + 1.14, stz, 1.35, 0.1, 3.6, yaw, 1.25, 0.95, 0.66);
         for (const [px, pz] of [[-0.85, -1.7], [-0.85, 1.7], [0.85, -1.7], [0.85, 1.7]] as const) {
@@ -603,7 +712,7 @@ export function buildRoadsideDetail(
         for (let wheel = 0; wheel < 5; wheel++) {
           const [wx2, wz2] = localXZ(s, ctx2, ctz2, -inner * 2.3, -1.5 + wheel * 0.75);
           const wg = heightField.sampleSurfaceInfo(wx2, wz2);
-          const wy = Math.max(wg.height, baseY) + 0.78;
+          const wy = wg.height + 0.78;
           addCyl(wx2, wy, wz2, 0.46, 0.82, 0, yaw, 0, 1.65, 1.05, 0.42); // copper drum
           addBox(wx2, wy + 0.52, wz2, 0.62, 0.1, 0.62, yaw, 0.5, 0.34, 0.22);
           addBox(wx2, wy - 0.55, wz2, 0.14, 0.5, 0.14, yaw, 0.55, 0.4, 0.28);
@@ -617,7 +726,7 @@ export function buildRoadsideDetail(
   // --- Landslide debris fan on the inner shoulder ------------------------
   // Scree slab + scattered blocks spilling from the cut toward (never onto)
   // the driving line: nearest block stays beyond halfWidth + 0.55 m.
-  if (rng() < 0.5 && samples.length > 4) {
+  if (rng() < 0.65 && samples.length > 4) {
     const s = samples[Math.floor(rng() * samples.length)];
     const inner = innerSideSign(s.cliffSide);
     if (inner !== 0) {
@@ -626,20 +735,20 @@ export function buildRoadsideDetail(
       const sx2 = s.x + s.rightX * inner * slabOffset;
       const sz2 = s.z + s.rightZ * inner * slabOffset;
       const sg = heightField.sampleSurfaceInfo(sx2, sz2);
-      if (!sg.isRoad) {
-        const baseY = Math.max(sg.height, s.y - 0.3);
+      if (!sg.isRoad && sg.height > s.y - 2.2) {
+        const baseY = sg.height;
         addBox(sx2, baseY + 0.16, sz2, 3.6, 0.5, 7.5, yaw + (rng() - 0.5) * 0.2,
           0.82, 0.76, 0.68, (rng() - 0.5) * 0.12, inner * 0.16);
-        for (let i = 0; i < 16; i++) {
+        for (let i = 0; i < 22; i++) {
           const off = s.halfWidth + 0.6 + Math.pow(rng(), 1.4) * 3.4;
           const alongOff = (rng() - 0.5) * 8.5;
           const bx = s.x + s.rightX * inner * off + s.tangentX * alongOff;
           const bz = s.z + s.rightZ * inner * off + s.tangentZ * alongOff;
           const bg = heightField.sampleSurfaceInfo(bx, bz);
-          if (bg.isRoad || bg.distToRoadEdgeM < 0.45) continue;
+          if (bg.isRoad || bg.distToRoadEdgeM < 0.45 || bg.height < s.y - 2.2) continue;
           const size = 0.22 + Math.pow(rng(), 1.5) * 0.85;
           const tone = 0.7 + rng() * 0.45;
-          addBox(bx, Math.max(bg.height, s.y - 0.25) + size * 0.28, bz,
+          addBox(bx, bg.height + size * 0.16, bz,
             size * (0.8 + rng() * 0.6), size * 0.75, size,
             rng() * Math.PI, tone, tone * 0.95, tone * 0.88,
             (rng() - 0.5) * 0.7, (rng() - 0.5) * 0.7);
@@ -651,9 +760,9 @@ export function buildRoadsideDetail(
           const bx = s.x + s.rightX * inner * off + s.tangentX * alongOff;
           const bz = s.z + s.rightZ * inner * off + s.tangentZ * alongOff;
           const bg = heightField.sampleSurfaceInfo(bx, bz);
-          if (bg.isRoad) continue;
+          if (bg.isRoad || bg.height < s.y - 2.2) continue;
           const size = 1.1 + rng() * 0.9;
-          addBox(bx, Math.max(bg.height, s.y - 0.2) + size * 0.3, bz,
+          addBox(bx, bg.height + size * 0.2, bz,
             size, size * 0.82, size * 1.15, rng() * Math.PI,
             0.86, 0.82, 0.76, (rng() - 0.5) * 0.4, (rng() - 0.5) * 0.4);
         }
@@ -664,8 +773,8 @@ export function buildRoadsideDetail(
         const signX = s.x + s.rightX * inner * signOff + s.tangentX * signAlong;
         const signZ = s.z + s.rightZ * inner * signOff + s.tangentZ * signAlong;
         const signGround = heightField.sampleSurfaceInfo(signX, signZ);
-        if (!signGround.isRoad && signGround.distToRoadEdgeM > 0.7) {
-          const signBaseY = Math.max(signGround.height, s.y - 0.3);
+        if (!signGround.isRoad && signGround.distToRoadEdgeM > 0.7 && signGround.height > s.y - 2.2) {
+          const signBaseY = signGround.height;
           const faceYaw = Math.atan2(-s.tangentX, -s.tangentZ);
           addBox(signX, signBaseY + 0.62, signZ, 1.5, 1.05, 0.09, faceYaw,
             2.0, 1.95, 1.85, 0.16);
@@ -686,6 +795,33 @@ export function buildRoadsideDetail(
     }
   }
 
+  // Ground-cover strip: two extra thin-instance meshes per LOD0 chunk,
+  // neither casts shadows (canopy/boulder/masonry own the shadow budget).
+  if (coverTuftMatrices.length > 0) {
+    const tufts = grassTuftMesh(scene, `${prefix}_roadside_tufts`, rng() * 40);
+    tufts.material = materials.shrubMaterial;
+    for (const m of coverTuftMatrices) tufts.thinInstanceAdd(m);
+    tufts.thinInstanceSetBuffer('color', new Float32Array(coverTuftColors), 4);
+    tufts.parent = parent;
+    tufts.isPickable = false;
+    tufts.receiveShadows = true;
+    tufts.metadata = { castShadow: false, heroRouteDetail: 'roadsideTufts' };
+    tufts.thinInstanceRefreshBoundingInfo();
+    result.meshes.push(tufts);
+  }
+  if (coverShrubMatrices.length > 0) {
+    const shrubs = shrubMesh(scene, `${prefix}_roadside_shrubs`, rng() * 40);
+    shrubs.material = materials.shrubMaterial;
+    for (const m of coverShrubMatrices) shrubs.thinInstanceAdd(m);
+    shrubs.thinInstanceSetBuffer('color', new Float32Array(coverShrubColors), 4);
+    shrubs.parent = parent;
+    shrubs.isPickable = false;
+    shrubs.receiveShadows = true;
+    shrubs.metadata = { castShadow: false, heroRouteDetail: 'roadsideShrubs' };
+    shrubs.thinInstanceRefreshBoundingInfo();
+    result.meshes.push(shrubs);
+  }
+
   if (boxMatrices.length > 0) {
     const masonry = MeshBuilder.CreateBox(`${prefix}_roadside_masonry`, { size: 1 }, scene);
     masonry.material = materials.boulderMaterial;
@@ -702,7 +838,7 @@ export function buildRoadsideDetail(
   if (flagMatrices.length > 0) {
     const flags = MeshBuilder.CreatePlane(
       `${prefix}_prayer_flags`,
-      { width: 0.38, height: 0.3, sideOrientation: Mesh.DOUBLESIDE },
+      { width: 0.47, height: 0.37, sideOrientation: Mesh.DOUBLESIDE },
       scene,
     );
     flags.material = flagMaterial(scene);
@@ -866,76 +1002,166 @@ export function buildWaterCrossingDetail(
 }
 
 /**
- * Layered pine canopy: 5 drooping branch shelves with angular noise,
- * asymmetric crown lean, and vertex-color depth (dark interior, sunlit
- * yellow-green tips). One shared geometry per chunk; instance color/scale
- * does variety. Local origin at canopy base centre, height ~6.6 m.
+ * Branch-shelf pine canopy (M6 rebuild). The M5 version displaced a
+ * tapered cylinder, which still read as a bright cone at driving
+ * distance. This builds five open, drooping branch shelves around a
+ * dark inner core instead: each shelf is a top surface sloping down
+ * from the trunk to uneven, sometimes-missing branch tips, with a
+ * separately shaded dark underside, so the silhouette has real
+ * notches and tier banding. Flat per-face normals, deep blue-green
+ * vertex colour (the foliage material albedo is bright; darkness and
+ * hue depth live here). Local origin at canopy centre, Y spans
+ * roughly -2.8..3.3 so the trunk stays visible below the first shelf.
+ * ~254 triangles vs ~242 for the old displaced cylinder.
  */
 export function pineCanopyMesh(scene: Scene, name: string, seed: number): Mesh {
-  const height = 6.6;
-  const canopy = MeshBuilder.CreateCylinder(
-    name,
-    { height, diameterTop: 0.07, diameterBottom: 3.55, tessellation: 11, subdivisions: 10 },
-    scene,
-  );
-  const pos = canopy.getVerticesData(VertexBuffer.PositionKind);
-  if (pos) {
-    for (let i = 0; i < pos.length; i += 3) {
-      const t = clamp01((pos[i + 1] + height / 2) / height);
-      const ang = Math.atan2(pos[i + 2], pos[i]);
-      const tierPhase = (t * 5) % 1;
-      // Shelf profile: flare at tier base, tuck under at tier top, droop.
-      const tier = 1.22 - 0.42 * tierPhase;
-      const jitter =
-        1 + fbm2D(Math.cos(ang) * 2.1 + seed, t * 5.2 + Math.sin(ang) * 2.1, 3) * 0.21;
-      const radial = Math.hypot(pos[i], pos[i + 2]);
-      pos[i] *= tier * jitter;
-      pos[i + 2] *= tier * jitter;
-      // Drooping branch tips + slight crown lean/asymmetry.
-      pos[i + 1] -= radial * radial * 0.055 * (1 - t * 0.6);
-      pos[i] += t * t * 0.38;
-      pos[i + 2] += t * t * 0.16;
+  const positions: number[] = [];
+  const normals: number[] = [];
+  const colors: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+  const phase = seed * 1.37;
+  const SIDES = 9;
+  // [shelf height, branch reach] bottom to top: broad deodar tiers
+  // narrowing to a leader, not a straight cone profile.
+  const TIERS: ReadonlyArray<readonly [number, number]> = [
+    [-2.35, 2.45],
+    [-1.25, 2.1],
+    [-0.15, 1.68],
+    [0.95, 1.22],
+    [1.95, 0.78],
+  ];
+  type Pt = readonly [number, number, number];
+  const pushTri = (a: Pt, b: Pt, c: Pt, shadeA: number, shadeB: number, shadeC: number): void => {
+    const ux = b[0] - a[0];
+    const uy = b[1] - a[1];
+    const uz = b[2] - a[2];
+    const vx = c[0] - a[0];
+    const vy = c[1] - a[1];
+    const vz = c[2] - a[2];
+    let nx = uy * vz - uz * vy;
+    let ny = uz * vx - ux * vz;
+    let nz = ux * vy - uy * vx;
+    const inv = 1 / Math.max(1e-6, Math.hypot(nx, ny, nz));
+    nx *= inv;
+    ny *= inv;
+    nz *= inv;
+    const base = positions.length / 3;
+    const pts: Array<readonly [Pt, number]> = [[a, shadeA], [b, shadeB], [c, shadeC]];
+    for (const [pt, shade] of pts) {
+      positions.push(pt[0], pt[1], pt[2]);
+      normals.push(nx, ny, nz);
+      const warm = Math.max(0, shade - 0.6);
+      colors.push(
+        shade * (0.66 + warm * 0.55),
+        shade,
+        shade * (0.74 - warm * 0.28),
+        1,
+      );
+      uvs.push(0.5 + pt[0] * 0.23 + pt[2] * 0.16, (pt[1] + 2.8) / 6.1 + pt[2] * 0.11);
     }
-    canopy.updateVerticesData(VertexBuffer.PositionKind, pos);
-  }
-  canopy.convertToFlatShadedMesh();
-  const flat = canopy.getVerticesData(VertexBuffer.PositionKind);
-  if (flat) {
-    const colors = new Float32Array((flat.length / 3) * 4);
-    for (let v = 0; v < flat.length / 3; v++) {
-      const x = flat[v * 3];
-      const y = flat[v * 3 + 1];
-      const z = flat[v * 3 + 2];
-      const t = clamp01((y + height / 2) / height);
-      const tierPhase = (t * 5) % 1;
-      const patch = fbm2D(x * 0.9 + seed * 2, z * 0.9 + y * 0.7, 2);
-      // Dark shaded interior low in each tier, lit tips at tier edges/top.
-      let shade = (0.34 + 0.78 * t) * (0.78 + 0.4 * tierPhase) * (0.88 + patch * 0.28);
-      shade = clamp(shade, 0.2, 1.35);
-      const sunTip = clamp01(tierPhase * 0.7 + t * 0.45 - 0.35);
-      colors[v * 4] = shade * (0.92 + sunTip * 0.38);
-      colors[v * 4 + 1] = shade * (1.0 + sunTip * 0.14);
-      colors[v * 4 + 2] = shade * (0.88 - sunTip * 0.16);
-      colors[v * 4 + 3] = 1;
+    indices.push(base, base + 1, base + 2);
+  };
+  const branchGap = (tier: number, side: number): number => {
+    const h = Math.sin(seed * 12.9898 + tier * 78.233 + side * 37.719) * 43758.5453;
+    const frac = h - Math.floor(h);
+    return frac < 0.18 ? 0.5 + frac * 0.8 : 0.84 + frac * 0.36;
+  };
+
+  for (let tier = 0; tier < TIERS.length; tier++) {
+    const [tierY, reach] = TIERS[tier];
+    // Wandering axis per shelf: crowns step and lean, never stack true.
+    const axisX = Math.sin(phase + tier * 0.95) * 0.17 + tier * 0.05;
+    const axisZ = Math.cos(phase * 0.8 + tier * 0.75) * 0.14;
+    const rot = phase + tier * 0.71; // shelves never align spoke-to-spoke
+    const inner: Pt[] = [];
+    const tip: Pt[] = [];
+    const tipShade: number[] = [];
+    for (let side = 0; side < SIDES; side++) {
+      const ang = rot + (side / SIDES) * Math.PI * 2;
+      const cosA = Math.cos(ang);
+      const sinA = Math.sin(ang);
+      const gap = branchGap(tier, side);
+      const wobble = 1 + fbm2D(cosA * 1.8 + seed, sinA * 1.8 + tier * 2.3, 2) * 0.16;
+      const tipR = reach * gap * wobble;
+      // Tips droop below the shelf root, unevenly; short/missing boughs
+      // sit higher, which deepens the notch between shelves.
+      const droop = 0.34 + 0.3 * (0.5 + 0.5 * Math.sin(ang * 2 - phase + tier)) - (gap < 0.7 ? 0.22 : 0);
+      inner.push([axisX + cosA * reach * 0.3, tierY + 0.46, axisZ + sinA * reach * 0.28]);
+      tip.push([axisX + cosA * tipR, tierY - droop, axisZ + sinA * tipR * 0.92]);
+      tipShade.push(0.62 + tier * 0.07 + fbm2D(cosA * 2.6 - seed, sinA * 2.6 + tier, 2) * 0.22);
     }
-    canopy.setVerticesData(VertexBuffer.ColorKind, colors, false, 4);
+    for (let side = 0; side < SIDES; side++) {
+      const next = (side + 1) % SIDES;
+      // Lit shelf top: dark at the trunk, sunlit at the branch tips.
+      pushTri(inner[side], inner[next], tip[side], 0.34, 0.34, tipShade[side]);
+      pushTri(inner[next], tip[next], tip[side], 0.34, tipShade[next], tipShade[side]);
+      // Shadowed underside back to a low inner point: the dark band
+      // that separates one shelf from the next at distance.
+      const lowSide: Pt = [inner[side][0] * 0.8, tierY - 0.52, inner[side][2] * 0.8];
+      const lowNext: Pt = [inner[next][0] * 0.8, tierY - 0.52, inner[next][2] * 0.8];
+      pushTri(tip[side], tip[next], lowSide, 0.3, 0.3, 0.2);
+      pushTri(tip[next], lowNext, lowSide, 0.3, 0.2, 0.2);
+    }
   }
-  return canopy;
+
+  // Dark inner core: fills the gaps between shelves so the crown never
+  // reads hollow against the sky, at near-black green.
+  const CORE_SIDES = 7;
+  const coreRing = (y: number, r: number): Pt[] => {
+    const ring: Pt[] = [];
+    for (let side = 0; side < CORE_SIDES; side++) {
+      const ang = phase * 0.5 + (side / CORE_SIDES) * Math.PI * 2;
+      ring.push([Math.cos(ang) * r + y * 0.04, y, Math.sin(ang) * r * 0.92]);
+    }
+    return ring;
+  };
+  const coreLevels: Array<readonly [number, number]> = [
+    [-2.75, 0.52], [-1.5, 0.46], [-0.3, 0.38], [0.9, 0.29], [2.0, 0.19],
+  ];
+  for (let level = 0; level + 1 < coreLevels.length; level++) {
+    const lower = coreRing(coreLevels[level][0], coreLevels[level][1]);
+    const upper = coreRing(coreLevels[level + 1][0], coreLevels[level + 1][1]);
+    for (let side = 0; side < CORE_SIDES; side++) {
+      const next = (side + 1) % CORE_SIDES;
+      pushTri(lower[side], lower[next], upper[side], 0.2, 0.2, 0.26);
+      pushTri(lower[next], upper[next], upper[side], 0.2, 0.26, 0.26);
+    }
+  }
+  // Leader spike above the top shelf, offset like a real terminal shoot.
+  const leaderBase = coreRing(2.0, 0.3);
+  const leaderTip: Pt = [0.34, 3.3, -0.08];
+  for (let side = 0; side < CORE_SIDES; side++) {
+    const next = (side + 1) % CORE_SIDES;
+    pushTri(leaderBase[side], leaderBase[next], leaderTip, 0.55, 0.55, 0.98);
+  }
+
+  const vertexData = new VertexData();
+  vertexData.positions = positions;
+  vertexData.normals = normals;
+  vertexData.colors = colors;
+  vertexData.uvs = uvs;
+  vertexData.indices = indices;
+  const mesh = new Mesh(name, scene);
+  vertexData.applyToMesh(mesh, false);
+  return mesh;
 }
 
 /** Pine trunk with root flare, slight bend and bark-band vertex colors. */
 export function pineTrunkMesh(scene: Scene, name: string, seed: number): Mesh {
   const height = 3.1;
+  // M6: thicker, taller-reading trunk — in the before shots the canopy
+  // sat on an invisible stick. Root flare below does the grounding.
   const trunk = MeshBuilder.CreateCylinder(
     name,
-    { height, diameterTop: 0.17, diameterBottom: 0.46, tessellation: 7, subdivisions: 3 },
+    { height, diameterTop: 0.24, diameterBottom: 0.64, tessellation: 8, subdivisions: 3 },
     scene,
   );
   const pos = trunk.getVerticesData(VertexBuffer.PositionKind);
   if (pos) {
     for (let i = 0; i < pos.length; i += 3) {
       const t = clamp01((pos[i + 1] + height / 2) / height);
-      const flare = 1 + Math.pow(1 - t, 3) * 0.85; // root flare at base
+      const flare = 1 + Math.pow(1 - t, 3) * 1.15; // root flare at base
       const ang = Math.atan2(pos[i + 2], pos[i]);
       const bark = 1 + fbm2D(Math.cos(ang) * 2.6 + seed, t * 3.2, 2) * 0.13;
       pos[i] = pos[i] * flare * bark + t * t * 0.3;
@@ -952,11 +1178,13 @@ export function pineTrunkMesh(scene: Scene, name: string, seed: number): Mesh {
       const y = flat[v * 3 + 1];
       const z = flat[v * 3 + 2];
       const ang = Math.atan2(z, x);
-      const band = 0.78 + 0.34 * (Math.sin(ang * 7 + seed) * 0.5 + 0.5);
+      // Warm sunlit bark bands over dark fissures; bright enough to read
+      // against the shadowed cut slope (albedo is a dark brown).
+      const band = 0.85 + 0.65 * (Math.sin(ang * 7 + seed) * 0.5 + 0.5);
       const moss = clamp01(0.5 - (y + height / 2) / height) * 0.5;
-      colors[v * 4] = band * (1 - moss * 0.25);
-      colors[v * 4 + 1] = band * (0.92 + moss * 0.3);
-      colors[v * 4 + 2] = band * (0.86 - moss * 0.1);
+      colors[v * 4] = band * (1.08 - moss * 0.3);
+      colors[v * 4 + 1] = band * (0.94 + moss * 0.32);
+      colors[v * 4 + 2] = band * (0.82 - moss * 0.12);
       colors[v * 4 + 3] = 1;
     }
     trunk.setVerticesData(VertexBuffer.ColorKind, colors, false, 4);
@@ -965,29 +1193,38 @@ export function pineTrunkMesh(scene: Scene, name: string, seed: number): Mesh {
 }
 
 /**
- * Alpine shrub: lobed displaced blob recoloured as foliage (dark base,
- * lit crown, dry patches) instead of rock strata.
+ * Alpine shrub (M6): lobed, spiky juniper-like blob, wider than tall
+ * with a flattened buried base. Vertex colours are bright multipliers
+ * because the shrub material albedo is very dark — the M5 values made
+ * shrubs vanish into the slope. Dark shaded base, lit crown, dry
+ * ochre patches.
  */
 export function shrubMesh(scene: Scene, name: string, seed: number): Mesh {
-  const shrub = displacedRockMesh(scene, name, 0.84, 1, seed);
+  const shrub = displacedRockMesh(scene, name, 0.92, 1, seed);
   const pos = shrub.getVerticesData(VertexBuffer.PositionKind);
   if (pos) {
     for (let i = 0; i < pos.length; i += 3) {
-      const lobe = 1 + fbm2D(pos[i] * 2.4 + seed, pos[i + 2] * 2.4 - seed, 2) * 0.24;
-      pos[i] *= lobe;
-      pos[i + 2] *= lobe;
-      pos[i + 1] = pos[i + 1] * 0.82 + 0.1;
+      const ang = Math.atan2(pos[i + 2], pos[i]);
+      const lobe = 1 + fbm2D(pos[i] * 2.4 + seed, pos[i + 2] * 2.4 - seed, 2) * 0.3
+        + Math.sin(ang * 5 + seed * 2.1) * 0.09;
+      pos[i] *= lobe * 1.18;
+      pos[i + 2] *= lobe * 1.18;
+      // Crown spikes up, base stays buried: origin sits at ground level
+      // in placement, so most of the blob must live above y=0.
+      pos[i + 1] = pos[i + 1] > 0
+        ? pos[i + 1] * 0.95 + 0.22 + Math.max(0, fbm2D(ang * 1.7 + seed, pos[i] * 2, 2)) * 0.18
+        : pos[i + 1] * 0.55 + 0.22;
     }
     shrub.updateVerticesData(VertexBuffer.PositionKind, pos);
     const colors = new Float32Array((pos.length / 3) * 4);
     for (let v = 0; v < pos.length / 3; v++) {
       const y = pos[v * 3 + 1];
-      const t = clamp01(y / 0.85 + 0.5);
+      const t = clamp01(y / 1.05 + 0.25);
       const dry = clamp01(fbm2D(pos[v * 3] * 3 + seed, pos[v * 3 + 2] * 3, 2) * 1.4 + 0.25);
-      const shade = 0.36 + t * 0.85;
-      colors[v * 4] = shade * (0.88 + dry * 0.42);
-      colors[v * 4 + 1] = shade * (1.02 + dry * 0.08);
-      colors[v * 4 + 2] = shade * (0.84 - dry * 0.24);
+      const shade = 0.4 + t * 0.75;
+      colors[v * 4] = shade * (0.55 + dry * 0.4);
+      colors[v * 4 + 1] = shade * (1.02 + dry * 0.1);
+      colors[v * 4 + 2] = shade * (0.6 - dry * 0.2);
       colors[v * 4 + 3] = 1;
     }
     shrub.setVerticesData(VertexBuffer.ColorKind, colors, false, 4);
@@ -996,10 +1233,11 @@ export function shrubMesh(scene: Scene, name: string, seed: number): Mesh {
 }
 
 /**
- * Grass tuft: 4 crossed tapered blade cards with outward bend and
- * dark-base/straw-tip vertex colors. Reads as blades up close for
- * 24 triangles; requires a double-sided material (shrubMaterial is).
- * Local origin at ground, height ~0.62 m.
+ * Grass tuft (M6): 5 crossed tapered blade cards with outward bend.
+ * Taller/wider and far brighter than M5 (straw tips up to ~2.4x
+ * multiplier over the dark shrub albedo) so roadside cover reads at
+ * driving distance instead of disappearing. 40 triangles, double-sided
+ * material, local origin at ground, height ~0.85 m.
  */
 export function grassTuftMesh(scene: Scene, name: string, seed: number): Mesh {
   const positions: number[] = [];
@@ -1007,19 +1245,20 @@ export function grassTuftMesh(scene: Scene, name: string, seed: number): Mesh {
   const colors: number[] = [];
   const uvs: number[] = [];
   const indices: number[] = [];
-  const cards = 4;
+  const cards = 5;
   const rows = 3;
-  const height = 0.62;
+  const height = 0.85;
   for (let card = 0; card < cards; card++) {
     const ang = (card / cards) * Math.PI + seed * 0.37;
     const dirX = Math.cos(ang);
     const dirZ = Math.sin(ang);
-    const bend = 0.1 + ((card * 29 + Math.floor(seed * 10)) % 10) * 0.012;
+    const bend = 0.16 + ((card * 29 + Math.floor(seed * 10)) % 10) * 0.02;
+    const cardH = height * (0.82 + ((card * 17 + Math.floor(seed * 7)) % 10) * 0.035);
     const base = positions.length / 3;
     for (let row = 0; row <= rows; row++) {
       const t = row / rows;
-      const halfW = 0.3 * (1 - t * 0.82) * (1 - t * t * 0.25);
-      const y = t * height;
+      const halfW = 0.42 * (1 - t * 0.8) * (1 - t * t * 0.25);
+      const y = t * cardH;
       const lean = bend * t * t;
       for (const sideSign of [-1, 1]) {
         positions.push(
@@ -1028,8 +1267,8 @@ export function grassTuftMesh(scene: Scene, name: string, seed: number): Mesh {
           dirZ * sideSign * halfW - dirX * lean,
         );
         normals.push(0, 1, 0); // soft sky-lit cards, no harsh facets
-        const shade = 0.42 + t * 0.85;
-        colors.push(shade * (0.94 + t * 0.4), shade, shade * (0.82 - t * 0.14), 1);
+        const shade = 0.35 + t * 0.55;
+        colors.push(shade * (0.72 + t * 0.3), shade * 0.92, shade * (0.5 - t * 0.1), 1);
         uvs.push(sideSign * 0.5 + 0.5, t);
       }
     }

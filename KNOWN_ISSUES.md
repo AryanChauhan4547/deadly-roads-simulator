@@ -55,3 +55,5 @@ This log documents verified architectural gaps, browser/headless constraints, an
 
 ## Milestone 5 (2026-12-18)
 AI cap 5 + side-pass-first negotiation; outer-damage-only (internal damage off, no speed effect); fleet GLBs regenerated Blender-grade parametric (not Blender-made, Blender unavailable); visual sky/foliage/terrain contrast pass; browser frame generation (async timewarp reprojection, Settings Off/Auto/On default Auto, honest rendered-vs-presented telemetry, not DLSS). Typecheck clean, 97/97 tests, fleet 150/150, build pass. Mac GPU FPS/frame-gen engagement unverified. Report: docs/graphics-overhaul/MILESTONE5_REPORT.md
+
+M6: cliff texture cobbled up close, shrubs simple, valley dark, menu backdrop dark, Mac GPU unverified. See docs/graphics-overhaul/MILESTONE6_REPORT.md.
