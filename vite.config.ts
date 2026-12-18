@@ -60,7 +60,9 @@ export default defineConfig({
       },
       workbox: {
         maximumFileSizeToCacheInBytes: 15 * 1024 * 1024,
-        globPatterns: ['**/*.{js,css,html,svg,png,wasm,json,webmanifest}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,wasm,webmanifest}'],
+        // Fleet GLBs (150 models) are lazy-loaded per selection, never precached.
+        globIgnores: ['**/models/**'],
       },
     }),
   ],

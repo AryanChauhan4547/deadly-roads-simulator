@@ -1,8 +1,8 @@
 import type { Vec3 } from './world.ts';
 
-export type VehicleCategory = 'truck' | 'bus';
+export type VehicleCategory = 'truck' | 'bus' | 'tractor';
 export type DriveHand = 'LHD' | 'RHD';
-export type DrivetrainType = '4x2' | '4x4' | '6x4' | '6x6';
+export type DrivetrainType = '4x2' | '4x4' | '6x2' | '6x4' | '6x6';
 
 export type DamageComponentId =
   | 'chassis'

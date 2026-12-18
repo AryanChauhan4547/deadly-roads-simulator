@@ -20,3 +20,12 @@ export type { DevInspectorDrawerProps } from './DevInspectorDrawer.tsx';
 
 export { MobileTouchControls } from './MobileTouchControls.tsx';
 export type { MobileTouchControlsProps } from './MobileTouchControls.tsx';
+
+export { Minimap } from './Minimap.tsx';
+export type { MinimapProps } from './Minimap.tsx';
+
+export { PhotoMode } from './PhotoMode.tsx';
+export type { PhotoModeProps } from './PhotoMode.tsx';
+
+export { computeDriverProgression } from './progression.ts';
+export type { DriverProgression } from './progression.ts';

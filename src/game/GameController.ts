@@ -56,8 +56,17 @@ import {
   buildHimachalBusBundle,
   type VehicleMeshBundle,
 } from '../vehicles/index.ts';
+import { FLEET_CATALOG, type FleetVehicle } from '../fleet/catalog.ts';
+import { fleetVehicleToSpec } from '../fleet/fleetSpec.ts';
 import {
+  buildGlbVehicleBundle,
+  isGlbBundle,
+} from '../fleet/GlbVehicleBundle.ts';
+import {
+  AmbientBirds,
   ChunkStreamer,
+  DustAndSpraySystem,
+  TyreTrackSystem,
   FloatingOriginManager,
   MountainHeightField,
   ProceduralPBRMaterials,
@@ -74,13 +83,41 @@ declare global {
   }
 }
 
-export const VEHICLES_CATALOG: VehicleSpec[] = (
+/** The two original procedural vehicles, kept first for save compatibility. */
+export const ORIGINAL_VEHICLES: VehicleSpec[] = (
   vehiclesJson as { schemaVersion: 1; vehicles: VehicleSpec[] }
 ).vehicles;
+/** Raw 150-vehicle fleet catalog (showroom data: price, capacity, model). */
+export const FLEET_VEHICLES: readonly FleetVehicle[] = FLEET_CATALOG;
+const FLEET_SPECS: VehicleSpec[] = FLEET_CATALOG.map(fleetVehicleToSpec);
+/** Every drivable vehicle: originals first, then the 150 fleet vehicles. */
+export const VEHICLES_CATALOG: VehicleSpec[] = [
+  ...ORIGINAL_VEHICLES,
+  ...FLEET_SPECS,
+];
 export const ECONOMY_CONFIG: EconomyConfigSpec = economyJson as EconomyConfigSpec;
 
 export function getVehicleSpecById(id: string): VehicleSpec {
   return VEHICLES_CATALOG.find((v) => v.id === id) ?? VEHICLES_CATALOG[0];
+}
+
+export function getFleetVehicleById(id: string): FleetVehicle | null {
+  return FLEET_CATALOG.find((v) => v.id === id) ?? null;
+}
+
+export interface MinimapData {
+  /** Sampled main-route polyline in world XZ. */
+  routePoints: Array<{ x: number; z: number }>;
+  nodes: Array<{ id: string; name: string; x: number; z: number; kind: string }>;
+  nextStopPos: { x: number; z: number } | null;
+  vehicleHeadingRad: number;
+}
+
+export interface PhotoCameraState {
+  yawRad: number;
+  pitchRad: number;
+  distanceM: number;
+  fovRad: number;
 }
 
 export interface UIStateSnapshot {
@@ -99,6 +136,19 @@ export interface UIStateSnapshot {
   recoveryStatus: RecoveryStatus;
   audioMuted: boolean;
   audioVolume: number;
+  /** True while a (fleet GLB) vehicle spawn is loading. */
+  vehicleLoading: boolean;
+  /** Set when a GLB failed and the procedural fallback was spawned. */
+  vehicleLoadError: string | null;
+  /** Vehicle currently in the scene (may be a garage preview). */
+  spawnedVehicleId: string;
+  previewVehicleId: string | null;
+  showroomActive: boolean;
+  photoMode: boolean;
+  photoCamera: PhotoCameraState;
+  gamepadConnected: boolean;
+  gamepadId: string | null;
+  minimap: MinimapData;
 }
 
 /** Mesh-name fragments that never earn a shadow-map draw (see GameController.isShadowCasterCandidate). */
@@ -112,6 +162,9 @@ const SMALL_PROP_NAME = /(_pine_trunks|_shrubs)$/;
 export class GameController {
   private readonly canvas: HTMLCanvasElement;
   private readonly onUiState: (state: UIStateSnapshot) => void;
+  private readonly onInitProgress:
+    | ((stage: string, fraction: number) => void)
+    | null;
 
   private readonly eventBus = new EventBus();
   private readonly saveManager = new SaveManager();
@@ -137,6 +190,9 @@ export class GameController {
 
   private camera!: FreeCamera;
   private vehicleBundle: VehicleMeshBundle | null = null;
+  private tyreTracks: TyreTrackSystem | null = null;
+  private dustSpray: DustAndSpraySystem | null = null;
+  private ambientBirds: AmbientBirds | null = null;
   private vehiclePhysics: HeavyVehiclePhysics | null = null;
   private vehicleAnim: VehicleAnimationController | null = null;
   private vehicleDeform: VehicleDeformationSystem | null = null;
@@ -185,21 +241,46 @@ export class GameController {
   private readonly frozenStaticMeshes = new Set<AbstractMesh>();
   private shadowRegistryTimerS = 0;
   private readonly unsubs: Array<() => void> = [];
+  // Fleet spawn / garage showroom / photo mode state.
+  private spawnToken = 0;
+  private vehicleLoading = false;
+  private vehicleLoadError: string | null = null;
+  private spawnedVehicleId = '';
+  private previewVehicleId: string | null = null;
+  private showroomActive = false;
+  private photoMode = false;
+  private photoWasPaused = false;
+  private photoCamera: PhotoCameraState = {
+    yawRad: 0.7,
+    pitchRad: 0.32,
+    distanceM: 13,
+    fovRad: 0.9,
+  };
+  private routePointsCache: MinimapData['routePoints'] | null = null;
+  private routeNodesCache: MinimapData['nodes'] | null = null;
 
-  constructor(canvas: HTMLCanvasElement, onUiState: (state: UIStateSnapshot) => void) {
+  constructor(
+    canvas: HTMLCanvasElement,
+    onUiState: (state: UIStateSnapshot) => void,
+    onInitProgress?: (stage: string, fraction: number) => void,
+  ) {
     this.canvas = canvas;
     this.onUiState = onUiState;
+    this.onInitProgress = onInitProgress ?? null;
   }
 
   public async init(): Promise<void> {
     try {
+      this.onInitProgress?.('Loading save game', 1 / 8);
       this.saveGame = await this.saveManager.load();
 
+      this.onInitProgress?.('Creating renderer', 2 / 8);
       this.engineManager = await BabylonEngineManager.create(this.canvas, {
         antialias: true,
       });
       const { engine, scene, backend } = this.engineManager;
 
+      this.onInitProgress?.('Loading Havok physics', 3 / 8);
       const havokInstance = await HavokPhysics({
         locateFile: () => '/wasm/HavokPhysics.wasm',
       });
@@ -211,6 +292,7 @@ export class GameController {
       havokPlugin.setTimeStep(FIXED_DT);
       scene.physicsEnabled = false;
 
+      this.onInitProgress?.('Building Himalayan route', 4 / 8);
       this.roadGraph = createHimalayanRoadGraphSampler();
       this.heightField = new MountainHeightField(this.roadGraph);
 
@@ -230,6 +312,7 @@ export class GameController {
         scene,
       });
 
+      this.onInitProgress?.('Streaming terrain & sky', 5 / 8);
       this.materials = new ProceduralPBRMaterials(scene);
       this.chunkBuilder = new TerrainChunkBuilder(
         scene,
@@ -260,6 +343,20 @@ export class GameController {
       }
 
       this.perfGovernor = new PerformanceGovernor(engine, scene, backend);
+      // Milestone 3 environment systems: tyre tracks, dust/spray, birds.
+      this.tyreTracks = new TyreTrackSystem(scene, { maxSegments: 900 });
+      this.dustSpray = new DustAndSpraySystem(scene, {
+        maxParticles: 700,
+        quality: profile.particleMultiplier,
+      });
+      this.ambientBirds = new AmbientBirds(scene, { count: 26 });
+      this.unsubs.push(
+        this.originManager.onShift((shiftDelta) => {
+          this.tyreTracks?.shiftBy(shiftDelta);
+          this.dustSpray?.shiftBy(shiftDelta);
+          this.ambientBirds?.shiftBy(shiftDelta);
+        }),
+      );
 
       this.camera = new FreeCamera('deadly-roads-main-cam', new Vector3(0, 5, -14), scene);
       // Tighter depth range than the old 0.25/8000: cab dash/wheel framing
@@ -282,6 +379,7 @@ export class GameController {
         targetFrameMs: this.saveGame.mobileFpsMode === 30 ? 1000 / 30 : 1000 / 60,
       });
 
+      this.onInitProgress?.('Waking the living world', 6 / 8);
       this.livingWorld = new LivingWorldEngine({
         scene,
         roadGraph: this.roadGraph,
@@ -327,7 +425,8 @@ export class GameController {
       );
 
       this.chunkStreamer.preloadAround(this.saveGame.playerPose.worldPos);
-      this.spawnPlayerVehicle(this.saveGame.selectedVehicleId, true);
+      this.onInitProgress?.('Preparing your vehicle', 7 / 8);
+      await this.spawnPlayerVehicle(this.saveGame.selectedVehicleId, 'saved');
 
       this.fixedLoop.setMobileFpsMode(this.saveGame.mobileFpsMode);
       this.fixedLoop.start(
@@ -336,6 +435,7 @@ export class GameController {
       );
 
       this.installDebugApi();
+      this.onInitProgress?.('Ready', 1);
       this.initialized = true;
       this.emitUiState();
     } catch (err) {
@@ -345,10 +445,82 @@ export class GameController {
     }
   }
 
-  private spawnPlayerVehicle(vehicleId: string, useSavedPose: boolean): void {
+  /**
+   * Async-safe vehicle spawn. Fleet vehicles lazy-load their GLB (only
+   * the selected/previewed model); the new bundle is built BEFORE the
+   * old one is torn down, and a token guards against rapid switching —
+   * a stale build is disposed and never installed. GLB fetch/parse
+   * failure falls back to the procedural donor vehicle with a warning.
+   */
+  private async spawnPlayerVehicle(
+    vehicleId: string,
+    poseMode: 'saved' | 'start' | 'current',
+  ): Promise<void> {
     if (!this.engineManager) return;
     const { scene } = this.engineManager;
     const spec = getVehicleSpecById(vehicleId);
+    const fleet = getFleetVehicleById(spec.id);
+    const token = ++this.spawnToken;
+
+    const custom: VehicleCustomization = this.saveGame.vehicleCustomizations[spec.id] ?? {
+      paintHex: spec.primaryColor,
+      accentHex: spec.accentColor,
+      driveHand: spec.defaultDriveHand,
+      installedUpgrades: [],
+    };
+
+    let bundle: VehicleMeshBundle;
+    if (fleet) {
+      this.vehicleLoading = true;
+      this.emitUiState();
+      try {
+        bundle = await buildGlbVehicleBundle(
+          scene,
+          spec,
+          fleet,
+          custom.driveHand,
+          custom.paintHex,
+          custom.accentHex,
+        );
+        this.vehicleLoadError = null;
+      } catch (err) {
+        console.warn(
+          `[DEADLY ROADS] GLB load failed for ${fleet.id} (${fleet.modelPath}); ` +
+            'falling back to procedural vehicle.',
+          err,
+        );
+        this.vehicleLoadError =
+          `Model for ${fleet.name} could not be loaded; showing the ` +
+          'procedural stand-in vehicle. Driving and physics are unaffected.';
+        bundle =
+          spec.category === 'bus'
+            ? buildHimachalBusBundle(scene, spec, custom.driveHand, custom.paintHex, custom.accentHex)
+            : buildGarudaTruckBundle(scene, spec, custom.driveHand, custom.paintHex, custom.accentHex);
+      }
+      if (token !== this.spawnToken) {
+        bundle.dispose();
+        return;
+      }
+      this.vehicleLoading = false;
+    } else {
+      bundle =
+        spec.category === 'bus'
+          ? buildHimachalBusBundle(scene, spec, custom.driveHand, custom.paintHex, custom.accentHex)
+          : buildGarudaTruckBundle(scene, spec, custom.driveHand, custom.paintHex, custom.accentHex);
+      this.vehicleLoadError = null;
+    }
+
+    // Capture the current pose before teardown so garage preview/drive
+    // swaps keep the vehicle where it stands.
+    const currentPose =
+      poseMode === 'current' && this.vehiclePhysics
+        ? {
+            worldPos: this.vehiclePhysics.getWorldPosition(
+              this.originManager.getOriginOffset(),
+            ),
+            rotationQuat: this.vehiclePhysics.getRotationQuat(),
+          }
+        : null;
 
     this.unregisterOriginVehicle?.();
     this.unregisterOriginVehicle = null;
@@ -364,20 +536,12 @@ export class GameController {
       this.vehicleBundle = null;
     }
 
-    const custom: VehicleCustomization = this.saveGame.vehicleCustomizations[spec.id] ?? {
-      paintHex: spec.primaryColor,
-      accentHex: spec.accentColor,
-      driveHand: spec.defaultDriveHand,
-      installedUpgrades: [],
-    };
     const savedHealth =
       this.saveGame.vehicleHealth[spec.id] ?? createDefaultVehicleDamageState(spec.airTankCapacityPsi);
     const savedFuel = this.saveGame.vehicleFuelPct[spec.id] ?? 100;
 
-    this.vehicleBundle =
-      spec.category === 'bus'
-        ? buildHimachalBusBundle(scene, spec, custom.driveHand, custom.paintHex, custom.accentHex)
-        : buildGarudaTruckBundle(scene, spec, custom.driveHand, custom.paintHex, custom.accentHex);
+    this.vehicleBundle = bundle;
+    this.spawnedVehicleId = spec.id;
 
     this.playerMeshSet.clear();
     for (const m of this.vehicleBundle.allMeshes) {
@@ -399,7 +563,7 @@ export class GameController {
       activeMission.type === 'cargo'
         ? activeMission.cargoWeightKg
         : spec.category === 'truck'
-          ? 1800
+          ? Math.min(1800, spec.maxPayloadKg * 0.4)
           : 0;
     const initialPax =
       activeMission.type === 'passenger'
@@ -427,13 +591,19 @@ export class GameController {
       this.vehiclePhysics.physicsBody,
     );
 
-    if (useSavedPose) {
+    if (poseMode === 'saved') {
       this.vehiclePhysics.placeAtWorldPose(
         this.saveGame.playerPose.worldPos,
         this.saveGame.playerPose.rotationQuat,
         this.originManager.getOriginOffset(),
       );
       this.vehiclePhysics.setImmobilized(this.saveGame.playerPose.immobilized);
+    } else if (currentPose) {
+      this.vehiclePhysics.placeAtWorldPose(
+        currentPose.worldPos,
+        currentPose.rotationQuat,
+        this.originManager.getOriginOffset(),
+      );
     } else {
       const sample = this.roadGraph.sampleSegment('seg-main-01', 0.015);
       this.vehiclePhysics.placeAlongRoadSample(sample, this.originManager.getOriginOffset(), 0);
@@ -446,10 +616,13 @@ export class GameController {
     this.vehicleBundle.setPassengerCount(initialPax);
 
     this.vehicleAnim = new VehicleAnimationController(scene, this.vehicleBundle, spec);
+    if (isGlbBundle(this.vehicleBundle)) {
+      this.vehicleBundle.setCameraMode(this.cameraMode);
+    }
     this.camSmoothedReady = false;
     this.updateCamera(0.016, true);
+    this.emitUiState();
   }
-
   private stepSimulation(dt: number): void {
     if (!this.engineManager || !this.vehiclePhysics || !this.vehicleBundle || !this.vehicleAnim) {
       return;
@@ -571,6 +744,33 @@ export class GameController {
       this.cameraMode,
       this.saveGame.selectedPreset,
     );
+
+    // Tyre tracks + dust/spray + ambient birds (local scene coords).
+    {
+      const wheelContacts = this.vehicleBundle.wheels.map((w) => {
+        const p = w.wheelSpinPivot.getAbsolutePosition();
+        return { x: p.x, y: p.y - w.wheelRadiusM, z: p.z };
+      });
+      const fwd = Vector3.TransformNormal(
+        new Vector3(0, 0, 1),
+        this.vehicleBundle.chassisRoot.getWorldMatrix(),
+      );
+      const headingRad = Math.atan2(fwd.x, fwd.z);
+      const wetness = this.weatherSystem.getWetness();
+      const speedMps = telemetry.speedKmh / 3.6;
+      this.tyreTracks?.setWetness(wetness);
+      this.tyreTracks?.update(dt, wheelContacts, headingRad, speedMps, telemetry.slipRatio ?? 0);
+      this.dustSpray?.update(dt, wheelContacts, headingRad, speedMps, wetness, telemetry.slipRatio ?? 0);
+      this.ambientBirds?.update(dt, newLocalPos);
+    }
+
+    if (isGlbBundle(this.vehicleBundle)) {
+      this.vehicleBundle.setLightState(
+        telemetry.headlights,
+        telemetry.brake > 0.08 || telemetry.handbrake,
+        telemetry.gear === -1,
+      );
+    }
 
     if (this.prevBrakeActive && effectiveInput.brake <= 0.05 && telemetry.speedKmh < 12) {
       this.audio.triggerAirBrakeHiss(0.75);
@@ -711,15 +911,32 @@ export class GameController {
     let rigid = false;
     let shakeModeAmp = 1;
 
-    if (this.cameraMode === 'orbit') {
-      this.orbitYaw += safeDt * 0.24;
-      const r = Math.max(10.5, Math.min(14, specLengthM * 1.45));
+    if (this.photoMode) {
+      // Photo mode free camera: user-controlled orbit/pitch/zoom/FOV.
+      const pc = this.photoCamera;
+      const horiz = Math.cos(pc.pitchRad) * pc.distanceM;
+      desiredPos.set(
+        rootPos.x + Math.sin(pc.yawRad) * horiz,
+        rootPos.y + 1.2 + Math.sin(pc.pitchRad) * pc.distanceM,
+        rootPos.z + Math.cos(pc.yawRad) * horiz,
+      );
+      desiredLook.set(rootPos.x, rootPos.y + 1.2, rootPos.z);
+      targetFov = pc.fovRad;
+      posRate = 14;
+      lookRate = 14;
+      shakeModeAmp = 0;
+    } else if (this.showroomActive || this.cameraMode === 'orbit') {
+      // Garage showroom turntable (slower) / orbit camera.
+      this.orbitYaw += safeDt * (this.showroomActive ? 0.16 : 0.24);
+      const r = this.showroomActive
+        ? Math.max(9, Math.min(20, specLengthM * 1.55))
+        : Math.max(10.5, Math.min(14, specLengthM * 1.45));
       desiredPos.set(
         rootPos.x + Math.sin(this.orbitYaw) * r,
-        rootPos.y + 3.1,
+        rootPos.y + (this.showroomActive ? 2.4 : 3.1),
         rootPos.z + Math.cos(this.orbitYaw) * r,
       );
-      desiredLook.set(rootPos.x, rootPos.y + 1.35, rootPos.z);
+      desiredLook.set(rootPos.x, rootPos.y + 1.2, rootPos.z);
       targetFov = 0.86;
       posRate = 8;
       lookRate = 10;
@@ -1044,7 +1261,9 @@ export class GameController {
 
   private emitUiState(): void {
     const snap = this.buildDebugSnapshot();
-    const spec = getVehicleSpecById(this.saveGame.selectedVehicleId);
+    const spec = getVehicleSpecById(
+      this.spawnedVehicleId || this.saveGame.selectedVehicleId,
+    );
     const activeMission = this.missionManager
       ? this.missionManager.getActiveSpec()
       : MISSIONS_CATALOG[0];
@@ -1074,7 +1293,68 @@ export class GameController {
       },
       audioMuted: this.audio.isMuted(),
       audioVolume: this.audioVolume,
+      vehicleLoading: this.vehicleLoading,
+      vehicleLoadError: this.vehicleLoadError,
+      spawnedVehicleId: this.spawnedVehicleId || this.saveGame.selectedVehicleId,
+      previewVehicleId: this.previewVehicleId,
+      showroomActive: this.showroomActive,
+      photoMode: this.photoMode,
+      photoCamera: { ...this.photoCamera },
+      gamepadConnected: this.pollGamepad().connected,
+      gamepadId: this.pollGamepad().id,
+      minimap: this.buildMinimapData(snap),
     });
+  }
+
+  private pollGamepad(): { connected: boolean; id: string | null } {
+    if (typeof navigator === 'undefined' || !navigator.getGamepads) {
+      return { connected: false, id: null };
+    }
+    const pad = [...navigator.getGamepads()].find((g) => g && g.connected);
+    return pad
+      ? { connected: true, id: pad.id }
+      : { connected: false, id: null };
+  }
+
+  private buildMinimapData(snap: DeadlyRoadsDebugSnapshot): MinimapData {
+    if (!this.routePointsCache && this.roadGraph) {
+      const graph = this.roadGraph.getGraph();
+      const points: MinimapData['routePoints'] = [];
+      for (const segment of graph.segments) {
+        if (segment.isAlternateRoute) continue;
+        for (let i = 0; i <= 8; i++) {
+          const sample = this.roadGraph.sampleSegment(segment.id, i / 8);
+          points.push({ x: sample.worldPos.x, z: sample.worldPos.z });
+        }
+      }
+      this.routePointsCache = points;
+      this.routeNodesCache = graph.nodes.map((n) => ({
+        id: n.id,
+        name: n.name,
+        x: n.position.x,
+        z: n.position.z,
+        kind: n.kind,
+      }));
+    }
+    let nextStopPos: MinimapData['nextStopPos'] = null;
+    if (this.missionManager && this.roadGraph) {
+      const stopName = this.missionManager.getNextStopName();
+      const node = this.roadGraph
+        .getGraph()
+        .nodes.find((n) => n.name === stopName);
+      if (node) nextStopPos = { x: node.position.x, z: node.position.z };
+    }
+    const q = snap.playerPose.rotationQuat;
+    const headingRad = Math.atan2(
+      2 * (q.w * q.y + q.x * q.z),
+      1 - 2 * (q.y * q.y + q.x * q.x),
+    );
+    return {
+      routePoints: this.routePointsCache ?? [],
+      nodes: this.routeNodesCache ?? [],
+      nextStopPos,
+      vehicleHeadingRad: headingRad,
+    };
   }
 
   private installDebugApi(): void {
@@ -1138,7 +1418,7 @@ export class GameController {
     const nextSpec = getVehicleSpecById(this.saveGame.selectedVehicleId);
     this.response.dispose();
     this.missionManager.startMission(mission.id, nextSpec);
-    this.spawnPlayerVehicle(nextSpec.id, false);
+    void this.spawnPlayerVehicle(nextSpec.id, 'start');
     this.recoverySystem.resetStatus();
     if (mission.weatherOverride) {
       this.weatherSystem.setWeather(mission.weatherOverride);
@@ -1186,6 +1466,9 @@ export class GameController {
     const modes: readonly CameraMode[] = this.vehicleBundle?.category === 'bus'
       ? [...CAMERA_ORDER, 'wheel', 'passenger'] : [...CAMERA_ORDER, 'wheel'];
     this.cameraMode = modes[(modes.indexOf(this.cameraMode) + 1) % modes.length];
+    if (isGlbBundle(this.vehicleBundle)) {
+      this.vehicleBundle.setCameraMode(this.cameraMode);
+    }
     this.camSmoothedReady = false;
     this.updateCamera(0.016, true);
     this.emitUiState();
@@ -1193,9 +1476,83 @@ export class GameController {
 
   public selectVehicle(vehicleId: string): void {
     this.saveGame.selectedVehicleId = vehicleId;
-    this.spawnPlayerVehicle(vehicleId, false);
+    this.previewVehicleId = null;
+    if (this.spawnedVehicleId !== vehicleId) {
+      void this.spawnPlayerVehicle(vehicleId, 'current');
+    }
     void this.persistSaveNow();
     this.emitUiState();
+  }
+
+  /**
+   * Garage showroom preview: spawn the highlighted vehicle in the live
+   * scene (turntable camera via setShowroomMode) without changing the
+   * saved selection. endPreview() restores the selected vehicle.
+   */
+  public previewVehicle(vehicleId: string): void {
+    if (this.spawnedVehicleId === vehicleId && !this.vehicleLoading) {
+      this.previewVehicleId =
+        vehicleId === this.saveGame.selectedVehicleId ? null : vehicleId;
+      this.emitUiState();
+      return;
+    }
+    this.previewVehicleId =
+      vehicleId === this.saveGame.selectedVehicleId ? null : vehicleId;
+    void this.spawnPlayerVehicle(vehicleId, 'current');
+    this.emitUiState();
+  }
+
+  public endPreview(): void {
+    if (this.previewVehicleId && this.spawnedVehicleId !== this.saveGame.selectedVehicleId) {
+      void this.spawnPlayerVehicle(this.saveGame.selectedVehicleId, 'current');
+    }
+    this.previewVehicleId = null;
+    this.emitUiState();
+  }
+
+  public setShowroomMode(active: boolean): void {
+    this.showroomActive = active;
+    this.camSmoothedReady = false;
+    this.emitUiState();
+  }
+
+  /** Photo mode: pause the sim, free orbit camera, HUD hidden by App. */
+  public setPhotoMode(active: boolean): void {
+    if (active === this.photoMode) return;
+    this.photoMode = active;
+    if (active) {
+      this.photoWasPaused = this.paused;
+      this.paused = true;
+      const len = this.vehiclePhysics?.spec.lengthM ?? 8;
+      this.photoCamera.distanceM = Math.max(7, Math.min(26, len * 1.7));
+    } else {
+      this.paused = this.photoWasPaused;
+      this.camSmoothedReady = false;
+    }
+    this.emitUiState();
+  }
+
+  public setPhotoCamera(patch: Partial<PhotoCameraState>): void {
+    this.photoCamera = { ...this.photoCamera, ...patch };
+    this.emitUiState();
+  }
+
+  /**
+   * Capture the current frame as a PNG data URL. preserveDrawingBuffer
+   * is off, so render + read back synchronously in the same task.
+   */
+  public capturePhotoDataUrl(): string | null {
+    if (!this.engineManager) return null;
+    this.updateCamera(0.016, true);
+    this.engineManager.scene.render();
+    return this.canvas.toDataURL('image/png');
+  }
+
+  /** Quality quick-switch: cycle Low -> Medium -> High -> Ultra -> Cinematic. */
+  public cycleGraphicsPreset(): void {
+    const order: GraphicsPreset[] = ['Low', 'Medium', 'High', 'Ultra', 'Cinematic'];
+    const idx = order.indexOf(this.saveGame.selectedPreset);
+    this.setGraphicsPreset(order[(idx + 1) % order.length]);
   }
 
   public updateCustomization(vehicleId: string, patch: Partial<VehicleCustomization>): void {
@@ -1209,7 +1566,7 @@ export class GameController {
     const next: VehicleCustomization = { ...prev, ...patch };
     this.saveGame.vehicleCustomizations[vehicleId] = next;
 
-    if (vehicleId === this.saveGame.selectedVehicleId && this.vehicleAnim && this.vehiclePhysics) {
+    if (vehicleId === this.spawnedVehicleId && this.vehicleAnim && this.vehiclePhysics) {
       this.vehicleAnim.applyCustomization(next.paintHex, next.accentHex, next.driveHand);
       this.vehiclePhysics.setDriveHand(next.driveHand);
       this.vehiclePhysics.setUpgrades(next.installedUpgrades);
@@ -1228,7 +1585,7 @@ export class GameController {
     if (this.saveGame.credits < cost) return;
 
     this.saveGame.credits -= cost;
-    if (vehicleId === this.saveGame.selectedVehicleId && this.vehiclePhysics) {
+    if (vehicleId === this.spawnedVehicleId && this.vehiclePhysics) {
       this.vehiclePhysics.damageSystem.repairComponent(componentId);
       this.saveGame.vehicleHealth[vehicleId] = this.vehiclePhysics.damageSystem.getState();
     } else {
@@ -1251,7 +1608,7 @@ export class GameController {
     if (cost <= 0 || this.saveGame.credits < cost) return;
 
     this.saveGame.credits -= cost;
-    if (vehicleId === this.saveGame.selectedVehicleId && this.vehiclePhysics) {
+    if (vehicleId === this.spawnedVehicleId && this.vehiclePhysics) {
       this.vehiclePhysics.damageSystem.repairAll();
       this.vehicleDeform?.resetDeformation();
       this.vehiclePhysics.setImmobilized(false);
@@ -1274,7 +1631,7 @@ export class GameController {
 
     this.saveGame.credits -= cost;
     this.saveGame.vehicleFuelPct[vehicleId] = 100;
-    if (vehicleId === this.saveGame.selectedVehicleId && this.vehiclePhysics) {
+    if (vehicleId === this.spawnedVehicleId && this.vehiclePhysics) {
       this.vehiclePhysics.setFuelPct(100);
     }
     void this.persistSaveNow();
@@ -1451,11 +1808,12 @@ export class GameController {
       'mission-himalayan-free-roam',
       getVehicleSpecById(this.saveGame.selectedVehicleId),
     );
-    this.spawnPlayerVehicle(this.saveGame.selectedVehicleId, true);
+    void this.spawnPlayerVehicle(this.saveGame.selectedVehicleId, 'saved');
     this.emitUiState();
   }
 
   public dispose(): void {
+    this.spawnToken++;
     this.fixedLoop.stop();
     for (const unsub of this.unsubs) unsub();
     this.unregisterOriginVehicle?.();
@@ -1463,6 +1821,9 @@ export class GameController {
     this.vehiclePhysics?.dispose();
     this.vehicleBundle?.dispose();
     this.response?.dispose();
+    this.tyreTracks?.dispose();
+    this.dustSpray?.dispose();
+    this.ambientBirds?.dispose();
     this.livingWorld?.dispose();
     this.weatherSystem?.dispose();
     this.skySystem?.dispose();

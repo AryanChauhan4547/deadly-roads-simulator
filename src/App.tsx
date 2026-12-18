@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { MISSIONS_CATALOG } from './missions/MissionManager.ts';
 import {
   ECONOMY_CONFIG,
+  FLEET_VEHICLES,
   GameController,
   VEHICLES_CATALOG,
   getVehicleSpecById,
@@ -13,6 +14,7 @@ import {
   GarageModal,
   MainMenu,
   MobileTouchControls,
+  PhotoMode,
   RecoveryModal,
   SettingsModal,
 } from './ui/index.ts';
@@ -34,6 +36,16 @@ export const App: React.FC = () => {
   const [hudHidden, setHudHidden] = useState(false);
   const [forceTouchControls, setForceTouchControls] = useState(false);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const [initProgress, setInitProgress] = useState<{ stage: string; fraction: number }>({
+    stage: 'Starting engine',
+    fraction: 0,
+  });
+  const [colorblindSafe, setColorblindSafe] = useState<boolean>(
+    () => window.localStorage.getItem('dr-colorblind-safe') === '1',
+  );
+  const [reducedMotion, setReducedMotion] = useState<boolean>(
+    () => window.localStorage.getItem('dr-reduced-motion') === '1',
+  );
 
   useEffect(() => {
     const onBeforeInstall = (ev: Event) => {
@@ -47,9 +59,13 @@ export const App: React.FC = () => {
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const ctrl = new GameController(canvas, (nextState) => {
-      setUiState(nextState);
-    });
+    const ctrl = new GameController(
+      canvas,
+      (nextState) => {
+        setUiState(nextState);
+      },
+      (stage, fraction) => setInitProgress({ stage, fraction }),
+    );
     controllerRef.current = ctrl;
     void ctrl.init();
 
@@ -59,25 +75,67 @@ export const App: React.FC = () => {
     };
   }, []);
 
+  const openGarage = useCallback(() => {
+    const ctrl = controllerRef.current;
+    if (uiState && !uiState.inMenu) ctrl?.setPaused(true);
+    ctrl?.setShowroomMode(true);
+    setGarageOpen(true);
+  }, [uiState]);
+
+  const closeGarage = useCallback(() => {
+    const ctrl = controllerRef.current;
+    setGarageOpen(false);
+    ctrl?.setShowroomMode(false);
+    ctrl?.endPreview();
+    if (uiState && !uiState.inMenu) ctrl?.setPaused(false);
+  }, [uiState]);
+
+  const driveVehicle = useCallback(
+    (vehicleId: string) => {
+      const ctrl = controllerRef.current;
+      ctrl?.selectVehicle(vehicleId);
+      setGarageOpen(false);
+      ctrl?.setShowroomMode(false);
+      if (uiState?.inMenu) {
+        ctrl?.continueJourney();
+      } else {
+        ctrl?.setPaused(false);
+      }
+    },
+    [uiState],
+  );
+
   useEffect(() => {
     const onKeyDown = (ev: KeyboardEvent) => {
       if (ev.repeat) return;
+      const target = ev.target as HTMLElement | null;
+      const typing =
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'SELECT' ||
+          target.tagName === 'TEXTAREA');
       if (ev.code === 'F9') {
         ev.preventDefault();
         setInspectorOpen((v) => !v);
-      } else if (ev.code === 'KeyH') {
+      } else if (ev.code === 'KeyP' && !typing && uiState?.initialized) {
+        ev.preventDefault();
+        controllerRef.current?.setPhotoMode(!uiState.photoMode);
+      } else if (ev.code === 'KeyH' && !typing) {
         // Note: KeyH is Horn in InputManager; Shift+H toggles No-HUD mode cleanly
         if (ev.shiftKey) {
           ev.preventDefault();
           setHudHidden((v) => !v);
         }
-      } else if (ev.code === 'KeyR' && uiState && !uiState.inMenu) {
+      } else if (ev.code === 'KeyR' && !typing && uiState && !uiState.inMenu) {
         setRecoveryOpen(true);
       } else if (ev.code === 'Escape') {
-        if (garageOpen) {
-          setGarageOpen(false);
+        if (uiState?.photoMode) {
+          controllerRef.current?.setPhotoMode(false);
+        } else if (garageOpen) {
+          closeGarage();
         } else if (settingsOpen) {
           setSettingsOpen(false);
+          if (uiState && !uiState.inMenu) controllerRef.current?.setPaused(false);
         } else if (recoveryOpen && !uiState?.recoveryStatus.immobilized) {
           setRecoveryOpen(false);
         } else if (uiState && !uiState.inMenu) {
@@ -89,7 +147,7 @@ export const App: React.FC = () => {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [garageOpen, settingsOpen, recoveryOpen, uiState]);
+  }, [garageOpen, settingsOpen, recoveryOpen, uiState, closeGarage]);
 
   const handleInstallPwa = useCallback(async () => {
     if (!installPrompt) return;
@@ -101,7 +159,10 @@ export const App: React.FC = () => {
   const ctrl = controllerRef.current;
 
   return (
-    <div style={{ position: 'fixed', inset: 0, overflow: 'hidden', background: '#0b0d10' }}>
+    <div
+      className={`${colorblindSafe ? 'dr-colorblind-safe' : ''} ${reducedMotion ? 'dr-reduced-motion' : ''}`}
+      style={{ position: 'fixed', inset: 0, overflow: 'hidden', background: '#0b0d10' }}
+    >
       <canvas
         ref={canvasRef}
         id="deadly-roads-canvas"
@@ -126,6 +187,20 @@ export const App: React.FC = () => {
             <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--dr-text-muted)' }}>
               Streaming single-lane Zoji La shelf road, procedural PBR materials &amp; autonomous Living World AI
             </p>
+            <div
+              className="dr-loading-progress"
+              role="progressbar"
+              aria-label="Loading progress"
+              aria-valuenow={Math.round(initProgress.fraction * 100)}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              data-testid="loading-progress"
+            >
+              <span style={{ width: `${Math.round(initProgress.fraction * 100)}%` }} />
+            </div>
+            <div className="dr-loading-stage dr-mono" data-testid="loading-stage">
+              {initProgress.stage} · {Math.round(initProgress.fraction * 100)}%
+            </div>
           </div>
         </div>
       )}
@@ -146,7 +221,7 @@ export const App: React.FC = () => {
 
       {uiState && uiState.initialized && !uiState.initError && (
         <>
-          {!uiState.inMenu && (
+          {!uiState.inMenu && !uiState.photoMode && (
             <>
               <GameplayHud
                 snapshot={uiState.debugSnapshot}
@@ -163,10 +238,12 @@ export const App: React.FC = () => {
                 onCycleCamera={() => ctrl?.cycleCameraMode()}
                 onToggleHudHidden={() => setHudHidden((v) => !v)}
                 onToggleDevInspector={() => setInspectorOpen((v) => !v)}
-                onOpenGarage={() => {
-                  ctrl?.setPaused(true);
-                  setGarageOpen(true);
-                }}
+                onOpenGarage={openGarage}
+                minimap={uiState.minimap}
+                onOpenPhotoMode={() => ctrl?.setPhotoMode(true)}
+                graphicsPreset={uiState.saveGame.selectedPreset}
+                onCycleGraphicsPreset={() => ctrl?.cycleGraphicsPreset()}
+                gamepadConnected={uiState.gamepadConnected}
                 onOpenSettings={() => {
                   ctrl?.setPaused(true);
                   setSettingsOpen(true);
@@ -202,7 +279,7 @@ export const App: React.FC = () => {
             </>
           )}
 
-          {uiState.inMenu && !garageOpen && !settingsOpen && (
+          {uiState.inMenu && !garageOpen && !settingsOpen && !uiState.photoMode && (
             <MainMenu
               saveGame={uiState.saveGame}
               vehicles={VEHICLES_CATALOG}
@@ -210,7 +287,7 @@ export const App: React.FC = () => {
               isPausedInGame={uiState.debugSnapshot.missionState.elapsedS > 1}
               onContinue={() => ctrl?.continueJourney()}
               onStartMission={(id) => ctrl?.startMission(id)}
-              onOpenGarage={() => setGarageOpen(true)}
+              onOpenGarage={openGarage}
               onOpenSettings={() => setSettingsOpen(true)}
             />
           )}
@@ -219,18 +296,30 @@ export const App: React.FC = () => {
             isOpen={garageOpen}
             saveGame={uiState.saveGame}
             vehicles={VEHICLES_CATALOG}
+            fleet={FLEET_VEHICLES}
             economy={ECONOMY_CONFIG}
+            vehicleLoading={uiState.vehicleLoading}
+            vehicleLoadError={uiState.vehicleLoadError}
+            spawnedVehicleId={uiState.spawnedVehicleId}
             onSelectVehicle={(id) => ctrl?.selectVehicle(id)}
+            onPreviewVehicle={(id) => ctrl?.previewVehicle(id)}
+            onDriveVehicle={driveVehicle}
             onUpdateCustomization={(id, patch) => ctrl?.updateCustomization(id, patch)}
             onRepairComponent={(id, comp) => ctrl?.repairComponent(id, comp)}
             onRepairAll={(id) => ctrl?.repairAll(id)}
             onRefuel={(id) => ctrl?.refuel(id)}
             onInstallUpgrade={(id, upg) => ctrl?.installUpgrade(id, upg)}
-            onClose={() => {
-              setGarageOpen(false);
-              if (!uiState.inMenu) ctrl?.setPaused(false);
-            }}
+            onClose={closeGarage}
           />
+
+          {uiState.photoMode && (
+            <PhotoMode
+              camera={uiState.photoCamera}
+              onChangeCamera={(patch) => ctrl?.setPhotoCamera(patch)}
+              onCapture={() => ctrl?.capturePhotoDataUrl() ?? null}
+              onExit={() => ctrl?.setPhotoMode(false)}
+            />
+          )}
 
           <SettingsModal
             isOpen={settingsOpen}
@@ -255,6 +344,16 @@ export const App: React.FC = () => {
             onSaveNow={() => ctrl?.persistSaveNow()}
             onResetSave={() => ctrl?.resetSave()}
             onInstallPwa={handleInstallPwa}
+            colorblindSafe={colorblindSafe}
+            onToggleColorblindSafe={(en) => {
+              setColorblindSafe(en);
+              window.localStorage.setItem('dr-colorblind-safe', en ? '1' : '0');
+            }}
+            reducedMotion={reducedMotion}
+            onToggleReducedMotion={(en) => {
+              setReducedMotion(en);
+              window.localStorage.setItem('dr-reduced-motion', en ? '1' : '0');
+            }}
             onClose={() => {
               setSettingsOpen(false);
               if (!uiState.inMenu) ctrl?.setPaused(false);

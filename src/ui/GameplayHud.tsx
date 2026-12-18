@@ -3,11 +3,14 @@ import type {
   AccessibilitySettings,
   CameraMode,
   DeadlyRoadsDebugSnapshot,
+  GraphicsPreset,
   MissionSpec,
   PanicLevel,
   VehicleSpec,
   WeatherId,
 } from '../schemas/index.ts';
+import type { MinimapData } from '../game/GameController.ts';
+import { Minimap } from './Minimap.tsx';
 
 export interface GameplayHudProps {
   snapshot: DeadlyRoadsDebugSnapshot;
@@ -40,6 +43,11 @@ export interface GameplayHudProps {
   onToggleDriveHand: () => void;
   onDismissMissionToMenu?: () => void;
   onRestartMission?: () => void;
+  minimap?: MinimapData | null;
+  onOpenPhotoMode?: () => void;
+  graphicsPreset?: GraphicsPreset;
+  onCycleGraphicsPreset?: () => void;
+  gamepadConnected?: boolean;
 }
 
 const CAMERA_LABELS: Record<CameraMode, string> = {
@@ -124,6 +132,11 @@ export const GameplayHud: React.FC<GameplayHudProps> = ({
   onToggleDriveHand,
   onDismissMissionToMenu,
   onRestartMission,
+  minimap,
+  onOpenPhotoMode,
+  graphicsPreset,
+  onCycleGraphicsPreset,
+  gamepadConnected = false,
 }) => {
   const uiScaleStyle = {
     '--dr-ui-scale': String(accessibility.uiScale),
@@ -324,6 +337,28 @@ export const GameplayHud: React.FC<GameplayHudProps> = ({
           >
             {audioMuted ? 'Muted' : 'Audio'}
           </button>
+          {onOpenPhotoMode && (
+            <button
+              type="button"
+              className="dr-hud-icon-btn"
+              data-testid="hud-photo-btn"
+              onClick={onOpenPhotoMode}
+              title="Photo mode (P)"
+            >
+              Photo (P)
+            </button>
+          )}
+          {graphicsPreset && onCycleGraphicsPreset && (
+            <button
+              type="button"
+              className="dr-hud-icon-btn"
+              data-testid="hud-quality-btn"
+              onClick={onCycleGraphicsPreset}
+              title="Cycle graphics quality preset"
+            >
+              Quality: {graphicsPreset}
+            </button>
+          )}
           <button
             type="button"
             className="dr-hud-icon-btn"
@@ -346,6 +381,19 @@ export const GameplayHud: React.FC<GameplayHudProps> = ({
       {/* Middle Row: Left Feed (Mission Integrity / Comfort, Alerts, Completion Banner) */}
       <div className="dr-hud-middle-row">
         <div className="dr-hud-left-feed">
+          {minimap && (
+            <Minimap
+              minimap={minimap}
+              vehicleWorldPos={playerPose.worldPos}
+              nextStopName={nextStopName}
+            />
+          )}
+          {gamepadConnected && (
+            <div className="dr-gamepad-prompts" data-testid="hud-gamepad-prompts">
+              <span className="dr-badge dr-badge-success">Gamepad</span>
+              <span>Stick steer · RT throttle · LT brake · B park · Y camera · LB/RB gears · A horn</span>
+            </div>
+          )}
           {/* Cargo or Passenger Mission Status */}
           {missionState.type === 'cargo' && (
             <div className="dr-hud-card" data-testid="hud-cargo-card">
@@ -529,7 +577,10 @@ export const GameplayHud: React.FC<GameplayHudProps> = ({
         <div className="dr-cluster" aria-label="Vehicle Instrument Cluster">
           <div className="dr-cluster-vehicle">
             <span>{vehicleSpec ? `${vehicleSpec.brand} ${vehicleSpec.name}` : vehicle.vehicleId}</span>
-            <span>{vehicle.driveHand} · {vehicle.category}</span>
+            <span>
+              {vehicle.driveHand} · {vehicle.category.toUpperCase()}
+              {vehicleSpec ? ` · ${vehicleSpec.drivetrain}` : ''}
+            </span>
           </div>
           <div className="dr-cluster-primary">
             <div className="dr-speed-block">
@@ -624,6 +675,7 @@ export const GameplayHud: React.FC<GameplayHudProps> = ({
             >
               DIFF
             </button>
+            {vehicleSpec?.drivetrain !== '4x2' && vehicleSpec?.drivetrain !== '6x2' && (
             <button
               type="button"
               className={`dr-pill ${vehicle.awdEngaged ? 'on' : ''}`}
@@ -635,6 +687,7 @@ export const GameplayHud: React.FC<GameplayHudProps> = ({
             >
               AWD
             </button>
+            )}
             <button
               type="button"
               className={`dr-pill ${vehicle.retarderActive ? 'on' : ''}`}
@@ -679,6 +732,7 @@ export const GameplayHud: React.FC<GameplayHudProps> = ({
             >
               WIPERS
             </button>
+            {vehicle.category === 'bus' && (
             <button
               type="button"
               className={`dr-pill ${vehicle.doorsOpen ? 'on' : ''}`}
@@ -690,6 +744,7 @@ export const GameplayHud: React.FC<GameplayHudProps> = ({
             >
               DOORS
             </button>
+            )}
             <button
               type="button"
               className="dr-pill on"

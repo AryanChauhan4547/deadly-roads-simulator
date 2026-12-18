@@ -1,5 +1,6 @@
 import React from 'react';
 import type { MissionRating, MissionSpec, SaveGameV1, VehicleSpec } from '../schemas/index.ts';
+import { computeDriverProgression } from './progression.ts';
 
 export interface MainMenuProps {
   saveGame: SaveGameV1;
@@ -61,6 +62,12 @@ export const MainMenu: React.FC<MainMenuProps> = ({
     saveGame.vehicleCustomizations[saveGame.selectedVehicleId]?.driveHand ??
     selectedVehicle?.defaultDriveHand ??
     'RHD';
+  const progression = computeDriverProgression(saveGame);
+  const fleetCounts = {
+    truck: vehicles.filter((v) => v.category === 'truck').length,
+    bus: vehicles.filter((v) => v.category === 'bus').length,
+    tractor: vehicles.filter((v) => v.category === 'tractor').length,
+  };
 
   return (
     <div className="dr-menu-overlay" role="dialog" aria-modal="true" aria-label="Main Menu">
@@ -96,6 +103,19 @@ export const MainMenu: React.FC<MainMenuProps> = ({
             <div className="dr-stat-chip">
               <span className="dr-stat-chip-label">Saved Position</span>
               <span className="dr-stat-chip-value dr-mono">{saveGame.playerPose.segmentId}</span>
+            </div>
+            <div className="dr-stat-chip" data-testid="menu-driver-level">
+              <span className="dr-stat-chip-label">Driver Level</span>
+              <span className="dr-stat-chip-value">
+                Lv {progression.level} · {progression.title}
+              </span>
+            </div>
+            <div className="dr-stat-chip" data-testid="menu-fleet-count">
+              <span className="dr-stat-chip-label">Fleet</span>
+              <span className="dr-stat-chip-value dr-mono">
+                {vehicles.length} vehicles · {fleetCounts.truck}T / {fleetCounts.bus}B /{' '}
+                {fleetCounts.tractor}Tr
+              </span>
             </div>
           </div>
         </header>
@@ -222,7 +242,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
               data-testid="btn-open-garage"
               onClick={onOpenGarage}
             >
-              Garage &amp; Upgrades
+              Fleet Garage ({vehicles.length})
             </button>
             <button
               type="button"
@@ -301,6 +321,62 @@ export const MainMenu: React.FC<MainMenuProps> = ({
             ) : (
               <div className="dr-menu-vehicle-desc">No vehicle selected.</div>
             )}
+          </div>
+
+          <div className="dr-menu-info-card" data-testid="menu-progression">
+            <div className="dr-row-between">
+              <span className="dr-menu-section-label">Driver Progression</span>
+              <span className="dr-badge dr-badge-amber">LEVEL {progression.level}</span>
+            </div>
+            <div className="dr-menu-vehicle-name">{progression.title}</div>
+            <div
+              className="dr-progress-bar"
+              role="progressbar"
+              aria-label="Experience to next level"
+              aria-valuenow={Math.round(progression.progressPct)}
+              aria-valuemin={0}
+              aria-valuemax={100}
+            >
+              <span
+                className="dr-progress-fill"
+                style={{ width: `${progression.progressPct}%`, display: 'block' }}
+              />
+            </div>
+            <div className="dr-menu-vehicle-desc dr-mono">
+              {progression.xpIntoLevel} / {progression.xpForNextLevel} XP ·{' '}
+              {progression.completedContracts} contracts completed
+            </div>
+          </div>
+
+          <div className="dr-menu-info-card" data-testid="menu-contracts-board">
+            <div className="dr-menu-section-label">Contracts Board · Zoji La Corridor</div>
+            {missions.map((mission) => {
+              const rating = saveGame.bestMissionRatings[mission.id];
+              const done = saveGame.completedMissionIds.includes(mission.id);
+              return (
+                <button
+                  key={mission.id}
+                  type="button"
+                  className="dr-contract-row"
+                  data-testid={`contract-${mission.id}`}
+                  onClick={() => onStartMission(mission.id)}
+                >
+                  <span className="dr-contract-main">
+                    <span className="dr-contract-title">{mission.title}</span>
+                    <span className="dr-contract-sub">
+                      {mission.startNodeId} → {mission.destinationNodeId}
+                      {mission.requiredCategory
+                        ? ` · requires ${mission.requiredCategory}`
+                        : ' · any vehicle'}
+                    </span>
+                  </span>
+                  <span className="dr-contract-side dr-mono">
+                    +{mission.rewardCredits.toLocaleString()} CR
+                    <span className={getRatingClass(rating)}>{rating ?? (done ? '✓' : '—')}</span>
+                  </span>
+                </button>
+              );
+            })}
           </div>
 
           <div className="dr-menu-info-card">

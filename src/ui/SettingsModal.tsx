@@ -31,6 +31,10 @@ export interface SettingsModalProps {
   onResetSave: () => void | Promise<void>;
   onInstallPwa: () => void | Promise<void>;
   onClose: () => void;
+  colorblindSafe?: boolean;
+  onToggleColorblindSafe?: (enabled: boolean) => void;
+  reducedMotion?: boolean;
+  onToggleReducedMotion?: (enabled: boolean) => void;
 }
 
 const WEATHER_OPTIONS: ReadonlyArray<{ id: WeatherId; label: string }> = [
@@ -71,6 +75,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onResetSave,
   onInstallPwa,
   onClose,
+  colorblindSafe = false,
+  onToggleColorblindSafe,
+  reducedMotion = false,
+  onToggleReducedMotion,
 }) => {
   const [confirmReset, setConfirmReset] = useState(false);
   const [saveFeedback, setSaveFeedback] = useState<string | null>(null);
@@ -311,6 +319,47 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 {accessibility.reducedCameraShake ? 'ON' : 'OFF'}
               </button>
             </div>
+
+            {onToggleColorblindSafe && (
+              <div className="dr-toggle-row">
+                <div>
+                  <div style={{ fontWeight: 600, fontSize: '0.85em' }}>Colorblind-Safe Warnings</div>
+                  <div style={{ fontSize: '0.74em', color: 'var(--dr-text-muted)' }}>
+                    Danger/success readouts switch to a blue–orange palette that stays
+                    distinguishable with red–green color vision deficiency
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className={`dr-btn dr-btn-sm ${colorblindSafe ? 'dr-btn-primary' : ''}`}
+                  data-testid="settings-colorblind-safe"
+                  aria-pressed={colorblindSafe}
+                  onClick={() => onToggleColorblindSafe(!colorblindSafe)}
+                >
+                  {colorblindSafe ? 'ON' : 'OFF'}
+                </button>
+              </div>
+            )}
+
+            {onToggleReducedMotion && (
+              <div className="dr-toggle-row">
+                <div>
+                  <div style={{ fontWeight: 600, fontSize: '0.85em' }}>Reduced Motion (UI)</div>
+                  <div style={{ fontSize: '0.74em', color: 'var(--dr-text-muted)' }}>
+                    Disable UI animation and pulsing warnings
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className={`dr-btn dr-btn-sm ${reducedMotion ? 'dr-btn-primary' : ''}`}
+                  data-testid="settings-reduced-motion"
+                  aria-pressed={reducedMotion}
+                  onClick={() => onToggleReducedMotion(!reducedMotion)}
+                >
+                  {reducedMotion ? 'ON' : 'OFF'}
+                </button>
+              </div>
+            )}
 
             <div className="dr-toggle-row">
               <div>
