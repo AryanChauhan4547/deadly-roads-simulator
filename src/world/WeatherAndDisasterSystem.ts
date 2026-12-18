@@ -29,6 +29,7 @@ import {
   type WeatherPresetSpec,
   type WeatherState,
 } from '../schemas/index.ts';
+import { DustAndSpraySystem } from './DustAndSpraySystem.ts';
 import type { FloatingOriginManager } from './FloatingOriginManager.ts';
 import type { MountainHeightField } from './MountainHeightField.ts';
 import type { ProceduralPBRMaterials } from './ProceduralPBRMaterials.ts';
@@ -144,6 +145,8 @@ export class WeatherAndDisasterSystem {
   private smoothedFogDensity: number;
   private smoothedRainIntensity: number;
   private rainParticleSystem: ParticleSystem | null = null;
+  private rockfallDust: DustAndSpraySystem | null = null;
+  private rockfallDustTimer = 0;
   private rainTexture: DynamicTexture | null = null;
   private readonly zones = new Map<string, RockfallZoneRuntime>();
   private readonly unsubscribeCallbacks: Array<() => void> = [];
@@ -235,6 +238,11 @@ export class WeatherAndDisasterSystem {
 
     if (this.scene) {
       if (typeof document !== 'undefined') this.initRainParticleSystem(this.scene);
+      // Rockfall impact dust (own pool, 1 draw call, quality-scaled).
+      this.rockfallDust = new DustAndSpraySystem(this.scene, {
+        maxParticles: 420,
+        quality: Math.min(1.2, this.particleMultiplier),
+      });
     }
 
     // Keep rain emitter and boulder world-sync aligned on floating origin rebase
@@ -244,6 +252,7 @@ export class WeatherAndDisasterSystem {
         this.rainParticleSystem.emitter.y -= shiftDelta.y;
         this.rainParticleSystem.emitter.z -= shiftDelta.z;
       }
+      this.rockfallDust?.shiftBy(shiftDelta);
     });
     this.unsubscribeCallbacks.push(unsubShift);
 
@@ -298,6 +307,11 @@ export class WeatherAndDisasterSystem {
       ...this.weatherState,
       timeScaleMultiplier: safeMult,
     };
+  }
+
+  /** Smoothed surface wetness 0..1 (drives PBR, tyre tracks, spray). */
+  public getWetness(): number {
+    return this.wetness;
   }
 
   public getWeatherState(): WeatherState {
@@ -523,6 +537,13 @@ export class WeatherAndDisasterSystem {
       this.wetness = Math.max(targetWetness, this.wetness - safeDt * 0.05);
     }
     this.materials?.setWetness(this.wetness);
+    // Vegetation sway follows crosswind: calm clear days barely move,
+    // storm gusts thrash the pines.
+    this.materials?.setWindStrength(
+      clamp(0.45 + this.weatherState.crosswindMps * 0.09, 0.4, 1.5),
+    );
+    // Advance rockfall dust pool (emission only via burst()).
+    this.rockfallDust?.update(safeDt, playerLocalPos, 0, 0, this.wetness);
 
     // 3. Rain particles centered above player
     this.syncRainParticles(playerLocalPos);
@@ -540,12 +561,18 @@ export class WeatherAndDisasterSystem {
 
       if (zone.status === 'falling') {
         zone.elapsedSinceFallingS += safeDt;
+        this.rockfallDustTimer -= safeDt;
+        if (this.rockfallDustTimer <= 0) {
+          this.rockfallDustTimer = 0.22;
+          this.burstRockfallDust(zone, 0.55);
+        }
 
         if (hasPhysics) {
           this.syncZoneBoulderWorldPositions(zone);
           if (zone.elapsedSinceFallingS >= 1.6) {
             zone.status = 'blocking';
             zone.elapsedSinceBlockingS = 0;
+            this.burstRockfallDust(zone, 1.25);
           }
         } else {
           // Headless or non-physics settle interpolation onto the road surface
@@ -567,6 +594,7 @@ export class WeatherAndDisasterSystem {
           if (settleT >= 1) {
             zone.status = 'blocking';
             zone.elapsedSinceBlockingS = 0;
+            this.burstRockfallDust(zone, 1.25);
           }
         }
       } else if (zone.status === 'blocking') {
@@ -605,6 +633,14 @@ export class WeatherAndDisasterSystem {
     }
   }
 
+  private burstRockfallDust(zone: RockfallZoneRuntime, strength: number): void {
+    if (!this.rockfallDust) return;
+    for (const pos of zone.boulderPositions) {
+      const local = this.originManager.worldToLocal(pos);
+      this.rockfallDust.burst(local, 26, strength);
+    }
+  }
+
   public dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
@@ -619,6 +655,8 @@ export class WeatherAndDisasterSystem {
       zone.boulderPositions = [];
     }
 
+    this.rockfallDust?.dispose();
+    this.rockfallDust = null;
     if (this.rainParticleSystem) {
       this.rainParticleSystem.stop();
       this.rainParticleSystem.dispose(false);

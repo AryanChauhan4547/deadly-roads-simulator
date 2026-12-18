@@ -780,6 +780,80 @@ metallicRoughness.g = clamp(metallicRoughness.g * drRoughRatio, 0.03, 1.0);
   }
 }
 
+
+/**
+ * Cheap vertex wind sway for foliage (Milestone 3). Displacement is weighted
+ * by local height (trunk base / shrub root stays planted, crown/tips move),
+ * phase-varied by vertex color so instances don't sway in lockstep.
+ * GLSL only, mirroring TerrainSplatPlugin: on WebGPU the plugin is skipped
+ * and foliage is static (previous behaviour). Shadow depth passes do not
+ * sway; amplitude is centimetres, so shadow mismatch is invisible.
+ */
+class WindSwayPlugin extends MaterialPluginBase {
+  public time = 0;
+  public strength = 1;
+  private readonly amplitude: number;
+  private readonly baseY: number;
+  private readonly spanY: number;
+
+  constructor(material: PBRMaterial, amplitude: number, baseY: number, spanY: number) {
+    super(material, 'DeadlyRoadsWindSway', 210, {}, true);
+    this.amplitude = amplitude;
+    this.baseY = baseY;
+    this.spanY = spanY;
+    this.doNotSerialize = true;
+  }
+
+  public override getUniforms(): { externalUniforms: string[] } {
+    return { externalUniforms: ['drWindTime', 'drWindAmp', 'drWindBaseY', 'drWindSpanY'] };
+  }
+
+  public override isReadyForSubMesh(): boolean {
+    return true;
+  }
+
+  public override hardBindForSubMesh(
+    _uniformBuffer: UniformBuffer,
+    _scene: Scene,
+    _engine: AbstractEngine,
+    subMesh: SubMesh,
+  ): void {
+    const effect = subMesh.effect;
+    if (!effect) return;
+    effect.setFloat('drWindTime', this.time);
+    effect.setFloat('drWindAmp', this.amplitude * this.strength);
+    effect.setFloat('drWindBaseY', this.baseY);
+    effect.setFloat('drWindSpanY', this.spanY);
+  }
+
+  public override getCustomCode(shaderType: string): { [pointName: string]: string } | null {
+    if (shaderType !== 'vertex') return null;
+    return {
+      CUSTOM_VERTEX_DEFINITIONS: `
+uniform float drWindTime;
+uniform float drWindAmp;
+uniform float drWindBaseY;
+uniform float drWindSpanY;
+`,
+      CUSTOM_VERTEX_UPDATE_POSITION: `
+{
+  float drWindW = clamp((positionUpdated.y - drWindBaseY) / drWindSpanY, 0.0, 1.0);
+  drWindW *= drWindW;
+  float drPhase = 0.0;
+  #ifdef VERTEXCOLOR
+    drPhase = colorUpdated.r * 23.0 + colorUpdated.g * 11.0;
+  #endif
+  float drGust = 0.65 + 0.35 * sin(drWindTime * 0.37 + drPhase * 0.31);
+  float drSway = sin(drWindTime * 1.7 + drPhase + positionUpdated.y * 0.55)
+    + 0.55 * sin(drWindTime * 3.13 + drPhase * 1.71);
+  positionUpdated.x += drSway * drWindAmp * drWindW * drGust;
+  positionUpdated.z += cos(drWindTime * 1.31 + drPhase) * drWindAmp * 0.62 * drWindW * drGust;
+}
+`,
+    };
+  }
+}
+
 /**
  * Generates procedural PBR materials for the Himalayan terrain and props:
  * gravel road, asphalt, wet mud, cliff schist, wet rock, scree, alpine
@@ -819,6 +893,8 @@ export class ProceduralPBRMaterials {
   private readonly waterAlbedo: DynamicTexture;
   private readonly waterBump: DynamicTexture;
   private readonly splatPlugin: TerrainSplatPlugin;
+  private readonly windPlugins: WindSwayPlugin[] = [];
+  private windTime = 0;
   private wetness = 0;
 
   constructor(scene: Scene) {
@@ -955,7 +1031,9 @@ export class ProceduralPBRMaterials {
     this.materials.push(this.pineTrunkMaterial);
 
     this.pineFoliageMaterial = new PBRMaterial('mat-pine-foliage', scene);
-    this.pineFoliageMaterial.albedoColor = new Color3(0.17, 0.3, 0.18);
+    this.pineFoliageMaterial.albedoColor = new Color3(0.16, 0.31, 0.17);
+    // Canopy local Y spans roughly -3.3..3.3 (see pineCanopyMesh).
+    this.windPlugins.push(new WindSwayPlugin(this.pineFoliageMaterial, 0.055, -3.3, 6.6));
     this.pineFoliageMaterial.bumpTexture = sets.alpineGrass.bump;
     this.pineFoliageMaterial.metallic = 0.0;
     this.pineFoliageMaterial.roughness = 0.88;
@@ -976,6 +1054,10 @@ export class ProceduralPBRMaterials {
     this.shrubMaterial.sheen.intensity = 0.3;
     this.shrubMaterial.sheen.color = new Color3(0.45, 0.52, 0.28);
     this.shrubMaterial.sheen.roughness = 0.6;
+    // Double-sided: grass-tuft blade cards share this material.
+    this.shrubMaterial.backFaceCulling = false;
+    // Shrub/tuft local Y spans roughly -0.7..0.7 / 0..0.62.
+    this.windPlugins.push(new WindSwayPlugin(this.shrubMaterial, 0.035, -0.4, 1.1));
     this.materials.push(this.shrubMaterial);
 
     this.boulderMaterial = this.buildPbrMaterial(
@@ -1058,7 +1140,7 @@ export class ProceduralPBRMaterials {
 
     // Rain-darkened vegetation (foliage stays matte).
     const vegTone = 1 - w * 0.18;
-    this.pineFoliageMaterial.albedoColor.set(0.17 * vegTone, 0.3 * vegTone, 0.18 * vegTone);
+    this.pineFoliageMaterial.albedoColor.set(0.16 * vegTone, 0.31 * vegTone, 0.17 * vegTone);
     this.shrubMaterial.albedoColor.set(0.29 * vegTone, 0.35 * vegTone, 0.19 * vegTone);
     this.pineTrunkMaterial.albedoColor.set(
       0.32 * (1 - w * 0.3), 0.23 * (1 - w * 0.3), 0.16 * (1 - w * 0.3),
@@ -1069,8 +1151,16 @@ export class ProceduralPBRMaterials {
     this.waterCrossingMaterial.alpha = 0.74 + w * 0.1;
   }
 
+  /** Wind sway strength 0..1.5 (weather/preset driven; default 1). */
+  public setWindStrength(strength: number): void {
+    const s = clamp(strength, 0, 1.5);
+    for (const plugin of this.windPlugins) plugin.strength = s;
+  }
+
   public updateWaterAnimation(dtS: number): void {
     const safeDt = Math.max(0, Math.min(0.2, dtS));
+    this.windTime += safeDt;
+    for (const plugin of this.windPlugins) plugin.time = this.windTime;
     this.waterAlbedo.uOffset = (this.waterAlbedo.uOffset + safeDt * 0.45) % 1;
     this.waterAlbedo.vOffset = (this.waterAlbedo.vOffset + safeDt * 0.14) % 1;
     this.waterBump.uOffset = (this.waterBump.uOffset + safeDt * 0.52) % 1;

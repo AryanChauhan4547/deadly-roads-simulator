@@ -1,6 +1,5 @@
 import '@babylonjs/core/Meshes/thinInstanceMesh';
 import '@babylonjs/core/Physics/v2/physicsEngineComponent';
-import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
 import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder';
@@ -20,10 +19,15 @@ import {
 import type { ProceduralPBRMaterials } from './ProceduralPBRMaterials.ts';
 import {
   buildRoadsideDetail,
+  buildWaterCrossingDetail,
   displacedRockMesh,
+  grassTuftMesh,
   innerSideSign,
+  pineCanopyMesh,
+  pineTrunkMesh,
   registerPropShadowCasters,
   scanRoadCenterline,
+  shrubMesh,
   type RoadCenterlineSample,
 } from './HeroRouteDetail.ts';
 
@@ -227,6 +231,8 @@ export class TerrainChunkBuilder {
           // with occasional rust-ochre beds. Steep faces are darker/fresher
           // and cool-toned; moderate slopes carry pale scree/talus.
           const band = Math.sin(wy * 0.075 + macro * 3.4 + meso * 0.9) * 0.5 + 0.5;
+          // Finer secondary bedding so valley walls keep strata detail at range.
+          const bandFine = Math.sin(wy * 0.21 + macro * 5.1 + meso * 1.7) * 0.5 + 0.5;
           const rust = Math.pow(Math.max(0, Math.sin(wy * 0.021 + macro * 2.2)), 6);
           const steep = clamp01((slope - 0.72) / 0.95);
           const scree = clamp01(1 - Math.abs(slope - 0.55) / 0.48);
@@ -234,10 +240,10 @@ export class TerrainChunkBuilder {
           const gully = clamp01((-fbm2D((wx + wz) * 0.016, wy * 0.0035, 2) - 0.06) * 1.9);
           const rockLum =
             0.345 + meso * 0.038 + macro * 0.032 - steep * 0.075 + scree * 0.085;
-          r = rockLum * (0.95 + band * 0.17 + rust * 0.38);
-          g = rockLum * (0.96 + band * 0.05 + rust * 0.08);
-          b = rockLum * (1.04 - band * 0.1 - rust * 0.22);
-          const gullyDark = 1 - gully * steep * 0.38;
+          r = rockLum * (0.9 + band * 0.24 + bandFine * 0.09 + rust * 0.42);
+          g = rockLum * (0.93 + band * 0.08 + bandFine * 0.04 + rust * 0.09);
+          b = rockLum * (1.07 - band * 0.14 - bandFine * 0.05 - rust * 0.24);
+          const gullyDark = 1 - gully * steep * 0.46;
           r *= gullyDark;
           g *= gullyDark;
           b *= 1 - gully * steep * 0.3;
@@ -418,6 +424,15 @@ export class TerrainChunkBuilder {
         if (fx >= minX && fx < maxX && fz >= minZ && fz < maxZ) {
           const fordMesh = this.buildWaterFordMesh(ford, worldCenter, mesh, chunkId);
           childMeshes.push(fordMesh);
+          // Foam streaks + margin rocks so crossings read as moving water.
+          const fordRng = seededRandom(
+            ((gridX * 2246822519) ^ (gridZ * 3266489917) ^ 0x9e3779b9) | 0,
+          );
+          childMeshes.push(
+            ...buildWaterCrossingDetail(
+              this.scene, this.materials, ford, worldCenter, mesh, chunkId, fordRng,
+            ),
+          );
         }
       }
     }
@@ -553,10 +568,10 @@ export class TerrainChunkBuilder {
     // Instance budgets per chunk at density 1.0 (preset vegetationDensity
     // scales them: Low 0.25 … Ultra 1.2). All thin-instanced: 5 draw calls
     // at LOD0 (trunk/canopy/shrub/tuft/boulder), 4 at LOD1 (no tufts).
-    const maxTrees = Math.round((near ? 125 : 55) * density);
-    const maxShrubs = Math.round((near ? 135 : 45) * density);
-    const maxTufts = near ? Math.round(260 * density) : 0;
-    const maxBoulders = Math.round((near ? 80 : 32) * density);
+    const maxTrees = Math.round((near ? 130 : 72) * density);
+    const maxShrubs = Math.round((near ? 155 : 68) * density);
+    const maxTufts = near ? Math.round(420 * density) : 0;
+    const maxBoulders = Math.round((near ? 88 : 54) * density);
 
     const slopeAt = (wx: number, wz: number, h: number): number => {
       const hDx = this.heightField.sampleGroundHeight(wx + 2, wz) - h;
@@ -687,20 +702,20 @@ export class TerrainChunkBuilder {
     const tuftMatrices: Matrix[] = [];
     const tuftColors: number[] = [];
     for (let i = 0; i < maxTufts * 3 && tuftMatrices.length < maxTufts; i++) {
-      const p = rng() < 0.82 ? proposeNearRoad(1.25, 13, 0.64) : proposeUniform();
+      const p = rng() < 0.88 ? proposeNearRoad(1.15, 10, 0.64) : proposeUniform();
       if (!p || !inChunk(p.wx, p.wz)) continue;
       const info = this.heightField.sampleSurfaceInfo(p.wx, p.wz);
       if (info.isRoad || info.distToRoadEdgeM < 1.15 || info.height > 3600) continue;
       const slope = slopeAt(p.wx, p.wz, info.height);
       if (slope > 0.9) continue;
-      const s = 0.32 + rng() * 0.5;
+      const s = 0.55 + rng() * 0.85;
       tuftMatrices.push(
         Matrix.Compose(
-          new Vector3(s, s * (0.75 + rng() * 0.7), s),
-          Quaternion.FromEulerAngles((rng() - 0.5) * 0.24, rng() * Math.PI * 2, (rng() - 0.5) * 0.24),
+          new Vector3(s, s * (0.8 + rng() * 0.75), s),
+          Quaternion.FromEulerAngles((rng() - 0.5) * 0.18, rng() * Math.PI * 2, (rng() - 0.5) * 0.18),
           new Vector3(
             p.wx - chunkCenter.x,
-            info.height - chunkCenter.y + 0.16 - slope * 0.14,
+            info.height - chunkCenter.y - 0.03 - slope * 0.12,
             p.wz - chunkCenter.z,
           ),
         ),
@@ -767,6 +782,38 @@ export class TerrainChunkBuilder {
       );
     }
 
+    // Strata slabs: elongated flattened rocks embedded in steep valley
+    // walls / cut faces, same boulder mesh (zero extra draw calls). They
+    // break up smooth slopes at range with readable bedding planes.
+    const maxSlabs = Math.round((near ? 30 : 42) * density);
+    for (let i = 0; i < maxSlabs * 4 && boulderMatrices.length < maxBoulders + maxSlabs; i++) {
+      const p = rng() < 0.55 ? proposeNearRoad(7, 85, 0.5) : proposeUniform();
+      if (!p || !inChunk(p.wx, p.wz)) continue;
+      const info = this.heightField.sampleSurfaceInfo(p.wx, p.wz);
+      if (info.isRoad || info.distToRoadEdgeM < 5.5) continue;
+      const sSlope = slopeAt(p.wx, p.wz, info.height);
+      if (sSlope < 0.55 || sSlope > 2.6) continue;
+      const len = 2.2 + Math.pow(rng(), 1.3) * 4.6;
+      const tone = 0.68 + rng() * 0.4;
+      const warm = rng();
+      boulderMatrices.push(
+        Matrix.Compose(
+          new Vector3(len, 0.32 + rng() * 0.5, len * (0.42 + rng() * 0.3)),
+          Quaternion.FromEulerAngles(
+            (rng() - 0.5) * 0.35, rng() * Math.PI * 2, (rng() - 0.5) * 0.5,
+          ),
+          new Vector3(
+            p.wx - chunkCenter.x,
+            info.height - chunkCenter.y - 0.18 - sSlope * 0.35,
+            p.wz - chunkCenter.z,
+          ),
+        ),
+      );
+      boulderColors.push(
+        tone * (0.94 + warm * 0.18), tone * 0.96, tone * (1.04 - warm * 0.16), 1,
+      );
+    }
+
     const prefix = `chunk_x${gridX}_z${gridZ}_lod${lodLevel}`;
 
     // Thin-instance meshes need bounding info rebuilt from instance matrices,
@@ -784,50 +831,14 @@ export class TerrainChunkBuilder {
     };
 
     if (treeMatrices.length > 0) {
-      const trunk = MeshBuilder.CreateCylinder(
-        `${prefix}_pine_trunks`,
-        { height: 2.7, diameterTop: 0.2, diameterBottom: 0.42, tessellation: 6 },
-        this.scene,
-      );
+      const trunk = pineTrunkMesh(this.scene, `${prefix}_pine_trunks`, seed * 0.001 + 3);
       trunk.material = this.materials.pineTrunkMaterial;
-      const trunkOffset = Matrix.Translation(0, 1.35, 0);
+      const trunkOffset = Matrix.Translation(0, 1.45, 0);
 
-      const canopy = MeshBuilder.CreateCylinder(
-        `${prefix}_pine_canopies`,
-        { height: 6.4, diameterTop: 0.08, diameterBottom: 3.3, tessellation: 9, subdivisions: 7 },
-        this.scene,
-      );
-      // Four tiered branch shelves with angular noise jitter in a single
-      // mesh: breaks the party-hat cone silhouette from every angle.
-      const canopyPos = canopy.getVerticesData(VertexBuffer.PositionKind);
-      if (canopyPos) {
-        for (let i = 0; i < canopyPos.length; i += 3) {
-          const t = clamp01((canopyPos[i + 1] + 3.2) / 6.4);
-          const ang = Math.atan2(canopyPos[i + 2], canopyPos[i]);
-          const tier = 1.16 - 0.34 * ((t * 4) % 1);
-          const jitter = 1 + fbm2D(Math.cos(ang) * 1.8 + 3.7, t * 4.2 + Math.sin(ang) * 1.8, 2) * 0.17;
-          canopyPos[i] *= tier * jitter;
-          canopyPos[i + 2] *= tier * jitter;
-        }
-        canopy.updateVerticesData(VertexBuffer.PositionKind, canopyPos);
-      }
-      canopy.convertToFlatShadedMesh();
-      const flatPos = canopy.getVerticesData(VertexBuffer.PositionKind);
-      if (flatPos) {
-        const gradient = new Float32Array((flatPos.length / 3) * 4);
-        for (let v = 0; v < flatPos.length / 3; v++) {
-          const t = clamp01((flatPos[v * 3 + 1] + 3.2) / 6.4);
-          const tierShade = 0.88 + 0.24 * ((t * 4) % 1);
-          const shade = (0.46 + 0.62 * t) * tierShade;
-          gradient[v * 4] = shade * 1.02;
-          gradient[v * 4 + 1] = shade;
-          gradient[v * 4 + 2] = shade * 0.92;
-          gradient[v * 4 + 3] = 1;
-        }
-        canopy.setVerticesData(VertexBuffer.ColorKind, gradient, false, 4);
-      }
+      // Layered drooping-shelf canopy with vertex-color depth (HeroRouteDetail).
+      const canopy = pineCanopyMesh(this.scene, `${prefix}_pine_canopies`, seed * 0.001 + 7);
       canopy.material = this.materials.pineFoliageMaterial;
-      const canopyOffset = Matrix.Translation(0, 4.75, 0);
+      const canopyOffset = Matrix.Translation(0, 5.15, 0);
 
       for (const m of treeMatrices) {
         trunk.thinInstanceAdd(trunkOffset.multiply(m));
@@ -839,30 +850,14 @@ export class TerrainChunkBuilder {
     }
 
     if (shrubMatrices.length > 0) {
-      const shrub = displacedRockMesh(this.scene, `${prefix}_shrubs`, 0.78, 1, seed * 0.001 + 11);
+      const shrub = shrubMesh(this.scene, `${prefix}_shrubs`, seed * 0.001 + 11);
       shrub.material = this.materials.shrubMaterial;
       for (const m of shrubMatrices) shrub.thinInstanceAdd(m);
       finishPropMesh(shrub, shrubColors, true);
     }
 
     if (tuftMatrices.length > 0) {
-      const tuft = MeshBuilder.CreateCylinder(
-        `${prefix}_grass_tufts`,
-        { height: 0.58, diameterTop: 0.03, diameterBottom: 0.62, tessellation: 7, subdivisions: 1 },
-        this.scene,
-      );
-      const tuftPos = tuft.getVerticesData(VertexBuffer.PositionKind);
-      if (tuftPos) {
-        for (let i = 0; i < tuftPos.length; i += 3) {
-          const t = clamp01((tuftPos[i + 1] + 0.29) / 0.58);
-          const ang = Math.atan2(tuftPos[i + 2], tuftPos[i]);
-          const flare = 1 + fbm2D(Math.cos(ang) * 2.4, t * 2 + Math.sin(ang) * 2.4, 2) * 0.3;
-          tuftPos[i] *= flare;
-          tuftPos[i + 2] *= flare;
-        }
-        tuft.updateVerticesData(VertexBuffer.PositionKind, tuftPos);
-      }
-      tuft.convertToFlatShadedMesh();
+      const tuft = grassTuftMesh(this.scene, `${prefix}_grass_tufts`, seed * 0.001 + 19);
       tuft.material = this.materials.shrubMaterial;
       for (const m of tuftMatrices) tuft.thinInstanceAdd(m);
       finishPropMesh(tuft, tuftColors, false);

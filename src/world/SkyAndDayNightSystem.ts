@@ -10,6 +10,7 @@ import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder';
+import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
 import {
   GRAPHICS_PRESET_PROFILES,
@@ -163,6 +164,120 @@ void main(void) {
 }
 `;
 
+
+const RIDGE_VERTEX_SHADER = `
+precision highp float;
+attribute vec3 position;
+attribute vec4 color;
+uniform mat4 worldViewProjection;
+varying vec4 vColor;
+varying vec3 vLocal;
+void main(void) {
+  vColor = color;
+  vLocal = position;
+  gl_Position = worldViewProjection * vec4(position, 1.0);
+}
+`;
+
+const RIDGE_FRAGMENT_SHADER = `
+precision highp float;
+uniform vec3 uHazeColor;
+uniform vec3 uSunDir;
+uniform float uHaze;
+uniform float uGolden;
+uniform float uDim;
+varying vec4 vColor;
+varying vec3 vLocal;
+void main(void) {
+  vec3 col = vColor.rgb * uDim;
+  // Warm alpenglow on snow (alpha encodes snow mask) facing the sun azimuth.
+  vec2 dirXZ = normalize(vLocal.xz + vec2(0.0001));
+  vec2 sunXZ = normalize(uSunDir.xz + vec2(0.0001));
+  float sunFace = pow(max(dot(dirXZ, sunXZ), 0.0), 2.5);
+  col += vec3(0.42, 0.18, 0.05) * sunFace * uGolden * vColor.a;
+  // Atmospheric depth: far ring dissolves further into the haze colour.
+  col = mix(col, uHazeColor, uHaze);
+  gl_FragColor = vec4(col, 1.0);
+}
+`;
+
+/**
+ * Distant ridge silhouette ring (Milestone 3): jagged snow-capped peaks
+ * beyond the streamed vista, hazed by distance layer. Vertex alpha encodes
+ * the snow mask for alpenglow. Deterministic trig-noise profile, original.
+ */
+function buildRidgeRing(
+  scene: Scene,
+  name: string,
+  radius: number,
+  baseHeight: number,
+  peakHeight: number,
+  snowLine: number,
+  seed: number,
+  material: ShaderMaterial,
+): Mesh {
+  const segments = 220;
+  const positions: number[] = [];
+  const colors: number[] = [];
+  const indices: number[] = [];
+  const profile = (ang: number): number => {
+    const n =
+      Math.sin(ang * 3 + seed) * 0.42 +
+      Math.sin(ang * 7 + seed * 2.1) * 0.27 +
+      Math.sin(ang * 13 + seed * 4.7) * 0.18 +
+      Math.sin(ang * 29 + seed * 9.3) * 0.09 +
+      Math.sin(ang * 53 + seed * 17.1) * 0.04;
+    const ridge = Math.pow(clamp01(0.5 + n), 1.35);
+    return baseHeight + ridge * peakHeight;
+  };
+  for (let i = 0; i <= segments; i++) {
+    const ang = (i / segments) * Math.PI * 2;
+    const x = Math.cos(ang) * radius;
+    const z = Math.sin(ang) * radius;
+    const top = profile(ang);
+    const facet = 0.82 + 0.36 * ((Math.sin(ang * 91 + seed) * 0.5) + 0.5);
+    // Bottom vertex: deep blue-grey valley shadow.
+    positions.push(x, -460, z);
+    colors.push(0.16 * facet, 0.2 * facet, 0.27 * facet, 0);
+    // Mid vertex: rock strata tone.
+    const midY = top * 0.42;
+    positions.push(x, midY, z);
+    const midSnow = clamp01((midY - snowLine) / 260);
+    colors.push(
+      (0.3 + midSnow * 0.5) * facet,
+      (0.34 + midSnow * 0.48) * facet,
+      (0.42 + midSnow * 0.46) * facet,
+      midSnow,
+    );
+    // Peak vertex: snow above the line, bright blue-white.
+    positions.push(x, top, z);
+    const snow = clamp01((top - snowLine) / 220);
+    colors.push(
+      (0.36 + snow * 0.58) * facet,
+      (0.4 + snow * 0.54) * facet,
+      (0.5 + snow * 0.48) * facet,
+      snow,
+    );
+    if (i < segments) {
+      const a = i * 3;
+      indices.push(a, a + 3, a + 1, a + 1, a + 3, a + 4);
+      indices.push(a + 1, a + 4, a + 2, a + 2, a + 4, a + 5);
+    }
+  }
+  const vertexData = new VertexData();
+  vertexData.positions = positions;
+  vertexData.colors = colors;
+  vertexData.indices = indices;
+  const mesh = new Mesh(name, scene);
+  vertexData.applyToMesh(mesh, false);
+  mesh.material = material;
+  mesh.isPickable = false;
+  mesh.applyFog = false; // haze is baked into the shader by layer
+  mesh.alwaysSelectAsActiveMesh = true;
+  mesh.metadata = { castShadow: false, heroRouteDetail: 'distantRidge' };
+  return mesh;
+}
+
 /** Face size of the procedural IBL cube; a gradient + sun halo needs no more. */
 const ENVIRONMENT_CUBE_SIZE = 64;
 /** Minimum seconds between procedural IBL regenerations. */
@@ -186,6 +301,8 @@ export class SkyAndDayNightSystem {
   private readonly scene: Scene;
   private readonly skyMesh: Mesh;
   private readonly skyMaterial: ShaderMaterial;
+  private readonly ridgeMeshes: Mesh[] = [];
+  private readonly ridgeMaterials: ShaderMaterial[] = [];
   private readonly sunLight: DirectionalLight;
   private readonly hemiLight: HemisphericLight;
 
@@ -276,6 +393,35 @@ export class SkyAndDayNightSystem {
     this.skyMesh.isPickable = false;
     this.skyMesh.applyFog = false;
     this.skyMesh.infiniteDistance = true;
+
+    // Distant snow-ridge haze layers beyond the streamed vista (2 draws).
+    const ridgeLayers: Array<[number, number, number, number, number, number]> = [
+      // radius, baseHeight, peakHeight, snowLine, seed, haze
+      [2050, 120, 620, 430, 1.7, 0.46],
+      [2720, 260, 900, 640, 4.3, 0.72],
+    ];
+    for (let i = 0; i < ridgeLayers.length; i++) {
+      const [radius, baseH, peakH, snowLine, seed, haze] = ridgeLayers[i];
+      const mat = new ShaderMaterial(
+        `mat-distant-ridge-${i}`,
+        scene,
+        { vertexSource: RIDGE_VERTEX_SHADER, fragmentSource: RIDGE_FRAGMENT_SHADER },
+        {
+          attributes: ['position', 'color'],
+          uniforms: ['worldViewProjection', 'uHazeColor', 'uSunDir', 'uHaze', 'uGolden', 'uDim'],
+          needAlphaBlending: false,
+          needAlphaTesting: false,
+        },
+      );
+      mat.backFaceCulling = false;
+      mat.setFloat('uHaze', haze);
+      mat.setFloat('uGolden', 0);
+      mat.setFloat('uDim', 1);
+      this.ridgeMaterials.push(mat);
+      this.ridgeMeshes.push(
+        buildRidgeRing(scene, `distant-ridge-${i}`, radius, baseH, peakH, snowLine, seed, mat),
+      );
+    }
 
     this.sunLight = new DirectionalLight('sun-directional-light', new Vector3(-0.4, -0.75, -0.4), scene);
     this.sunLight.intensity = 2.2;
@@ -488,11 +634,33 @@ export class SkyAndDayNightSystem {
       Color3.LerpToRef(this.horizonColor, this.cStormHorizon.scale(stormScale), 0.84, this.horizonColor);
     }
 
+    // Golden hour: low sun punches warmer/stronger through the haze.
+    if (goldenWeight > 0.001 && input.weather === 'clear') {
+      sunIntensity *= 1 + goldenWeight * 0.22;
+      hemiIntensity *= 1 - goldenWeight * 0.12;
+    }
+    // Fake drifting cloud shadows: slow large-scale sun modulation on clear
+    // days (real cloud shadows would need a second shadow pass). Hemi fill
+    // compensates slightly so shadows read as cloud, not exposure flicker.
+    if (input.weather === 'clear' && dayWeight > 0.55) {
+      const cloudDrift =
+        Math.sin(this.elapsedSec * 0.045) * 0.6 +
+        Math.sin(this.elapsedSec * 0.013 + 2.1) * 0.4;
+      const cloudFactor = 1 - clamp01(cloudDrift) * 0.13;
+      sunIntensity *= cloudFactor;
+      hemiIntensity *= 1 + (1 - cloudFactor) * 0.35;
+    }
+
     const lightning = clamp01(input.lightningFlash ?? 0);
     Color3.LerpToRef(this.horizonColor, this.zenithColor, 0.35, this.hemiSkyColor);
     const gScale = 0.24 + 0.76 * dayWeight;
     this.hemiGroundColor.set(0.35 * gScale, 0.31 * gScale, 0.26 * gScale);
-    this.fogColor.copyFrom(this.horizonColor);
+    // Fog sits between horizon and zenith for aerial depth; golden hour
+    // warms it toward the sunset band so distance glows instead of greying.
+    Color3.LerpToRef(this.horizonColor, this.zenithColor, 0.16, this.fogColor);
+    if (goldenWeight > 0.001) {
+      Color3.LerpToRef(this.fogColor, this.cGoldenHorizon, goldenWeight * 0.45, this.fogColor);
+    }
 
     if (lightning > 0.01) {
       Color3.LerpToRef(this.sunColor, this.cMoonTint, Math.min(0.65, lightning), this.sunColor);
@@ -523,6 +691,16 @@ export class SkyAndDayNightSystem {
     this.skyMaterial.setFloat('uGoldenGlow', goldenWeight);
     this.skyMaterial.setFloat('uLightningFlash', lightning);
     this.skyMaterial.setFloat('uTime', this.elapsedSec);
+
+    // Ridge haze layers follow the player like the sky dome; haze colour
+    // tracks fog so weather/time changes dissolve them correctly.
+    for (const ridge of this.ridgeMeshes) ridge.position.copyFrom(follow);
+    for (const mat of this.ridgeMaterials) {
+      mat.setColor3('uHazeColor', this.fogColor);
+      mat.setVector3('uSunDir', this.sunDirection);
+      mat.setFloat('uGolden', goldenWeight * (input.weather === 'clear' ? 1 : 0.25));
+      mat.setFloat('uDim', 0.14 + dayWeight * 0.95);
+    }
   }
 
   /**
@@ -666,6 +844,10 @@ export class SkyAndDayNightSystem {
       this.environmentTexture.dispose();
       this.environmentTexture = null;
     }
+    for (const ridge of this.ridgeMeshes) ridge.dispose(false, false);
+    this.ridgeMeshes.length = 0;
+    for (const mat of this.ridgeMaterials) mat.dispose(false, false);
+    this.ridgeMaterials.length = 0;
     this.skyMesh.dispose(false, false);
     this.skyMaterial.dispose(false, false);
     this.sunLight.dispose();
