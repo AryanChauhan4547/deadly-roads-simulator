@@ -1,3 +1,4 @@
+import { LATERAL_RATE_PER_METRE, LOCAL_BACKTRACK_M } from './LocalRightOfWay.ts';
 import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { PhysicsMotionType, PhysicsPrestepType } from '@babylonjs/core/Physics/v2/IPhysicsEnginePlugin';
 import { PhysicsBody } from '@babylonjs/core/Physics/v2/physicsBody';
@@ -7,7 +8,6 @@ import type { Scene } from '@babylonjs/core/scene';
 import type { EventBus } from '../engine/EventBus.ts';
 import aiConfigJson from '../schemas/data/ai_config.json' with { type: 'json' };
 import {
-  vec3Distance,
   vec3Dot,
   vec3Sub,
   worldToLocal,
@@ -28,11 +28,11 @@ import {
   type AIVehicleMeshBundle,
 } from './AIMeshFactory.ts';
 import {
-  PassingBayNegotiator,
+  TrafficNegotiator,
   signedSegmentDistanceM,
   type NegotiableAgentState,
   type OncomingTarget,
-} from './PassingBayNegotiator.ts';
+} from './TrafficNegotiator.ts';
 import {
   RockfallReactionPlanner,
   type RockfallPlanAgent,
@@ -45,8 +45,8 @@ export interface PlayerTrafficContext {
   sNorm: number;
   direction?: 1 | -1;
   lateralOffsetM?: number;
-  inPassingBay?: boolean;
   lengthM?: number;
+  widthM?: number;
 }
 
 export interface TrafficAISystemOptions {
@@ -55,7 +55,7 @@ export interface TrafficAISystemOptions {
   eventBus?: EventBus;
   config?: AIConfigSpec;
   rockfallPlanner?: RockfallReactionPlanner;
-  negotiator?: PassingBayNegotiator;
+  negotiator?: TrafficNegotiator;
   agentCount?: number;
   initialOriginOffset?: Vec3;
 }
@@ -84,7 +84,7 @@ export class TrafficAISystem implements IAICollisionProbe {
   private readonly eventBus?: EventBus;
   private readonly config: AIConfigSpec;
   private readonly meshFactory: AIMeshFactory | null;
-  private readonly negotiator: PassingBayNegotiator;
+  private readonly negotiator: TrafficNegotiator;
   private readonly rockfallPlanner: RockfallReactionPlanner;
   private readonly agents: InternalAIAgent[] = [];
   private readonly segmentById = new Map<string, RoadSegment>();
@@ -114,7 +114,7 @@ export class TrafficAISystem implements IAICollisionProbe {
     this.meshFactory = this.scene ? new AIMeshFactory(this.scene) : null;
     this.negotiator =
       options.negotiator ??
-      new PassingBayNegotiator(
+      new TrafficNegotiator(
         this.config.conflictDetectionDistanceM,
         this.config.platoonFollowDistanceM,
       );
@@ -166,10 +166,6 @@ export class TrafficAISystem implements IAICollisionProbe {
     const playerLateralOffsetM =
       player.lateralOffsetM ??
       vec3Dot(vec3Sub(player.worldPos, playerSample.worldPos), playerSample.right);
-    const playerInPassingBay =
-      player.inPassingBay ??
-      (playerSample.isPassingBay || Math.abs(playerLateralOffsetM) >= 1.6);
-
     const weatherSpeedMult = this.computeWeatherSpeedMultiplier(weather);
     const isDarkOrLowVis =
       weather.timeOfDayHours < 6.5 ||
@@ -185,20 +181,15 @@ export class TrafficAISystem implements IAICollisionProbe {
       agent.worldPos = { ...sample.worldPos };
       agent.maxCruiseMs = (agent.template.maxCruiseKmh / 3.6) * weatherSpeedMult;
 
-      // Record spline history before advancing
-      this.negotiator.recordHistory(agent);
-
       // Same-direction peers on the same segment for platoon & trailing checks
       const sameDirPeers = this.collectSameDirectionPeers(agent, seg);
-      const hasTrailingBehind = sameDirPeers.some(
-        (p) => p.gapAheadM < 0 && Math.abs(p.gapAheadM) < 42,
-      );
+      agent.rearClearM = this.rearBumperClearance(agent, seg, player);
 
       // 1. Check rockfall reaction planner first
       const rockfallDecision = this.rockfallPlanner.planAgentReaction(
         agent,
         seg,
-        hasTrailingBehind,
+        agent.rearClearM <= 42,
         safeDt,
       );
 
@@ -219,7 +210,6 @@ export class TrafficAISystem implements IAICollisionProbe {
         braking = rockfallDecision.braking;
         hazardLights = rockfallDecision.hazardLights;
         flashingHeadlights = rockfallDecision.flashingHeadlights;
-        agent.targetBayId = rockfallDecision.targetBayId;
 
         if (rockfallDecision.updatedRoute) {
           this.applyUpdatedRoute(agent, rockfallDecision.updatedRoute);
@@ -227,22 +217,21 @@ export class TrafficAISystem implements IAICollisionProbe {
       } else {
         agent.hasAlternateRoute = rockfallDecision.hasAlternateRoute;
 
-        // 2. Single-lane passing-bay negotiation against oncoming player or oncoming AI
+        // 2. Negotiate only against traffic physically facing us.
         const { oncoming, approachDistM } = this.findClosestOncoming(
           agent,
           seg,
           player,
           playerLateralOffsetM,
-          playerInPassingBay,
         );
 
         const conflictDecision = this.negotiator.negotiateAgent(
           agent,
-          sample,
           seg,
           oncoming,
           approachDistM,
           safeDt,
+          s => this.roadGraph.sampleSegment(seg.id, s),
         );
 
         agent.state =
@@ -253,11 +242,6 @@ export class TrafficAISystem implements IAICollisionProbe {
 
         targetSpeedMs = conflictDecision.targetSpeedMs;
         targetLat = conflictDecision.targetLateralOffsetM;
-        agent.targetBayId = conflictDecision.targetBayId;
-        agent.targetBaySNorm = conflictDecision.targetBaySNorm;
-        agent.targetBaySegmentId = conflictDecision.targetBaySegmentId;
-        agent.targetBayWidthM = conflictDecision.targetBayWidthM;
-        agent.targetBaySide = conflictDecision.targetBaySide;
         reversing = conflictDecision.reversing;
         braking = conflictDecision.braking;
         hazardLights = conflictDecision.hazardLights;
@@ -277,16 +261,22 @@ export class TrafficAISystem implements IAICollisionProbe {
         if (platoon.braking) braking = true;
       }
 
-      // Prevent reversing AI from backing into another vehicle behind it
+      // Rear clearance is physical: include the player and any vehicle behind,
+      // regardless of its gear or which way its cab faces.
       if (reversing) {
-        const behindPeer = sameDirPeers.find(
-          (p) =>
-            p.gapAheadM < 0 &&
-            Math.abs(p.gapAheadM) < (agent.lengthM + p.agent.lengthM) * 0.5 + 8,
-        );
-        if (behindPeer) {
-          targetSpeedMs = 0;
+        const safe = Math.max(0, (agent.rearClearM - 3) * 0.55);
+        if (targetSpeedMs > safe) {
+          targetSpeedMs = safe;
           braking = true;
+        }
+      }
+
+      if (!reversing && player.segmentId === agent.segmentId && player.direction === agent.direction) {
+        const gap = signedSegmentDistanceM(seg.lengthM, agent.sNorm, player.sNorm, agent.direction);
+        if (gap > 0) {
+          const bumper = Math.abs(gap) - (agent.lengthM + (player.lengthM ?? 8.2)) / 2;
+          const safe = Math.max(0, (bumper - this.config.platoonFollowDistanceM) * 0.55);
+          if (targetSpeedMs > safe) { targetSpeedMs = safe; braking = true; }
         }
       }
 
@@ -301,9 +291,9 @@ export class TrafficAISystem implements IAICollisionProbe {
       agent.hornActive = hornActive;
       agent.targetLateralOffsetM = targetLat;
 
-      // Smooth lateral steering into/out of passing bays
+      // Smooth lateral steering toward the agreed position on usable road.
       const latDiff = agent.targetLateralOffsetM - agent.lateralOffsetM;
-      const latStep = Math.min(Math.abs(latDiff), 2.4 * safeDt);
+      const latStep = Math.min(Math.abs(latDiff), Math.min(2.4, Math.abs(agent.speedMs) * LATERAL_RATE_PER_METRE) * safeDt);
       agent.lateralOffsetM += Math.sign(latDiff) * latStep;
       agent.steerAngleRad = Math.max(-0.42, Math.min(0.42, latDiff * 0.32));
 
@@ -329,7 +319,6 @@ export class TrafficAISystem implements IAICollisionProbe {
       direction: a.direction,
       speedKmh: Math.round(Math.abs(a.speedMs) * 3.6 * 10) / 10,
       state: a.state,
-      targetBayId: a.targetBayId,
       hasAlternateRoute: a.hasAlternateRoute,
       braking: a.braking,
       hazardLights: a.hazardLights,
@@ -453,24 +442,18 @@ export class TrafficAISystem implements IAICollisionProbe {
         direction,
         lengthM: template.lengthM,
         widthM: template.widthM,
+        rearClearM: Infinity,
         speedMs: maxCruiseMs * 0.8,
         maxCruiseMs,
         lateralOffsetM: 0,
         targetLateralOffsetM: 0,
         state: 'cruising',
-        targetBayId: null,
-        targetBaySNorm: null,
-        targetBaySegmentId: null,
-        targetBayWidthM: sample.widthM,
-        targetBaySide: 'wall',
         braking: false,
         hazardLights: false,
         flashingHeadlights: false,
         hornActive: false,
         reversing: false,
         conflictAgeS: 0,
-        clearWaitS: 0,
-        splineHistory: [{ segmentId: seg.id, sNorm }],
         targetNodeId,
         startNodeId,
         routeSegmentIds: baseRoute,
@@ -487,7 +470,6 @@ export class TrafficAISystem implements IAICollisionProbe {
         hasAlternateRoute: true,
         recoveryRequestedForZoneId: null,
         blockedWaitS: 0,
-        blockedTargetSNorm: null,
         reversingToUpstreamForBypass: false,
         bypassRoute: null,
         lastEmittedState: 'cruising',
@@ -679,25 +661,50 @@ export class TrafficAISystem implements IAICollisionProbe {
     return peers;
   }
 
+  /** A conservative distance to the first occupied bumper behind this vehicle.
+   * At a segment boundary, include vehicles on roads joining that rear node. */
+  private rearBumperClearance(agent: InternalAIAgent, seg: RoadSegment, player: PlayerTrafficContext): number {
+    const rearNode = agent.direction === 1 ? seg.fromNodeId : seg.toNodeId;
+    const toRearNode = (agent.direction === 1 ? agent.sNorm : 1 - agent.sNorm) * seg.lengthM;
+    let nearest = Infinity;
+    const consider = (segmentId: string, s: number, lengthM: number) => {
+      let distance = Infinity;
+      if (segmentId === seg.id) {
+        const gap = signedSegmentDistanceM(seg.lengthM, agent.sNorm, s, agent.direction);
+        if (gap >= 0) return;
+        distance = -gap;
+      } else if (toRearNode <= 60) {
+        const other = this.segmentById.get(segmentId);
+        if (other?.fromNodeId === rearNode) distance = toRearNode + s * other.lengthM;
+        else if (other?.toNodeId === rearNode) distance = toRearNode + (1 - s) * other.lengthM;
+      }
+      nearest = Math.min(nearest, distance - (agent.lengthM + lengthM) / 2);
+    };
+    consider(player.segmentId, player.sNorm, player.lengthM ?? 8.2);
+    for (const peer of this.agents) {
+      if (peer !== agent) consider(peer.segmentId, peer.sNorm, peer.lengthM);
+    }
+    return nearest;
+  }
+
   private findClosestOncoming(
     agent: InternalAIAgent,
     seg: RoadSegment,
     player: PlayerTrafficContext,
     playerLateralOffsetM: number,
-    playerInPassingBay: boolean,
   ): { oncoming: OncomingTarget | null; approachDistM: number } {
     let bestTarget: OncomingTarget | null = null;
     let bestDistM = Infinity;
 
     // 1. Check player if on same segment or adjacent within conflict window
-    if (player.segmentId === agent.segmentId) {
+    if (player.segmentId === agent.segmentId && player.direction !== agent.direction) {
       const dist = signedSegmentDistanceM(
         seg.lengthM,
         agent.sNorm,
         player.sNorm,
         agent.direction,
       );
-      if (dist >= -agent.lengthM && dist <= this.config.conflictDetectionDistanceM + 15) {
+      if (dist >= -(agent.lengthM + (player.lengthM ?? 8.2)) / 2 - 3 && dist <= this.config.conflictDetectionDistanceM + LOCAL_BACKTRACK_M + 8) {
         bestDistM = dist;
         bestTarget = {
           id: 'player',
@@ -707,11 +714,12 @@ export class TrafficAISystem implements IAICollisionProbe {
           direction: player.direction ?? (agent.direction === 1 ? -1 : 1),
           speedMs: player.speedMs,
           lateralOffsetM: playerLateralOffsetM,
-          inPassingBay: playerInPassingBay,
           lengthM: player.lengthM ?? 8.2,
+          widthM: player.widthM ?? 2.6,
+          rearClearM: Infinity,
         };
       }
-    } else {
+    } else if (player.segmentId !== agent.segmentId) {
       // Cross-junction lookahead if player is just across the node ahead of agent
       const distToNodeM =
         agent.direction === 1
@@ -721,6 +729,7 @@ export class TrafficAISystem implements IAICollisionProbe {
       const aheadNodeId = agent.direction === 1 ? seg.toNodeId : seg.fromNodeId;
       if (
         playerSeg &&
+        (player.direction === undefined || (player.direction === 1 ? playerSeg.toNodeId : playerSeg.fromNodeId) === aheadNodeId) &&
         distToNodeM <= this.config.conflictDetectionDistanceM &&
         (playerSeg.fromNodeId === aheadNodeId || playerSeg.toNodeId === aheadNodeId)
       ) {
@@ -739,8 +748,9 @@ export class TrafficAISystem implements IAICollisionProbe {
             direction: player.direction ?? (agent.direction === 1 ? -1 : 1),
             speedMs: player.speedMs,
             lateralOffsetM: playerLateralOffsetM,
-            inPassingBay: playerInPassingBay,
             lengthM: player.lengthM ?? 8.2,
+            widthM: player.widthM ?? 2.6,
+            rearClearM: Infinity,
           };
         }
       }
@@ -757,8 +767,8 @@ export class TrafficAISystem implements IAICollisionProbe {
         agent.direction,
       );
       if (
-        dist >= -agent.lengthM &&
-        dist <= this.config.conflictDetectionDistanceM + 10 &&
+        dist >= -(agent.lengthM + other.lengthM) / 2 - 3 &&
+        dist <= this.config.conflictDetectionDistanceM + LOCAL_BACKTRACK_M + 8 &&
         dist < bestDistM
       ) {
         bestDistM = dist;
@@ -770,24 +780,10 @@ export class TrafficAISystem implements IAICollisionProbe {
           direction: other.direction,
           speedMs: other.speedMs,
           lateralOffsetM: other.lateralOffsetM,
-          inPassingBay:
-            other.state === 'waiting_in_bay' ||
-            other.lastClosestSample.isPassingBay ||
-            Math.abs(other.lateralOffsetM) >= 1.6,
-          isYieldingOrReversing:
-            other.state === 'yielding_to_bay' ||
-            other.state === 'reversing_to_bay' ||
-            other.state === 'waiting_in_bay',
           lengthM: other.lengthM,
+          widthM: other.widthM,
+          rearClearM: this.rearBumperClearance(other, seg, player),
         };
-      }
-    }
-
-    // Also include world-space distance guard for multi-segment curves
-    if (bestTarget && bestTarget.isPlayer) {
-      const euclidDist = vec3Distance(agent.worldPos, player.worldPos);
-      if (euclidDist > this.config.conflictDetectionDistanceM * 1.35 && bestDistM > 0) {
-        // Long switchbacks can be further by spline than Euclidean; keep spline distance
       }
     }
 

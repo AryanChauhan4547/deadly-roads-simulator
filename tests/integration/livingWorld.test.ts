@@ -54,7 +54,6 @@ describe('LivingWorldEngine (Headless Integration)', () => {
           sNorm: 0.02,
           direction: 1,
           lateralOffsetM: -2.0,
-          inPassingBay: true,
         },
         vehicleTelemetry: {
           speedKmh: 0,
@@ -89,7 +88,7 @@ describe('LivingWorldEngine (Headless Integration)', () => {
     engine.dispose();
   });
 
-  it('negotiates single-lane oncoming conflict into passing bays or turnouts without clipping', () => {
+  it('signals a narrow oncoming conflict without closing the bumper gap', () => {
     const eventBus = new EventBus();
     const engine = new LivingWorldEngine({
       scene: null,
@@ -98,7 +97,7 @@ describe('LivingWorldEngine (Headless Integration)', () => {
       trafficCount: 8,
     });
 
-    // Find an AI agent on a narrow segment with passing bays (seg-main-02 or seg-main-03 or seg-main-04)
+    // Find an AI agent on a single-lane segment (seg-main-02 or seg-main-03 or seg-main-04)
     const agents = engine.getAIVehicles();
     const target =
       agents.find((a) => a.segmentId === 'seg-main-03' || a.segmentId === 'seg-main-02') ??
@@ -123,7 +122,6 @@ describe('LivingWorldEngine (Headless Integration)', () => {
           sNorm: playerSNorm,
           direction: target.direction === 1 ? -1 : 1,
           lateralOffsetM: 0,
-          inPassingBay: false,
         },
         vehicleTelemetry: {
           speedKmh: 0,
@@ -155,9 +153,9 @@ describe('LivingWorldEngine (Headless Integration)', () => {
 
     const negotiated =
       observedStates.has('signaling_conflict') ||
-      observedStates.has('reversing_to_bay') ||
-      observedStates.has('yielding_to_bay') ||
-      observedStates.has('waiting_in_bay');
+      observedStates.has('backing_for_room') ||
+      observedStates.has('passing_slowly') ||
+      observedStates.has('holding_for_pass');
     expect(negotiated).toBe(true);
     expect(sawSignalsOrHorn).toBe(true);
 
@@ -196,7 +194,6 @@ describe('LivingWorldEngine (Headless Integration)', () => {
           sNorm: 0.05,
           direction: 1,
           lateralOffsetM: -2.0,
-          inPassingBay: true,
         },
         vehicleTelemetry: {
           speedKmh: 0,
@@ -264,7 +261,6 @@ describe('LivingWorldEngine (Headless Integration)', () => {
           sNorm: 0.05,
           direction: 1,
           lateralOffsetM: -2.0,
-          inPassingBay: true,
         },
         vehicleTelemetry: {
           speedKmh: 0,

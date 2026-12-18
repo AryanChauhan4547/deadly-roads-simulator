@@ -5,9 +5,9 @@ export type AITrafficRole = 'truck' | 'bus' | 'car';
 export type AITrafficState =
   | 'cruising'
   | 'signaling_conflict'
-  | 'yielding_to_bay'
-  | 'reversing_to_bay'
-  | 'waiting_in_bay'
+  | 'passing_slowly'
+  | 'backing_for_room'
+  | 'holding_for_pass'
   | 'rerouting_rockfall'
   | 'waiting_blocked'
   | 'requesting_recovery';
@@ -21,7 +21,6 @@ export interface AIAgentSnapshot {
   direction: 1 | -1;
   speedKmh: number;
   state: AITrafficState;
-  targetBayId: string | null;
   hasAlternateRoute: boolean;
   braking: boolean;
   hazardLights: boolean;

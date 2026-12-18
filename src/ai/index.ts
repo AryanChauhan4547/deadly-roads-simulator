@@ -1,5 +1,5 @@
 export * from './AIMeshFactory.ts';
-export * from './PassingBayNegotiator.ts';
+export * from './TrafficNegotiator.ts';
 export * from './RockfallReactionPlanner.ts';
 export * from './TrafficAISystem.ts';
 export * from './PedestrianAndWildlifeAI.ts';

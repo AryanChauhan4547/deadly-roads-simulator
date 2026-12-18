@@ -5,7 +5,7 @@ import { HavokPlugin } from '@babylonjs/core/Physics/v2/Plugins/havokPlugin';
 import '@babylonjs/core/Physics/joinedPhysicsEngineComponent';
 import '@babylonjs/core/Physics/v2/physicsEngineComponent';
 import HavokPhysics from '@babylonjs/havok';
-import { LivingWorldEngine, type LivingWorldSnapshots } from '../ai/index.ts';
+import { LivingWorldEngine, projectChassisOntoRoad, type LivingWorldSnapshots } from '../ai/index.ts';
 import { ProceduralAudioEngine } from '../audio/index.ts';
 import {
   BabylonEngineManager,
@@ -485,15 +485,19 @@ export class GameController {
     this.weatherSystem.update(dt, newWorldPos, this.vehiclePhysics.getLocalPosition(), true);
     const updatedWeather = this.weatherSystem.getWeatherState();
 
-    // 5. Autonomous Living World AI (traffic, passing bays, rockfall reroutes, wildlife, dispatcher)
+    // 5. Autonomous Living World AI (traffic, right-of-way, rockfall reroutes, wildlife, dispatcher)
+    // Physical chassis heading, not gear: a player backing out is still
+    // facing the oncoming rig while making the gap larger.
+    const playerFootprint = projectChassisOntoRoad(
+      this.vehiclePhysics.getRotationQuat(), this.vehiclePhysics.spec, roadSample,
+    );
     this.latestLivingSnapshots = this.livingWorld.update({
       dt,
       playerPose: {
         worldPos: newWorldPos,
         segmentId: roadSample.segmentId,
         sNorm: roadSample.sNorm,
-        inPassingBay: roadSample.isPassingBay,
-        lengthM: this.vehiclePhysics.spec.lengthM,
+        ...playerFootprint,
       },
       vehicleTelemetry: telemetry,
       weather: updatedWeather,
