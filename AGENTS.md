@@ -76,6 +76,8 @@ Defined in `package.json`:
 
 ## Permanent development workflow
 
+Follow [the Astra/Sol implementation and review pipeline](docs/AI_WORKFLOW.md) for model effort, ownership, independent reviews, optimization and release verification.
+
 All Codex, Antigravity, Teamwork, Swarm and Boost contributors must use the existing private AryanChauhan4547/deadly-roads-simulator repository. Preserve history, authors and authorized assets. Verify gh authentication, ownership, visibility, origin, branch and GitHub-associated author email. Request authentication if absent. Never create a duplicate or push to an unintended account.
 
 Inspect status, worktrees, workers and uncommitted edits before touching files. Isolate each parallel task in a separate branch and Git worktree. Coordinate module ownership. Never overwrite other work, force push, rewrite shared history or fabricate commits, attribution, dates, evidence or performance. Keep main protected by review. Never merge the repair milestone before independent verification and user review.
