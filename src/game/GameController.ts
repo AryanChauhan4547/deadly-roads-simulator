@@ -970,8 +970,9 @@ export class GameController {
       ? this.perfGovernor.getTelemetry()
       : {
           rendererBackend: 'webgl2',
-          fps: 60,
-          frameMs: 16.67,
+          fps: 0,
+          frameMs: 0,
+          framePacing: null,
           physicsStepMs: 0,
           drawCalls: 0,
           activeVertices: 0,

@@ -34,3 +34,11 @@ The browser build is the playable test harness, not the ceiling for final art. I
 - Keep route, mission and vehicle specifications portable. Separate input actions and simulated telemetry from interface widgets so keyboard, touch, gamepad and future native builds use the same meaning.
 - Author one short playable mountain section at the desired high-end fidelity first. Profile physical devices, then scale down geometry detail, shadow distance, foliage and effects before cutting readable truck silhouettes, cab gauges or road-edge cues.
 - Verify each platform independently for frame pacing, memory, controls, legibility and save recovery. Final release work follows only when its build and platform requirements are confirmed.
+
+## 60 FPS from the first milestone
+
+- Visual direction is consistent across platforms. Scale rendering techniques and exposure-preserving detail, not the identity of the scene; never imply identical Ultra settings are feasible on every device.
+- Use a 16.67 ms frame interval as the target. Mac M1 is the first physical baseline, with browser/device/OS/renderer, render and display resolutions, preset and power mode recorded. Retest newer Macs and each supported PC, console and mobile hardware tier separately. No target is marked verified without physical hardware evidence.
+- Capture normal driving, low-range climb, cab mirrors, traffic, route streaming, rain and night. After warm-up, record at least three minutes from the same scripted route and repeat cold/warm where it matters. Publish average FPS, p95/p99 and worst interval, frame overruns, hitches over 50 ms, and changes in dynamic resolution. Input, streaming and shader-compilation spikes count, not just long stretches with an empty road.
+- Treat repeatable over-budget frames as regressions. Do not pass on an average alone; compare against a pinned run, investigate CPU/GPU cost separately, and report the device limits honestly.
+- Browser inspector reports a rolling 120-frame sample, not GPU timing. Its over-budget count uses the selected interval plus 1 ms of timestamp tolerance. Use a 60 Hz or matched-refresh run for a 60 FPS budget gate; keep SwiftShader separate and do not extrapolate its performance to M1.

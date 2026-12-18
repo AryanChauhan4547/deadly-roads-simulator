@@ -48,21 +48,20 @@ export class FixedTimestepLoop {
       if (!this.running) return;
       this.rafId = requestAnimationFrame(step);
 
-      if (this.mobileFpsMode === 30) {
-        const targetIntervalMs = 1000 / 30;
-        if (this.nextCappedRenderTimeMs === 0) {
-          this.nextCappedRenderTimeMs = this.lastRenderTimeMs + targetIntervalMs;
-        }
-        if (nowMs < this.nextCappedRenderTimeMs - 0.5) return;
-        // Advance the deadline, not the last observed callback. On a 75 Hz
-        // display that alternates 2 and 3 refreshes rather than locking to 25 Hz.
-        // Drop missed deadlines after a stall without rendering a catch-up burst.
-        const intervals = Math.max(
-          1,
-          Math.floor((nowMs - this.nextCappedRenderTimeMs + 0.5) / targetIntervalMs) + 1,
-        );
-        this.nextCappedRenderTimeMs += intervals * targetIntervalMs;
+      const targetIntervalMs = 1000 / this.mobileFpsMode;
+      const earlyToleranceMs = 0.5;
+      if (this.nextCappedRenderTimeMs === 0) {
+        this.nextCappedRenderTimeMs = this.lastRenderTimeMs + targetIntervalMs;
       }
+      if (nowMs < this.nextCappedRenderTimeMs - earlyToleranceMs) return;
+      // Carry the deadline across refreshes, rather than lowering the cap
+      // on displays whose refresh rate is not divisible by the selected FPS.
+      // Drop missed deadlines after a stall without rendering a catch-up burst.
+      const intervals = Math.max(
+        1,
+        Math.floor((nowMs - this.nextCappedRenderTimeMs + earlyToleranceMs) / targetIntervalMs) + 1,
+      );
+      this.nextCappedRenderTimeMs += intervals * targetIntervalMs;
 
       const rawDtS = Math.min(0.1, Math.max(0, (nowMs - this.lastRafTimeMs) / 1000));
       this.lastRafTimeMs = nowMs;

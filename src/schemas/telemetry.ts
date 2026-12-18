@@ -48,10 +48,22 @@ export interface VehicleTelemetry {
   damage: VehicleDamageState;
 }
 
+export interface FramePacingTelemetry {
+  sampleCount: number;
+  targetMs: number;
+  p50Ms: number;
+  p95Ms: number;
+  p99Ms: number;
+  worstMs: number;
+  overBudgetFrames: number;
+  hitchFrames: number;
+}
+
 export interface PerformanceTelemetry {
   rendererBackend: RendererBackend;
   fps: number;
   frameMs: number;
+  framePacing: FramePacingTelemetry | null;
   physicsStepMs: number;
   drawCalls: number;
   activeVertices: number;
