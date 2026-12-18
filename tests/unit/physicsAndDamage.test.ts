@@ -121,6 +121,27 @@ describe('HeavyVehiclePhysics, ComponentDamageSystem & RecoverySystem', () => {
     }
   });
 
+  it('applies drag only for measured immersion, even on a water-tagged road', () => {
+    const { env } = createFlatRoadEnv('clear', 'water_crossing');
+    const physics = new HeavyVehiclePhysics(truckSpec);
+    physics.placeAtWorldPose({ x: 0, y: 2840.25, z: 0 }, { x: 0, y: 0, z: 0, w: 1 }, { x: 0, y: 0, z: 0 });
+    const input = { throttle: 1, brake: 0, steer: 0, horn: false };
+    for (let i = 0; i < 360; i++) physics.step(1 / 120, input, env);
+    expect(physics.getTelemetry().speedKmh).toBeGreaterThan(8);
+    expect(Math.abs(physics.lastHydroDragN)).toBe(0);
+    env.getWaterDepthM = () => 0.18;
+    expect(physics.step(1 / 120, input, env).waterImmersionM).toBe(0.18);
+    const shallowDrag = physics.lastHydroDragN;
+    expect(shallowDrag).toBeLessThan(0);
+    env.getWaterDepthM = () => 0.36;
+    physics.step(1 / 120, input, env);
+    expect(physics.lastHydroDragN).toBeLessThan(shallowDrag * 1.8);
+    env.getWaterDepthM = () => 0; // emerged or airborne at the same tagged road position
+    expect(physics.step(1 / 120, input, env).waterImmersionM).toBe(0);
+    expect(Math.abs(physics.lastHydroDragN)).toBe(0);
+    physics.dispose();
+  });
+
   it('updates total mass, CG height/longitudinal shift, and inertia when cargo or passengers change', () => {
     const truck = new HeavyVehiclePhysics(truckSpec);
     const emptyTruck = truck.getMassPropertiesSnapshot();

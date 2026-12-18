@@ -44,3 +44,7 @@ Overall: 62/102 checklist requirements Implemented/Tested/Verified
 (36 Implemented, 23 Tested, 3 Verified), 28 In Progress, 12 Not Started
 (`ROADMAP.md`). Current milestone scope (M2 graphical fidelity)
 is implemented and validated except e2e + physical-GPU checks.
+
+## Ford water slice (feature branch based on M2)
+
+The two authored water bands in `src/schemas/data/himalayan_route.json` are the source of bed depth. `FordSurface` builds one small ribbon per ford; chunk rendering and the vehicle query use its **same world-space triangles**. Do not infer depth solely from the road surface tag or the midpoint elevation. To replay, enter the cargo mission and use `placeVehicleForTest('seg-main-01', 0.6175)`; the midpoint on `seg-main-05` is 0.23. No third-party assets or water solvers were imported.

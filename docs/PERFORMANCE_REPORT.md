@@ -27,3 +27,7 @@ for this milestone.
 Draw calls −24% vs M1 despite SSAO prepass + world shadow casters;
 vertices +146% (detailed geometry). SwiftShader FPS is not GPU FPS.
 Physical-GPU test instructions: docs/graphics-overhaul/MILESTONE2_REPORT.md.
+
+## Ford water budget
+
+One shared PBR material and one streamed mesh per near ford, as before. The ribbon is static and capped at 388 vertices, with shoreline colour and opacity calculated only when the chunk is built. Dry positions are rejected by two crossing bounds; points near water test strip bounds and only candidate triangles before querying the terrain. No additional render target, water reflection pass, fluid solver or per-frame geometry rebuild. This is a structural budget, **not** a measured device frame time. Sustained M1/mobile/console and physical-GPU performance remain unverified.

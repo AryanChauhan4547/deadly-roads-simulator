@@ -28,7 +28,7 @@ export interface RoadSegment {
   widthMinM: number;
   widthMaxM: number;
   widthProfile: number[];
-  surfaceProfile: Array<{ sStart: number; sEnd: number; surface: SurfaceType }>;
+  surfaceProfile: Array<{ sStart: number; sEnd: number; surface: SurfaceType; fordDepthM?: number }>;
   cliffSide: CliffSide;
   passingBays: PassingBaySpec[];
   blindCornerZones: Array<{ sStart: number; sEnd: number }>;
@@ -105,6 +105,12 @@ export function validateRoadGraphSpec(graph: RoadGraphSpec): string[] {
       const w = seg.widthProfile[i];
       if (w < 2.8 || w > 4.5) {
         errors.push(`Segment ${seg.id} widthProfile[${i}]=${w} outside [2.8, 4.5]`);
+      }
+    }
+    for (const band of seg.surfaceProfile) {
+      if (band.fordDepthM !== undefined && (band.surface !== 'water_crossing'
+        || !Number.isFinite(band.fordDepthM) || band.fordDepthM <= 0 || band.fordDepthM > 2)) {
+        errors.push(`Segment ${seg.id} fordDepthM must be in (0, 2] on a water_crossing band`);
       }
     }
     for (const bay of seg.passingBays) {

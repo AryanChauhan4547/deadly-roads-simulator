@@ -18,3 +18,7 @@
   shadow registry, draw-call reduction — implemented, validated
   (typecheck, 28/28 unit tests, build, browser screenshots, zero console
   errors). Remaining: physical-GPU verification, GLB assets, e2e run.
+
+## Ford water slice
+
+Implemented for the existing two mountain fords: a graded, bank-faded, depth-tinted water surface with cross-slope ripples; continuous shallow-water resistance based on immersion; a centimetre HUD readout that appears only in water. The depth reference is the chassis centre at its nominal wheel-line datum, not individual tyres. The drag approximation opposes longitudinal motion. Per-wheel forces, lateral currents, buoyancy, wakes and free-surface simulation are **not** implemented by this slice.

@@ -5,6 +5,7 @@ import {
   type SurfaceType,
   type Vec3,
 } from '../schemas/index.ts';
+import { buildFordSurface, fordSurfaceYAt, type FordSurface } from './FordSurface.ts';
 import type { RoadGraphSampler } from './RoadGraphSampler.ts';
 
 export interface WaterCrossingSpec {
@@ -16,10 +17,13 @@ export interface WaterCrossingSpec {
   centerWorldPos: Vec3;
   tangent: Vec3;
   right: Vec3;
+  /** Midpoint elevation metadata only. Use getWaterCrossingAt at other positions. */
+  waterSurfaceY: number;
+  flowDir: Vec3;
   widthM: number;
   lengthM: number;
   maxDepthM: number;
-  waterSurfaceY: number;
+  surface: FordSurface;
 }
 
 export interface WaterQueryResult {
@@ -192,7 +196,13 @@ export class MountainHeightField {
         if (band.surface === 'water_crossing') {
           const centerS = (band.sStart + band.sEnd) * 0.5;
           const centerSample = roadGraph.sampleSegment(seg.id, centerS);
-          const maxDepthM = seg.id === 'seg-main-01' ? 0.45 : 0.49;
+          const maxDepthM = band.fordDepthM ?? 0.45;
+          const bandLengthM = (band.sEnd - band.sStart) * roadGraph.getSegmentActualLengthM(seg.id);
+          const surface = buildFordSurface(
+            (fraction) => roadGraph.sampleSegment(seg.id, band.sStart + fraction * (band.sEnd - band.sStart)),
+            bandLengthM,
+          );
+          const downhill = centerSample.cliffSide === 'left' ? -1 : 1;
           this.waterCrossings.push({
             id: `ford-${seg.id}`,
             segmentId: seg.id,
@@ -202,10 +212,12 @@ export class MountainHeightField {
             centerWorldPos: { ...centerSample.worldPos },
             tangent: { ...centerSample.tangent },
             right: { ...centerSample.right },
-            widthM: centerSample.widthM + 3.0,
-            lengthM: (band.sEnd - band.sStart) * seg.lengthM,
-            maxDepthM,
             waterSurfaceY: centerSample.worldPos.y - 0.04,
+            flowDir: vec3Normalize({ x: centerSample.right.x * downhill, y: 0, z: centerSample.right.z * downhill }),
+            widthM: centerSample.widthM + 0.24,
+            lengthM: bandLengthM,
+            maxDepthM,
+            surface,
           });
         }
       }
@@ -254,27 +266,19 @@ export class MountainHeightField {
     return this.waterCrossings;
   }
 
+  /** The column over the bed at absolute X/Z, independent of the observer's Y.
+   * Vehicle immersion is clipped separately to its vertical wheel-line reference. */
   public getWaterCrossingAt(worldPos: Vec3): WaterQueryResult {
     for (const ford of this.waterCrossings) {
-      const dx = worldPos.x - ford.centerWorldPos.x;
-      const dz = worldPos.z - ford.centerWorldPos.z;
-      const alongDist = Math.abs(dx * ford.tangent.x + dz * ford.tangent.z);
-      const halfLen = ford.lengthM * 0.5;
-      if (alongDist > halfLen) continue;
-
-      const latDist = Math.abs(dx * ford.right.x + dz * ford.right.z);
-      if (latDist > ford.widthM * 0.75) continue;
-
-      const tAlong = alongDist / Math.max(1, halfLen);
-      const profile = Math.cos(tAlong * Math.PI * 0.5);
-      const depthM = ford.maxDepthM * (0.72 + 0.28 * profile * profile);
-      const flowDir = vec3Normalize({ x: ford.right.x, y: 0, z: ford.right.z });
-
+      const y = fordSurfaceYAt(ford.surface, worldPos.x, worldPos.z);
+      if (y === null) continue;
+      const depthM = Math.max(0, y - this.sampleGroundHeight(worldPos.x, worldPos.z));
+      if (depthM <= 0) continue;
       return {
-        inWater: depthM > 0.05,
-        depthM: clamp(depthM, 0.35, 0.55),
-        waterSurfaceY: ford.waterSurfaceY,
-        flowDir,
+        inWater: true,
+        depthM,
+        waterSurfaceY: y,
+        flowDir: ford.flowDir,
       };
     }
 
@@ -550,19 +554,10 @@ export class MountainHeightField {
   }
 
   private computeFordBedDip(segmentId: string, sNorm: number): number {
-    if (segmentId === 'seg-main-01') {
-      const sStart = 0.585;
-      const sEnd = 0.65;
-      if (sNorm < sStart || sNorm > sEnd) return 0;
-      const u = (sNorm - sStart) / (sEnd - sStart);
-      return 0.45 * Math.sin(u * Math.PI);
-    }
-    if (segmentId === 'seg-main-05') {
-      const sStart = 0.18;
-      const sEnd = 0.28;
-      if (sNorm < sStart || sNorm > sEnd) return 0;
-      const u = (sNorm - sStart) / (sEnd - sStart);
-      return 0.49 * Math.sin(u * Math.PI);
+    for (const ford of this.waterCrossings) {
+      if (ford.segmentId !== segmentId || sNorm < ford.sStart || sNorm > ford.sEnd) continue;
+      const u = (sNorm - ford.sStart) / (ford.sEnd - ford.sStart);
+      return ford.maxDepthM * Math.sin(Math.PI * u);
     }
     return 0;
   }

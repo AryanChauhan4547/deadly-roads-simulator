@@ -1,3 +1,4 @@
+import { vehicleImmersionM } from '../world/FordSurface.ts';
 import type { BootStage } from './bootStages.ts';
 import { RescueDispatch } from '../ai/RescueDispatch.ts';
 import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera';
@@ -519,7 +520,7 @@ export class GameController {
     const telemetry = this.vehiclePhysics.step(dt, effectiveInput, {
       sampleRoad: (wp, hint) => this.roadGraph.findClosestSample(wp, hint),
       getWeatherState: () => this.weatherSystem.getWeatherState(),
-      getWaterDepthM: (wp) => this.chunkBuilder.getWaterCrossingDepth(wp).depthM,
+      getWaterDepthM: (wp) => vehicleImmersionM(this.chunkBuilder.getWaterCrossingDepth(wp), wp.y),
       getOriginOffset: () => this.originManager.getOriginOffset(),
       sampleTerrainFallback: (wp) => {
         const y = this.heightField.sampleGroundHeight(wp.x, wp.z);
@@ -1020,6 +1021,7 @@ export class GameController {
         airPressurePsi: 115,
         cliffEdgeDistM: 1.5,
         currentSurface: 'gravel',
+        waterImmersionM: 0,
         slipRatio: 0,
         immobilized: false,
         damage: createDefaultVehicleDamageState(115),

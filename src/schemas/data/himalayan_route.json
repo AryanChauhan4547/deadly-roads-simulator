@@ -75,7 +75,7 @@
       "widthProfile": [4.2, 3.9, 3.6, 3.5, 3.8, 4.0, 3.7, 3.4, 3.6, 3.8],
       "surfaceProfile": [
         { "sStart": 0.0, "sEnd": 0.585, "surface": "gravel" },
-        { "sStart": 0.585, "sEnd": 0.65, "surface": "water_crossing" },
+        { "sStart": 0.585, "sEnd": 0.65, "surface": "water_crossing", "fordDepthM": 0.45 },
         { "sStart": 0.65, "sEnd": 1.0, "surface": "gravel" }
       ],
       "cliffSide": "right",
@@ -343,7 +343,7 @@
       "widthProfile": [3.2, 3.3, 3.6, 3.5, 3.1, 3.0, 3.2, 3.6, 4.2],
       "surfaceProfile": [
         { "sStart": 0.0, "sEnd": 0.18, "surface": "gravel" },
-        { "sStart": 0.18, "sEnd": 0.28, "surface": "water_crossing" },
+        { "sStart": 0.18, "sEnd": 0.28, "surface": "water_crossing", "fordDepthM": 0.49 },
         { "sStart": 0.28, "sEnd": 0.72, "surface": "rock" },
         { "sStart": 0.72, "sEnd": 1.0, "surface": "gravel" }
       ],

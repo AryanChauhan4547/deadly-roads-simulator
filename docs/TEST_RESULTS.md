@@ -23,3 +23,8 @@
   rebinding to mirror RTT cameras. Screenshots `m2-*.png`.
 - `npm run test:e2e` — NOT RUN: Playwright Chromium download still blocked
   (CDN failure); screenshots via @puppeteer/browsers chrome-headless-shell.
+
+## 2026-12-18 — graded ford water
+
+- Strict TypeScript: passed. `npm run test:unit -- --maxWorkers=2`: 54/54 passed, 13 files. The new surface checks raycast the **actual rendered Babylon mesh** at both authored fords and compare the hit to physics-query elevation, at multiple longitudinal and lateral offsets. Depth ramps, dry banks, airborne immersion and measured resistance also have regression checks.
+- Production Chromium/SwiftShader + Havok smoke: entering the first ford produced 0.4098 m immersion and a visible 41 cm HUD value; the dry depot showed no water metric. This is functional evidence only, not a photorealism or GPU-FPS result.

@@ -40,6 +40,7 @@ function sign(v: number): number {
 export interface IWorldEnvironmentQuery {
   sampleRoad(worldPos: Vec3, hintSegmentId?: string): RoadSample;
   getWeatherState(): WeatherState;
+  /** Actual water above the chassis' wheel-line reference, zero when dry or airborne. */
   getWaterDepthM(worldPos: Vec3, roadSample: RoadSample): number;
   getOriginOffset(): Vec3;
   sampleTerrainFallback?(worldPos: Vec3): { elevationY: number; normal: Vec3 };
@@ -489,7 +490,8 @@ export class HeavyVehiclePhysics {
     const roadSample = env.sampleRoad(worldPos, this.lastRoadSample?.segmentId);
     this.lastRoadSample = roadSample;
     const weather = env.getWeatherState();
-    const waterDepthM = env.getWaterDepthM(worldPos, roadSample);
+    const sampledDepth = env.getWaterDepthM(worldPos, roadSample);
+    const waterDepthM = Number.isFinite(sampledDepth) ? Math.max(0, sampledDepth) : 0;
     this.currentWaterDepthM = waterDepthM;
 
     const rot = this.chassisNode?.rotationQuaternion ?? this.fallbackRot;
@@ -857,14 +859,10 @@ export class HeavyVehiclePhysics {
     const aeroCd = this.spec.category === 'bus' ? 0.62 : 0.78;
     const aeroDragForce = -0.5 * AIR_DENSITY * aeroCd * frontalArea * vForward * speedAbs;
 
-    // Water-crossing quadratic hydrodynamic drag
-    const effectiveDepth =
-      roadSample.surface === 'water_crossing' ? Math.max(waterDepthM, 0.42) : waterDepthM;
-    let hydroDragForce = 0;
-    if (effectiveDepth > 0.05) {
-      const submergedArea = this.spec.widthM * clamp(effectiveDepth - 0.1, 0.08, 0.75);
-      hydroDragForce = -0.5 * WATER_DENSITY * WATER_CD * submergedArea * vForward * speedAbs;
-    }
+    // Shallow-water drag: wetted frontal area grows continuously from zero.
+    // A dry portion of an authored crossing, or an airborne rig, has no drag.
+    const submergedArea = this.spec.widthM * Math.min(waterDepthM, this.spec.heightM);
+    const hydroDragForce = -0.5 * WATER_DENSITY * WATER_CD * submergedArea * vForward * speedAbs;
     this.lastHydroDragN = hydroDragForce;
 
     const totalLongForce =
@@ -1213,6 +1211,7 @@ export class HeavyVehiclePhysics {
       airPressurePsi: Math.round(this.airPressurePsi * 10) / 10,
       cliffEdgeDistM: Math.round(cliffEdgeDistM * 100) / 100,
       currentSurface: surface,
+      waterImmersionM: this.currentWaterDepthM,
       slipRatio: Math.round(this.slipRatio * 1000) / 1000,
       immobilized: this.immobilized,
       damage: this.damageSystem.getState(),

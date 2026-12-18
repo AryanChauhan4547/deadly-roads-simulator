@@ -52,6 +52,7 @@ function makeTelemetry(overrides: Partial<VehicleTelemetry> = {}): VehicleTeleme
     airPressurePsi: 115,
     cliffEdgeDistM: 1.5,
     currentSurface: 'gravel',
+    waterImmersionM: 0,
     slipRatio: 0,
     immobilized: false,
     damage: createDefaultVehicleDamageState(115),
