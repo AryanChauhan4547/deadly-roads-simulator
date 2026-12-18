@@ -366,23 +366,25 @@ export class GameController {
     }
   }
 
-  private spawnPlayerVehicle(vehicleId: string, useSavedPose: boolean): void {
+  private spawnPlayerVehicle(vehicleId: string, useSavedPose: boolean, keepModel = false): void {
     if (!this.engineManager) return;
     const { scene } = this.engineManager;
     const spec = getVehicleSpecById(vehicleId);
 
+    const sameModel = keepModel && this.vehicleBundle?.vehicleId === spec.id &&
+      this.vehicleAnim !== null && this.vehicleDeform !== null;
     this.unregisterOriginVehicle?.();
     this.unregisterOriginVehicle = null;
-    this.vehicleAnim?.dispose();
-    this.vehicleAnim = null;
     this.vehiclePhysics?.dispose();
     this.vehiclePhysics = null;
-    if (this.vehicleBundle) {
-      for (const m of this.vehicleBundle.allMeshes) {
-        this.skySystem.removeShadowCaster(m);
+    if (!sameModel) {
+      this.vehicleAnim?.dispose();
+      this.vehicleAnim = null;
+      if (this.vehicleBundle) {
+        for (const m of this.vehicleBundle.allMeshes) this.skySystem.removeShadowCaster(m);
+        this.vehicleBundle.dispose();
+        this.vehicleBundle = null;
       }
-      this.vehicleBundle.dispose();
-      this.vehicleBundle = null;
     }
 
     const custom: VehicleCustomization = this.saveGame.vehicleCustomizations[spec.id] ?? {
@@ -395,25 +397,22 @@ export class GameController {
       this.saveGame.vehicleHealth[spec.id] ?? createDefaultVehicleDamageState(spec.airTankCapacityPsi);
     const savedFuel = this.saveGame.vehicleFuelPct[spec.id] ?? 100;
 
-    this.vehicleBundle =
-      spec.category === 'bus'
+    // The practice rig is the very same customized rig already on screen.
+    // Keep its geometry, mirrors, shaders and casters; still reset the Havok
+    // body, fuel, occupants, damage/deformation and pose just like a fresh spawn.
+    if (!this.vehicleBundle) {
+      this.vehicleBundle = spec.category === 'bus'
         ? buildHimachalBusBundle(scene, spec, custom.driveHand, custom.paintHex, custom.accentHex)
         : buildGarudaTruckBundle(scene, spec, custom.driveHand, custom.paintHex, custom.accentHex);
-
-    this.playerMeshSet.clear();
-    for (const m of this.vehicleBundle.allMeshes) {
-      this.playerMeshSet.add(m);
-      // Filtered registration: tread lugs/interior/glass/lamps casting into
-      // every CSM cascade were hundreds of shadow draw calls for no visible
-      // shadow (see isShadowCasterCandidate).
-      if (this.isShadowCasterCandidate(m)) {
-        this.skySystem.addShadowCaster(m, false);
+      this.playerMeshSet.clear();
+      for (const m of this.vehicleBundle.allMeshes) {
+        this.playerMeshSet.add(m);
+        if (this.isShadowCasterCandidate(m)) this.skySystem.addShadowCaster(m, false);
       }
+      this.vehicleDeform = new VehicleDeformationSystem(this.vehicleBundle);
     }
     this.shadowRegistryTimerS = 0;
-
-    this.vehicleDeform = new VehicleDeformationSystem(this.vehicleBundle);
-    this.vehicleDeform.replayHits(savedHealth.deformHits, savedHealth.components.windshield ?? 1);
+    this.vehicleDeform?.replayHits(savedHealth.deformHits, savedHealth.components.windshield ?? 1);
 
     const activeMission = this.missionManager.getActiveSpec();
     const initialCargoKg =
@@ -467,7 +466,7 @@ export class GameController {
     this.lastRiders = undefined;
     this.vehicleBundle.setPassengerCount(initialPax);
 
-    this.vehicleAnim = new VehicleAnimationController(scene, this.vehicleBundle, spec);
+    this.vehicleAnim ??= new VehicleAnimationController(scene, this.vehicleBundle, spec);
     this.camSmoothedReady = false;
     this.updateCamera(0.016, true);
   }
@@ -1169,10 +1168,10 @@ export class GameController {
     this.weatherSystem.setTimeOfDay(this.saveGame.worldTimeHours);
     // A career parked at the summit may have no depot physics tiles loaded.
     this.chunkStreamer.preloadAround(this.saveGame.playerPose.worldPos);
-    this.startMission('mission-himalayan-free-roam');
+    this.startMission('mission-himalayan-free-roam', true);
   }
 
-  public startMission(missionId: string): void {
+  public startMission(missionId: string, keepModel = false): void {
     void this.unlockAudio();
     const spec = getVehicleSpecById(this.saveGame.selectedVehicleId);
     const mission = MISSIONS_CATALOG.find((m) => m.id === missionId) ?? MISSIONS_CATALOG[0];
@@ -1185,7 +1184,7 @@ export class GameController {
     const nextSpec = getVehicleSpecById(this.saveGame.selectedVehicleId);
     this.response.dispose();
     this.missionManager.startMission(mission.id, nextSpec);
-    this.spawnPlayerVehicle(nextSpec.id, false);
+    this.spawnPlayerVehicle(nextSpec.id, false, keepModel);
     this.recoverySystem.resetStatus();
     if (mission.weatherOverride) {
       this.weatherSystem.setWeather(mission.weatherOverride);

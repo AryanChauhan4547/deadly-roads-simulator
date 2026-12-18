@@ -1,4 +1,6 @@
 import { expect, test } from '@playwright/test';
+import { createDefaultSaveGame } from '../../src/schemas/save.ts';
+import { createIdleMissionRuntimeState } from '../../src/schemas/mission.ts';
 
 test.use({ serviceWorkers: 'block' });
 
@@ -10,7 +12,16 @@ test('rainy cab practice is playable and leaves the saved mission and weather al
   // and checkpoints its real IndexedDB journal; no gameplay system is mocked.
   await page.route('**/', route => route.fulfill({ contentType: 'text/html', body: '<title>Career fixture</title>' }), { times: 1 });
   await page.goto('/');
-  await page.evaluate(async () => {
+  const seed = createDefaultSaveGame();
+  seed.selectedVehicleId = 'himachal-sherpa-420';
+  seed.selectedPreset = 'Low';
+  seed.mobileFpsMode = 30;
+  seed.weather = 'fog';
+  seed.activeMissionSnapshot = {
+    ...createIdleMissionRuntimeState(), missionId: 'mission-zoji-ridge-express',
+    type: 'passenger', status: 'active', riders: [], elapsedS: 23.75,
+  };
+  await page.evaluate(async career => {
     await new Promise<void>((resolve, reject) => {
       const open = indexedDB.open('deadly-roads-db', 1);
       open.onupgradeneeded = () => open.result.createObjectStore('saves');
@@ -18,18 +29,16 @@ test('rainy cab practice is playable and leaves the saved mission and weather al
       open.onsuccess = () => {
         const db = open.result;
         const tx = db.transaction('saves', 'readwrite');
-        tx.objectStore('saves').put({ schemaVersion: 1, selectedPreset: 'Low', weather: 'fog' }, 'primary-save');
+        tx.objectStore('saves').put(career, 'primary-save');
         tx.oncomplete = () => { db.close(); resolve(); };
         tx.onerror = () => { db.close(); reject(tx.error); };
       };
     });
-  });
+  }, seed);
   await page.reload({ waitUntil: 'domcontentloaded' });
-  await page.getByTestId('btn-mission-passenger').click();
-  await expect(page.getByTestId('hud-mission-title')).toContainText('Zoji Ridge Express');
-  await page.getByTestId('hud-menu-btn').click();
-
-  await page.getByTestId('btn-rainy-night').click();
+  const practice = page.getByTestId('btn-rainy-night');
+  if (testInfo.project.name.includes('mobile')) await practice.tap();
+  else { await practice.focus(); await page.keyboard.press('Enter'); }
   await expect(page.getByTestId('hud-menu-btn')).toContainText('End practice');
   await expect(page.getByTestId('hud-mission-title')).toHaveText('Himalayan Free Roam');
   const snap = await page.evaluate(() => window.__DEADLY_ROADS_DEBUG__!.getSnapshot());
@@ -57,7 +66,12 @@ test('rainy cab practice is playable and leaves the saved mission and weather al
     body: JSON.stringify({ camera: snap.cameraMode, lamps: snap.vehicle.headlights, weather: snap.weather }),
     contentType: 'application/json',
   });
-  await page.getByTestId('hud-camera-btn').click();
+  if (testInfo.project.name.includes('mobile')) await page.getByTestId('hud-camera-btn').tap();
+  else {
+    await page.keyboard.press('c');
+    // InputManager consumes a queued key on the next real fixed simulation tick.
+    await page.evaluate(() => window.__DEADLY_ROADS_DEBUG__!.advanceSimulationForTest(1 / 30));
+  }
   await expect.poll(() => page.evaluate(() => window.__DEADLY_ROADS_DEBUG__!.getSnapshot().cameraMode)).toBe('hood');
   await page.getByTestId('hud-settings-btn').click();
   await expect(page.getByTestId('settings-save-now')).toHaveCount(0);
