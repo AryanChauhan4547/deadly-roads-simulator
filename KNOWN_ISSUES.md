@@ -7,7 +7,7 @@ This log documents verified architectural gaps, browser/headless constraints, an
 ## 1. Repair branch review gates
 
 - Full 5 km keyboard journeys, every wheel animation, high pass geography, vegetation density, cockpit quality, WebGPU and physical 60 FPS remain unverified. Roadside scenery and passenger bodies are visibly simple. Models use estimated forces and approximate tire slip.
-- Storm rockfalls use two configured zones. The mobile crane moves individual Havok bodies with kinematic targets. There is no rigging simulation, road reconstruction, traffic-aware work convoy or complete machinery roster. AI traffic follows splines and cannot yet tumble like the player.
+- Storm rockfalls use two configured zones. The mobile crane moves individual Havok bodies with kinematic targets. There is no rigging simulation, road reconstruction, traffic-aware work convoy or complete machinery roster. AI traffic follows splines and cannot yet tumble like the player. M4a fixed same-direction following/cross-junction negotiation/deadlock recovery; far/stuck agents recycle out of sight (not full density simulation), AI meshes are procedural templates, not GLB fleet models.
 - Riders occupy seats at timed intervals. No walking, detailed luggage meshes, individual injury model, conversation or medical transport network. Relief vehicles have no traffic collision logic. Paid winch and tow reposition the vehicle. Physical cable recovery and insurance remain open.
 - Software-rendered browser tests have exceeded 150 seconds during recovery and persistence. The same visible Chromium tests passed. No release approval.
 

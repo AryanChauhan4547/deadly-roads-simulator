@@ -499,6 +499,33 @@ export function evaluateSingleLaneConflict(params: {
   };
 }
 
+
+/** IDM-lite same-direction following: smooth approach, full stop at min bumper gap, never ram. */
+export function computeFollowSpeedMs(params:{gapM:number;leadSpeedMs:number;desiredMs:number;minGapM?:number}):{speedMs:number;braking:boolean}{
+  const minGap=params.minGapM??6;
+  const gap=params.gapM;
+  if(gap<=minGap) return {speedMs:0,braking:true};
+  // comfortable braking distance envelope (a=2.2 m/s^2) plus lead speed
+  const envelope=Math.max(0,params.leadSpeedMs)+Math.sqrt(2*2.2*Math.max(0,gap-minGap));
+  const speedMs=Math.min(params.desiredMs,envelope);
+  return {speedMs,braking:speedMs<params.desiredMs-0.6};
+}
+/** Curve + gradient speed cap. angleRad = tangent turn over lookaheadM. */
+export function computeCurveGradientSpeedMs(params:{cruiseMs:number;tangentAngleRad:number;lookaheadM:number;gradientPctAlongTravel:number}):number{
+  const curvature=params.lookaheadM>0?Math.abs(params.tangentAngleRad)/params.lookaheadM:0;
+  let cap=params.cruiseMs;
+  if(curvature>1e-4){ cap=Math.min(cap,Math.sqrt(1.55/curvature)); } // ~0.16g lateral, heavy vehicle
+  const g=params.gradientPctAlongTravel;
+  if(g>4) cap*=Math.max(0.45,1-(g-4)*0.035);       // climbing: slow
+  else if(g<-6) cap=Math.min(cap,params.cruiseMs*0.72); // steep descent: engine-brake pace
+  return Math.max(2.2,Math.min(params.cruiseMs,cap));
+}
+/** India keep-left offset on a single lane (right vector points right of increasing sNorm). */
+export function keepLeftOffsetM(direction:1|-1,roadWidthM:number,vehicleWidthM:number):number{
+  const room=Math.max(0,(roadWidthM-vehicleWidthM)/2);
+  return -direction*Math.min(0.32,room*0.8);
+}
+
 /**
  * Class wrapper managing conflict timers, spline history recording, and platoon spacing.
  */

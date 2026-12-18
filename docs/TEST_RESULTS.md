@@ -33,3 +33,17 @@
 - `npm run build` — PASS; PWA precache 186 entries / 8.4 MB, fleet GLBs excluded from precache (lazy-loaded)
 - Browser (Playwright Chromium + SwiftShader WebGL2, preview, High preset): menu, garage fleet browser (152 vehicles), tractor preview/drive, photo mode, bus preview/drive/cabin, desktop driving, mobile menu — zero console/page errors. Screenshots `m3-*.png`. Defect found+fixed: GLB solid body blocked cab view (now hidden in interior camera modes).
 - Playwright Chromium download now succeeds in this VM (chromium-1259 installed); full `npm run test:e2e` suite still not run for M3 — screenshot QA script used instead, reported honestly.
+
+## 2026-12-18 — Milestone 4a AI traffic fix
+- `npm run typecheck` — PASS
+- `npm run test:unit` — PASS, 16 files / 72 tests (4 new trafficNegotiation tests:
+  follow-speed envelope, curve/gradient caps, keep-left, AI stops behind a
+  stopped same-direction player without clipping or reversing away)
+- `npm run build` — PASS
+- Browser (Playwright Chromium + SwiftShader WebGL2, preview, Low preset):
+  placed player head-on to oncoming AI; AI entered `reversing_to_bay`
+  (bay-m5-a) and conflict cleared by t+20 s sim; AI-vs-AI negotiation on
+  seg-main-02 also observed resolving. Screenshots `m4-traffic-*.png` (encounter shot shows oncoming AI + dispatcher
+  'reversing to passing bay'). Menu load: zero console errors; the long
+  SwiftShader QA run logged 25 console errors (not isolated; no page crash).
+  Full `npm run test:e2e` suite not run for M4a — stated honestly.

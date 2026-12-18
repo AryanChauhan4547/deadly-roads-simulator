@@ -26,3 +26,13 @@ settlements, tyre tracks, dust/spray, birds, ridge haze), AAA component matrix, 
 skills/repos registry (USED 50/REFERENCE 69/ROADMAP 20/REJECTED 62). Typecheck/unit (37/37)/
 build/fleet validation pass; browser screenshot QA zero console errors (SwiftShader, not GPU).
 Overall ROADMAP 77/110 Implemented/Tested/Verified. Report: docs/graphics-overhaul/MILESTONE3_REPORT.md.
+
+## Milestone 4a — AI traffic fix (2026-12-18)
+Fixed: player direction/lateral/signed-speed now reach AI (was defaulting to
+oncoming), same-direction following (no ramming stopped player),
+cross-junction oncoming/lead detection, curve/gradient speed caps, keep-left
+line, deadlock/stuck recovery + far-agent recycling, pedestrian/wildlife
+slowdown, 7 AI templates incl. tractor. Typecheck PASS, 72/72 unit tests,
+build PASS, browser negotiation evidence (SwiftShader). Report:
+docs/graphics-overhaul/MILESTONE4_TRAFFIC_REPORT.md. Overall ROADMAP count
+unchanged at 77/110 (traffic was already counted; quality improved within it).

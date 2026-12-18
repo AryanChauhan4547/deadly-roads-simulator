@@ -334,10 +334,10 @@ export class AIMeshFactory {
     const W = template.widthM;
     const H = template.heightM;
     const wheelRadius =
-      template.role === 'car' ? 0.39 : template.role === 'bus' ? 0.5 : 0.53;
+      template.role === 'car' ? 0.39 : template.role === 'bus' ? 0.5 : template.role === 'tractor' ? 0.62 : 0.53;
     const wheelWidth = template.role === 'car' ? 0.25 : 0.32;
 
-    if (template.role === 'truck') {
+    if (template.role === 'truck' || template.role === 'tractor') {
       this.buildTruck(
         id,
         root,

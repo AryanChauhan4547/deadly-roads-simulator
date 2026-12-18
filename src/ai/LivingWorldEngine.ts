@@ -53,7 +53,7 @@ export interface LivingWorldUpdateContext {
     | 'brakeHeatPct'
     | 'airPressurePsi'
     | 'immobilized'
-  >;
+  > & { gear?: number };
   weather: WeatherState;
   rockfalls: readonly RockfallRuntimeState[];
 }
@@ -120,7 +120,7 @@ export class LivingWorldEngine implements IAICollisionProbe {
   public update(ctx: LivingWorldUpdateContext): LivingWorldSnapshots {
     const playerTraffic: PlayerTrafficContext = {
       worldPos: ctx.playerPose.worldPos,
-      speedMs: ctx.vehicleTelemetry.speedKmh / 3.6,
+      speedMs: (ctx.vehicleTelemetry.speedKmh / 3.6) * (ctx.vehicleTelemetry.gear === -1 ? -1 : 1),
       segmentId: ctx.playerPose.segmentId,
       sNorm: ctx.playerPose.sNorm,
       direction: ctx.playerPose.direction,
@@ -129,7 +129,11 @@ export class LivingWorldEngine implements IAICollisionProbe {
       lengthM: ctx.playerPose.lengthM,
     };
 
-    this.trafficAI.update(ctx.dt, playerTraffic, ctx.weather, ctx.rockfalls);
+    const hazards = [
+      ...this.pedestrianAndWildlife.getPedestrianSnapshots().map((p) => p.position),
+      ...this.pedestrianAndWildlife.getWildlifeSnapshots().map((w) => w.position),
+    ];
+    this.trafficAI.update(ctx.dt, playerTraffic, ctx.weather, ctx.rockfalls, hazards);
     const aiVehicles = this.trafficAI.getSnapshots();
 
     this.pedestrianAndWildlife.update(ctx.dt, {

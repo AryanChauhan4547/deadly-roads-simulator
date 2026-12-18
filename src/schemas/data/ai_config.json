@@ -47,6 +47,36 @@
       "heightM": 1.92,
       "maxCruiseKmh": 40,
       "primaryColor": "#4b5563"
+    },
+    {
+      "templateId": "ai-tipper-sutlej",
+      "role": "truck",
+      "name": "Sutlej Tipper 6x4",
+      "lengthM": 7.4,
+      "widthM": 2.4,
+      "heightM": 3.15,
+      "maxCruiseKmh": 30,
+      "primaryColor": "#166534"
+    },
+    {
+      "templateId": "ai-coach-leh",
+      "role": "bus",
+      "name": "Leh Alpine Coach",
+      "lengthM": 9.2,
+      "widthM": 2.42,
+      "heightM": 3.25,
+      "maxCruiseKmh": 31,
+      "primaryColor": "#7c2d12"
+    },
+    {
+      "templateId": "ai-tractor-chenab",
+      "role": "tractor",
+      "name": "Chenab Farm Tractor",
+      "lengthM": 4.1,
+      "widthM": 2.05,
+      "heightM": 2.55,
+      "maxCruiseKmh": 22,
+      "primaryColor": "#15803d"
     }
   ]
 }

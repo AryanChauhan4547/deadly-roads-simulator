@@ -58,3 +58,13 @@ is implemented and validated except e2e + physical-GPU checks.
 - Known: cab view hides GLB body (solid shell); meshopt compression deferred (decoder);
   E2E not run M3; physical-GPU FPS unverified (Mac test pending).
 - Next: Mac GPU test feedback; meshopt/Draco GLB compression; mud deformation; replay/fatigue.
+
+## Milestone 4a — AI traffic fix (2026-12-18)
+Root cause: GameController omitted player direction/lateral, so AI treated
+player as always oncoming. Now passes direction/lateral/signed speed/true bay
+yield. Added same-direction IDM-lite following, cross-junction oncoming/lead
+checks, curve/gradient caps, keep-left, deadlock/stuck recovery + far-agent
+recycling, pedestrian/wildlife slowdown, tractor/tipper/coach AI templates.
+72/72 unit tests, typecheck+build PASS, browser negotiation evidence
+(SwiftShader). Details: graphics-overhaul/MILESTONE4_TRAFFIC_REPORT.md.
+Next: Mac physical-GPU + traffic behaviour test by Aryan.

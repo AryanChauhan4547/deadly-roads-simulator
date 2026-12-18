@@ -29,6 +29,9 @@ import {
 } from './AIMeshFactory.ts';
 import {
   PassingBayNegotiator,
+  computeCurveGradientSpeedMs,
+  computeFollowSpeedMs,
+  keepLeftOffsetM,
   signedSegmentDistanceM,
   type NegotiableAgentState,
   type OncomingTarget,
@@ -72,6 +75,9 @@ interface InternalAIAgent extends NegotiableAgentState, RockfallPlanAgent {
   steerAngleRad: number;
   routeIndex: number;
   startNodeId: string;
+  stuckS: number;
+  farFromPlayerS: number;
+  stateAgeS: number;
   lastEmittedState: string;
   lastClosestSample: RoadSample;
 }
@@ -91,6 +97,9 @@ export class TrafficAISystem implements IAICollisionProbe {
 
   private originOffset: Vec3;
   private blinkClockS = 0;
+  private recycleCooldownS = 0;
+  private forwardRoute: string[] = [];
+  private reverseRoute: string[] = [];
   private unsubscribeRebase: (() => void) | null = null;
   private disposed = false;
 
@@ -151,12 +160,14 @@ export class TrafficAISystem implements IAICollisionProbe {
     player: PlayerTrafficContext,
     weather: WeatherState,
     rockfalls: readonly RockfallRuntimeState[],
+    hazards: readonly Vec3[] = [],
   ): void {
     if (this.disposed) return;
     const safeDt = Math.min(Math.max(dt, 0), 0.1);
     if (safeDt <= 0) return;
 
     this.blinkClockS += safeDt;
+    this.recycleCooldownS = Math.max(0, this.recycleCooldownS - safeDt);
     this.rockfallPlanner.syncRockfalls(rockfalls);
 
     const playerSample = this.roadGraph.sampleSegment(
@@ -180,10 +191,17 @@ export class TrafficAISystem implements IAICollisionProbe {
       const seg = this.segmentById.get(agent.segmentId);
       if (!seg) continue;
 
+      agent.stateAgeS += safeDt;
+      const distToPlayerM = vec3Distance(agent.worldPos, player.worldPos);
+      agent.farFromPlayerS = distToPlayerM > 1000 ? agent.farFromPlayerS + safeDt : 0;
+      if (agent.farFromPlayerS > 10 && this.recycleCooldownS <= 0) {
+        if (this.recycleNearPlayer(agent, player)) { this.recycleCooldownS = 6; continue; }
+      }
       const sample = this.roadGraph.sampleSegment(agent.segmentId, agent.sNorm);
       agent.lastClosestSample = sample;
       agent.worldPos = { ...sample.worldPos };
-      agent.maxCruiseMs = (agent.template.maxCruiseKmh / 3.6) * weatherSpeedMult;
+      const baseCruiseMs = (agent.template.maxCruiseKmh / 3.6) * weatherSpeedMult;
+      agent.maxCruiseMs = this.curveGradientCap(agent, seg, sample, baseCruiseMs);
 
       // Record spline history before advancing
       this.negotiator.recordHistory(agent);
@@ -202,6 +220,7 @@ export class TrafficAISystem implements IAICollisionProbe {
         safeDt,
       );
 
+      const prevState = agent.state;
       let targetSpeedMs = agent.maxCruiseMs;
       let targetLat = 0;
       let reversing = false;
@@ -277,6 +296,52 @@ export class TrafficAISystem implements IAICollisionProbe {
         if (platoon.braking) braking = true;
       }
 
+      // 3b. Same-direction player following (was missing: AI rammed/clipped a slower player ahead)
+      if (!reversing) {
+        const follow = this.playerFollowGap(agent, seg, player);
+        if (follow) {
+          const f = computeFollowSpeedMs({
+            gapM: follow.gapM,
+            leadSpeedMs: Math.max(0, player.speedMs),
+            desiredMs: targetSpeedMs,
+            minGapM: 6,
+          });
+          if (f.speedMs < targetSpeedMs) { targetSpeedMs = f.speedMs; }
+          if (f.braking) braking = true;
+          if (follow.gapM < 14 && Math.abs(player.speedMs) < 0.3) hornActive = agent.conflictAgeS < 0.6;
+        }
+        // Cross-junction same-direction AI lead (next segment)
+        const lead = this.crossJunctionLead(agent, seg);
+        if (lead) {
+          const f = computeFollowSpeedMs({ gapM: lead.gapM, leadSpeedMs: Math.max(0, lead.speedMs), desiredMs: targetSpeedMs, minGapM: 6 });
+          if (f.speedMs < targetSpeedMs) targetSpeedMs = f.speedMs;
+          if (f.braking) braking = true;
+        }
+        // Pedestrian / wildlife hazard ahead: slow + honk, never drive through
+        for (const hz of hazards) {
+          const dx = hz.x - agent.worldPos.x, dy = hz.y - agent.worldPos.y, dz = hz.z - agent.worldPos.z;
+          const d = Math.hypot(dx, dy, dz);
+          if (d < 30 && d > 0.01) {
+            const aheadDot = (dx * agent.forward.x + dy * agent.forward.y + dz * agent.forward.z) / d;
+            if (aheadDot > 0.55) {
+              const cap = d < 12 ? 0 : Math.min(targetSpeedMs, 1.8 + (d - 12) * 0.22);
+              if (cap < targetSpeedMs) { targetSpeedMs = cap; braking = true; }
+              if (d < 20) hornActive = true;
+            }
+          }
+        }
+      }
+
+      // Deadlock escape: waiting in bay >30 s while oncoming is stopped far away -> creep out slowly
+      if (agent.state === 'waiting_in_bay' && agent.stateAgeS > 30 && targetSpeedMs === 0) {
+        targetSpeedMs = 1.6; braking = false; hazardLights = true;
+      }
+
+      // Keep-left cruising line (India) instead of dead-centre of the single lane
+      if (agent.state === 'cruising' && targetLat === 0) {
+        targetLat = keepLeftOffsetM(agent.direction, sample.widthM, agent.widthM);
+      }
+
       // Prevent reversing AI from backing into another vehicle behind it
       if (reversing) {
         const behindPeer = sameDirPeers.find(
@@ -290,9 +355,19 @@ export class TrafficAISystem implements IAICollisionProbe {
         }
       }
 
+      if (agent.state !== prevState) agent.stateAgeS = 0;
+      // Stuck detection: barely moving while trying to cruise/signal, far from player -> recycle
+      if (Math.abs(agent.speedMs) < 0.25 && (agent.state === 'cruising' || agent.state === 'signaling_conflict')) {
+        agent.stuckS += safeDt;
+        if (agent.stuckS > 25 && distToPlayerM > 220 && this.recycleCooldownS <= 0) {
+          if (this.recycleNearPlayer(agent, player)) { this.recycleCooldownS = 6; continue; }
+          agent.stuckS = 0;
+        }
+      } else agent.stuckS = 0;
+
       // Update scalar kinematics smoothly
       const signedTargetSpeed = reversing ? -Math.abs(targetSpeedMs) : Math.max(0, targetSpeedMs);
-      const accelRate = braking ? 9.5 : 4.2;
+      const accelRate = braking ? 4.8 : reversing ? 1.2 : agent.template.role === 'car' ? 2.6 : 1.7;
       agent.speedMs = this.approachNumber(agent.speedMs, signedTargetSpeed, accelRate, safeDt);
       agent.reversing = agent.speedMs < -0.15;
       agent.braking = braking || (Math.abs(signedTargetSpeed) < Math.abs(agent.speedMs) - 0.5);
@@ -303,7 +378,7 @@ export class TrafficAISystem implements IAICollisionProbe {
 
       // Smooth lateral steering into/out of passing bays
       const latDiff = agent.targetLateralOffsetM - agent.lateralOffsetM;
-      const latStep = Math.min(Math.abs(latDiff), 2.4 * safeDt);
+      const latStep = Math.min(Math.abs(latDiff), 0.85 * safeDt);
       agent.lateralOffsetM += Math.sign(latDiff) * latStep;
       agent.steerAngleRad = Math.max(-0.42, Math.min(0.42, latDiff * 0.32));
 
@@ -387,6 +462,8 @@ export class TrafficAISystem implements IAICollisionProbe {
       this.roadGraph.findShortestRoute(lastSeg.id, firstNodeId, blockedEmpty) ??
       [...forwardRoute].reverse();
 
+    this.forwardRoute = forwardRoute;
+    this.reverseRoute = reverseRoute;
     const templates = this.config.fleetTemplates;
     if (templates.length === 0) return;
 
@@ -412,6 +489,12 @@ export class TrafficAISystem implements IAICollisionProbe {
         sNorm = 0.42;
       }
 
+      // Avoid spawning overlapped with an already-placed agent on same segment
+      for (const placed of this.agents) {
+        if (placed.segmentId === seg.id && Math.abs(placed.sNorm - sNorm) * seg.lengthM < 30) {
+          sNorm = Math.min(0.92, sNorm + 36 / seg.lengthM);
+        }
+      }
       const id = `ai-${String(i + 1).padStart(2, '0')}`;
       const sample = this.roadGraph.sampleSegment(seg.id, sNorm);
       const maxCruiseMs = template.maxCruiseKmh / 3.6;
@@ -491,6 +574,9 @@ export class TrafficAISystem implements IAICollisionProbe {
         reversingToUpstreamForBypass: false,
         bypassRoute: null,
         lastEmittedState: 'cruising',
+        stuckS: 0,
+        farFromPlayerS: 0,
+        stateAgeS: 0,
         lastClosestSample: sample,
       };
 
@@ -689,8 +775,10 @@ export class TrafficAISystem implements IAICollisionProbe {
     let bestTarget: OncomingTarget | null = null;
     let bestDistM = Infinity;
 
+    const playerDir = player.direction ?? (agent.direction === 1 ? -1 : 1);
+    const playerOncoming = playerDir !== agent.direction;
     // 1. Check player if on same segment or adjacent within conflict window
-    if (player.segmentId === agent.segmentId) {
+    if (playerOncoming && player.segmentId === agent.segmentId) {
       const dist = signedSegmentDistanceM(
         seg.lengthM,
         agent.sNorm,
@@ -704,14 +792,14 @@ export class TrafficAISystem implements IAICollisionProbe {
           isPlayer: true,
           segmentId: player.segmentId,
           sNorm: player.sNorm,
-          direction: player.direction ?? (agent.direction === 1 ? -1 : 1),
+          direction: playerDir,
           speedMs: player.speedMs,
           lateralOffsetM: playerLateralOffsetM,
           inPassingBay: playerInPassingBay,
           lengthM: player.lengthM ?? 8.2,
         };
       }
-    } else {
+    } else if (playerOncoming) {
       // Cross-junction lookahead if player is just across the node ahead of agent
       const distToNodeM =
         agent.direction === 1
@@ -736,7 +824,7 @@ export class TrafficAISystem implements IAICollisionProbe {
             isPlayer: true,
             segmentId: player.segmentId,
             sNorm: player.sNorm,
-            direction: player.direction ?? (agent.direction === 1 ? -1 : 1),
+            direction: playerDir,
             speedMs: player.speedMs,
             lateralOffsetM: playerLateralOffsetM,
             inPassingBay: playerInPassingBay,
@@ -783,6 +871,33 @@ export class TrafficAISystem implements IAICollisionProbe {
       }
     }
 
+    // 3. Oncoming AI just across the junction ahead (was missing: head-on clipping at segment joins)
+    {
+      const aheadNodeId = agent.direction === 1 ? seg.toNodeId : seg.fromNodeId;
+      const distToNodeM = agent.direction === 1 ? (1 - agent.sNorm) * seg.lengthM : agent.sNorm * seg.lengthM;
+      if (distToNodeM <= this.config.conflictDetectionDistanceM) {
+        for (const other of this.agents) {
+          if (other.id === agent.id || other.segmentId === agent.segmentId) continue;
+          const oSeg = this.segmentById.get(other.segmentId);
+          if (!oSeg || (oSeg.fromNodeId !== aheadNodeId && oSeg.toNodeId !== aheadNodeId)) continue;
+          const towardNode = other.direction === 1 ? oSeg.toNodeId === aheadNodeId : oSeg.fromNodeId === aheadNodeId;
+          if (!towardNode) continue;
+          const otherDistToNodeM = other.direction === 1 ? (1 - other.sNorm) * oSeg.lengthM : other.sNorm * oSeg.lengthM;
+          const combined = distToNodeM + otherDistToNodeM;
+          if (combined <= this.config.conflictDetectionDistanceM && combined < bestDistM) {
+            bestDistM = combined;
+            bestTarget = {
+              id: other.id, isPlayer: false, segmentId: other.segmentId, sNorm: other.sNorm,
+              direction: other.direction, speedMs: other.speedMs, lateralOffsetM: other.lateralOffsetM,
+              inPassingBay: other.state === 'waiting_in_bay' || Math.abs(other.lateralOffsetM) >= 1.6,
+              isYieldingOrReversing: other.state === 'yielding_to_bay' || other.state === 'reversing_to_bay' || other.state === 'waiting_in_bay',
+              lengthM: other.lengthM,
+            };
+          }
+        }
+      }
+    }
+
     // Also include world-space distance guard for multi-segment curves
     if (bestTarget && bestTarget.isPlayer) {
       const euclidDist = vec3Distance(agent.worldPos, player.worldPos);
@@ -792,6 +907,100 @@ export class TrafficAISystem implements IAICollisionProbe {
     }
 
     return { oncoming: bestTarget, approachDistM: bestDistM };
+  }
+
+
+  private curveGradientCap(agent: InternalAIAgent, seg: RoadSegment, sample: RoadSample, cruiseMs: number): number {
+    const lookM = 20;
+    const aheadSNorm = Math.min(1, Math.max(0, agent.sNorm + (lookM / seg.lengthM) * agent.direction));
+    const ahead = this.roadGraph.sampleSegment(agent.segmentId, aheadSNorm);
+    const dot = Math.min(1, Math.max(-1,
+      sample.tangent.x * ahead.tangent.x + sample.tangent.y * ahead.tangent.y + sample.tangent.z * ahead.tangent.z));
+    const angle = Math.acos(dot);
+    return computeCurveGradientSpeedMs({
+      cruiseMs, tangentAngleRad: angle, lookaheadM: lookM,
+      gradientPctAlongTravel: sample.gradientPct * agent.direction,
+    });
+  }
+
+  /** Bumper gap to a same-direction player ahead (same segment or just across junction), else null. */
+  private playerFollowGap(agent: InternalAIAgent, seg: RoadSegment, player: PlayerTrafficContext): { gapM: number } | null {
+    const playerDir = player.direction ?? (agent.direction === 1 ? -1 : 1);
+    if (playerDir !== agent.direction) return null;
+    const halfLens = (agent.lengthM + (player.lengthM ?? 8.2)) * 0.5;
+    if (player.segmentId === agent.segmentId) {
+      const dist = signedSegmentDistanceM(seg.lengthM, agent.sNorm, player.sNorm, agent.direction);
+      if (dist > -halfLens && dist < 90) return { gapM: Math.max(0, dist - halfLens) };
+      return null;
+    }
+    const aheadNodeId = agent.direction === 1 ? seg.toNodeId : seg.fromNodeId;
+    const pSeg = this.segmentById.get(player.segmentId);
+    if (!pSeg || (pSeg.fromNodeId !== aheadNodeId && pSeg.toNodeId !== aheadNodeId)) return null;
+    const distToNodeM = agent.direction === 1 ? (1 - agent.sNorm) * seg.lengthM : agent.sNorm * seg.lengthM;
+    const playerFromNodeM = pSeg.fromNodeId === aheadNodeId ? player.sNorm * pSeg.lengthM : (1 - player.sNorm) * pSeg.lengthM;
+    const dist = distToNodeM + playerFromNodeM;
+    if (dist < 90) return { gapM: Math.max(0, dist - halfLens) };
+    return null;
+  }
+
+  /** Same-direction AI lead just across the junction ahead. */
+  private crossJunctionLead(agent: InternalAIAgent, seg: RoadSegment): { gapM: number; speedMs: number } | null {
+    const aheadNodeId = agent.direction === 1 ? seg.toNodeId : seg.fromNodeId;
+    const distToNodeM = agent.direction === 1 ? (1 - agent.sNorm) * seg.lengthM : agent.sNorm * seg.lengthM;
+    if (distToNodeM > 70) return null;
+    let best: { gapM: number; speedMs: number } | null = null;
+    for (const other of this.agents) {
+      if (other.id === agent.id || other.segmentId === agent.segmentId) continue;
+      const oSeg = this.segmentById.get(other.segmentId);
+      if (!oSeg || (oSeg.fromNodeId !== aheadNodeId && oSeg.toNodeId !== aheadNodeId)) continue;
+      const awayFromNode = other.direction === 1 ? oSeg.fromNodeId === aheadNodeId : oSeg.toNodeId === aheadNodeId;
+      if (!awayFromNode) continue;
+      const otherFromNodeM = other.direction === 1 ? other.sNorm * oSeg.lengthM : (1 - other.sNorm) * oSeg.lengthM;
+      const gapM = Math.max(0, distToNodeM + otherFromNodeM - (agent.lengthM + other.lengthM) * 0.5);
+      if (gapM < 70 && (!best || gapM < best.gapM)) best = { gapM, speedMs: other.speedMs };
+    }
+    return best;
+  }
+
+  /** Respawn a far/stuck agent out of sight near the player's route so encounters keep happening. */
+  private recycleNearPlayer(agent: InternalAIAgent, player: PlayerTrafficContext): boolean {
+    const pSeg = this.segmentById.get(player.segmentId);
+    if (!pSeg) return false;
+    const playerDir = player.direction ?? 1;
+    // Alternate: oncoming encounter ahead, or same-direction traffic behind/ahead
+    const idx = this.agents.indexOf(agent);
+    const oncoming = idx % 2 === 0;
+    const dir = (oncoming ? -playerDir : playerDir) as 1 | -1;
+    const route = dir === 1 ? this.forwardRoute : this.reverseRoute;
+    const routeIdx = route.indexOf(player.segmentId);
+    if (routeIdx < 0) return false;
+    const offsetM = 280 + (idx % 4) * 45;
+    const signed = oncoming ? offsetM * playerDir : -offsetM * playerDir;
+    const sNorm = player.sNorm + signed / pSeg.lengthM;
+    if (sNorm < 0.04 || sNorm > 0.96) return false;
+    for (const other of this.agents) {
+      if (other.id === agent.id) continue;
+      if (other.segmentId === player.segmentId && Math.abs(other.sNorm - sNorm) * pSeg.lengthM < 34) return false;
+    }
+    agent.segmentId = player.segmentId;
+    agent.sNorm = sNorm;
+    agent.direction = dir;
+    agent.routeSegmentIds = [...route];
+    agent.routeIndex = routeIdx;
+    agent.targetNodeId = dir === 1 ? this.roadGraph.getGraph().nodes.at(-1)!.id : this.roadGraph.getGraph().nodes[0].id;
+    agent.state = 'cruising';
+    agent.stateAgeS = 0; agent.stuckS = 0; agent.farFromPlayerS = 0;
+    agent.conflictAgeS = 0; agent.clearWaitS = 0;
+    agent.targetBayId = null; agent.targetBaySNorm = null; agent.targetBaySegmentId = null;
+    agent.reversing = false; agent.braking = false; agent.hazardLights = false;
+    agent.speedMs = (agent.template.maxCruiseKmh / 3.6) * 0.7;
+    const sample = this.roadGraph.sampleSegment(agent.segmentId, agent.sNorm);
+    agent.lastClosestSample = sample;
+    agent.lateralOffsetM = keepLeftOffsetM(dir, sample.widthM, agent.widthM);
+    agent.targetLateralOffsetM = agent.lateralOffsetM;
+    agent.splineHistory = [{ segmentId: agent.segmentId, sNorm: agent.sNorm }];
+    this.syncVisualAndPhysics(agent, true);
+    return true;
   }
 
   private computeWeatherSpeedMultiplier(weather: WeatherState): number {

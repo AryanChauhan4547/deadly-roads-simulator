@@ -41,3 +41,10 @@ Physical-GPU test instructions: docs/graphics-overhaul/MILESTONE2_REPORT.md.
 Fleet GLB vehicles draw fewer calls/vertices than the detailed procedural
 originals. SwiftShader FPS is CPU rasterization, not GPU FPS; physical-GPU
 test on Aryan's Mac still required (High/Ultra, chase+cab, F9 draw calls).
+
+## 2026-12-18 Milestone 4a traffic (headless SwiftShader, NOT GPU)
+AI count unchanged (8 agents, config-capped); added per-agent work is a few
+scalar checks + one lookahead road sample per frame. Menu capture during QA:
+1,269 draw calls / 244,381 active vertices at 1280x720 (SwiftShader CPU
+raster, ~0.8 FPS in that capture — not GPU FPS). Physical-GPU test on
+Aryan's Mac still required.

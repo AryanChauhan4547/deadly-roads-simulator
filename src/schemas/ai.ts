@@ -1,6 +1,6 @@
 import type { Vec3 } from './world.ts';
 
-export type AITrafficRole = 'truck' | 'bus' | 'car';
+export type AITrafficRole = 'truck' | 'bus' | 'car' | 'tractor';
 
 export type AITrafficState =
   | 'cruising'

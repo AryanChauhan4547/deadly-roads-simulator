@@ -729,13 +729,32 @@ export class GameController {
     const updatedWeather = this.weatherSystem.getWeatherState();
 
     // 5. Autonomous Living World AI (traffic, passing bays, rockfall reroutes, wildlife, dispatcher)
+    // M4 traffic fix: AI must know the player's real travel direction, lateral
+    // offset and signed speed. Previously direction/lateral were omitted, so
+    // every AI treated the player as oncoming (yielding/reversing into a
+    // same-direction player) and merely driving through a bay zone counted
+    // as "yielded".
+    const playerFwd = Vector3.TransformNormal(
+      new Vector3(0, 0, 1),
+      this.vehicleBundle.chassisRoot.getWorldMatrix(),
+    );
+    const headingDotTangent =
+      playerFwd.x * roadSample.tangent.x +
+      playerFwd.y * roadSample.tangent.y +
+      playerFwd.z * roadSample.tangent.z;
+    const playerLateralM =
+      (newWorldPos.x - roadSample.worldPos.x) * roadSample.right.x +
+      (newWorldPos.y - roadSample.worldPos.y) * roadSample.right.y +
+      (newWorldPos.z - roadSample.worldPos.z) * roadSample.right.z;
     this.latestLivingSnapshots = this.livingWorld.update({
       dt,
       playerPose: {
         worldPos: newWorldPos,
         segmentId: roadSample.segmentId,
         sNorm: roadSample.sNorm,
-        inPassingBay: roadSample.isPassingBay,
+        direction: headingDotTangent >= 0 ? 1 : -1,
+        lateralOffsetM: playerLateralM,
+        inPassingBay: roadSample.isPassingBay && Math.abs(playerLateralM) >= 1.4,
         lengthM: this.vehiclePhysics.spec.lengthM,
       },
       vehicleTelemetry: telemetry,

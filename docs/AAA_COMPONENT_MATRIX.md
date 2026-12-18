@@ -31,7 +31,7 @@ Action key: **Have** = already in game · **Now** = implemented Milestone 3 ·
 | Replay system | GT7, FH5 | Not present; needs input/state recording architecture | Roadmap |
 | Weather / day-night dynamic | ETS2, MSFS, RDR2 | Day-night, rain, fog, wetness; M3 wind coupling, rockfall dust | Have / Now |
 | Dynamic events (landslide/closure) | SnowRunner road repair, GTA V events | Rockfalls pre-existing; M3 debris/closure signage + dust bursts | Now |
-| AI traffic / pedestrians / wildlife | GTA V, RDR2, ETS2 | Living-world AI pre-existing; M3 ambient birds | Have / Now |
+| AI traffic / pedestrians / wildlife | GTA V, RDR2, ETS2 | Living-world AI; M4a traffic fix: same-direction following, cross-junction negotiation, curve/gradient caps, keep-left, stuck recovery, ped/wildlife slowdown | Have / Now |
 | Physics feel: AWD/diff-lock/low range/winch | SnowRunner | Pre-existing heavy-vehicle physics (Codex branch) | Have |
 | Damage / repair / recovery economy | SnowRunner hard mode, ETS2 | Damage components, repair/refuel/recovery pre-existing | Have |
 | Fuel / fatigue / rest | ETS2 | Fuel + air brakes have; fatigue/rest not modeled | Roadmap |
