@@ -291,7 +291,7 @@ export class GameController {
 
       this.onInitProgress?.('Loading Havok physics', 3 / 8);
       const havokInstance = await HavokPhysics({
-        locateFile: () => '/wasm/HavokPhysics.wasm',
+        locateFile: () => `${import.meta.env.BASE_URL}wasm/HavokPhysics.wasm`,
       });
       if (this.disposed) return;
       const havokPlugin = new HavokPlugin(true, havokInstance);
