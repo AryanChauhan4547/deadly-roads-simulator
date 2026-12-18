@@ -1,3 +1,4 @@
+import { FordContactSpray } from '../world/FordContactSpray.ts';
 import { vehicleImmersionM } from '../world/FordSurface.ts';
 import type { BootStage } from './bootStages.ts';
 import { purchaseGarageUpgrade, passengerTiltLossMultiplier } from './garageUpgrades.ts';
@@ -131,6 +132,7 @@ export class GameController {
   private chunkStreamer!: ChunkStreamer;
   private skySystem!: SkyAndDayNightSystem;
   private weatherSystem!: WeatherAndDisasterSystem;
+  private fordSpray?: FordContactSpray;
   private presetManager!: GraphicsPresetManager;
   private perfGovernor!: PerformanceGovernor;
   private livingWorld!: LivingWorldEngine;
@@ -274,6 +276,8 @@ export class GameController {
         initialWeather: this.saveGame.weather,
         initialTimeOfDayHours: this.saveGame.worldTimeHours,
       });
+      this.fordSpray = new FordContactSpray(scene, this.originManager,
+        this.heightField.getWaterCrossings().map(crossing => crossing.surface));
       if (this.saveGame.activeRockfalls.length > 0) {
         this.weatherSystem.loadRockfallStates(this.saveGame.activeRockfalls);
       }
@@ -372,6 +376,7 @@ export class GameController {
 
     this.unregisterOriginVehicle?.();
     this.unregisterOriginVehicle = null;
+    this.fordSpray?.reset();
     this.vehicleAnim?.dispose();
     this.vehicleAnim = null;
     this.vehiclePhysics?.dispose();
@@ -673,6 +678,11 @@ export class GameController {
 
   private onFrameRendered(frameMs: number, physicsMs: number): void {
     if (!this.engineManager || !this.perfGovernor) return;
+    if (!this.paused && !this.inMenu && this.vehicleBundle && this.vehiclePhysics) {
+      this.fordSpray?.update(this.vehicleBundle, this.vehiclePhysics, this.presetManager.getProfile().particleMultiplier);
+    } else {
+      this.fordSpray?.quiet();
+    }
     this.updateShadowAndStaticRegistry(frameMs / 1000);
     this.engineManager.scene.render();
     this.perfGovernor.recordFrame(frameMs, physicsMs, this.chunkStreamer.activeChunkCount);
@@ -1496,6 +1506,7 @@ export class GameController {
     this.vehicleBundle?.dispose();
     this.response?.dispose();
     this.livingWorld?.dispose();
+    this.fordSpray?.dispose();
     this.weatherSystem?.dispose();
     this.skySystem?.dispose();
     this.chunkStreamer?.dispose();
