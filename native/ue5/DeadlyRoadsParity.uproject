@@ -1,5 +1,8 @@
 {
   "FileVersion": 3,
   "Category": "Games",
-  "Description": "Deadly Roads UE5 parity experiment; native import/runtime verification pending"
+  "Description": "Deadly Roads UE5 parity experiment; native import/runtime verification pending",
+  "Plugins": [
+    { "Name": "PythonScriptPlugin", "Enabled": true, "TargetAllowList": ["Editor"] }
+  ]
 }
