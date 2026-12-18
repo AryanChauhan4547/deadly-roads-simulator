@@ -677,6 +677,14 @@ export class TerrainSplatPlugin extends MaterialPluginBase {
   }
 
   public override getCustomCode(shaderType: string): { [pointName: string]: string } | null {
+    if (shaderType === 'vertex') {
+      return { CUSTOM_VERTEX_MAIN_END: `
+#if defined(VERTEXCOLOR) && !defined(VERTEXALPHA) && !defined(INSTANCESCOLOR)
+  // Opaque terrain: reuse the existing interpolator, NOT alpha blending.
+  vColor.a = colorUpdated.a;
+#endif
+` };
+    }
     if (shaderType !== 'fragment') return null;
     const L = this.layers ?? TerrainSplatPlugin.pendingLayers;
     if (!L) return null;
@@ -756,6 +764,17 @@ float drRoughRatio = 1.0;
   float drFlat = 1.0 - smoothstep(0.05, 0.2, drSlope);
   float drPuddle = smoothstep(0.45, 0.85, drWetness) * drFlat * (wGravel + wMud + wAsphalt)
     * smoothstep(0.3, 0.62, (0.92 - drMacro) * 1.9 + wMud * 0.45);
+  // Compressed fines hold a thin film before water pools on the crown.
+  // In the existing gravel map polished stones have low alpha, loose fines
+  // high alpha. Let stone tips interrupt the film; use no extra samples.
+  float drWorn = 0.0;
+  #if defined(VERTEXCOLOR) && !defined(VERTEXALPHA) && !defined(INSTANCESCOLOR)
+    drWorn = vColor.a;
+  #endif
+  float drFilm = drWorn * smoothstep(0.08, 0.82, drWetness)
+    * mix(0.42, 1.0, smoothstep(0.72, 0.95, drGravelTex.a));
+  drDetail.rgb *= 1.0 - drFilm * 0.20;
+  drDetail.a = mix(drDetail.a, 0.28, drFilm);
   drDetail.rgb *= 1.0 - drPuddle * 0.28;
   drDetail.a = mix(drDetail.a, 0.055, drPuddle * 0.92);
 
@@ -769,7 +788,7 @@ float drRoughRatio = 1.0;
       + (texture2D(drMudNormalSampler, ${uv(L.mud)}).xy * 2.0 - 1.0) * wMud
       + (texture2D(drGrassNormalSampler, ${uv(L.grass)}).xy * 2.0 - 1.0) * wGrass
       + (texture2D(drAsphaltNormalSampler, ${uv(L.asphalt)}).xy * 2.0 - 1.0) * wAsphalt;
-    drNormalXY *= mix(0.62, 0.18, drPuddle);
+    drNormalXY *= mix(0.62, 0.18, max(drPuddle, drFilm * 0.68));
     vec3 drTS = normalize(vec3(drNormalXY, 1.0));
     mat3 drTBN = cotangent_frame(geometricNormalW, vPositionW, drUv, vec2(1.0, 1.0));
     normalW = normalize(drTBN * drTS);

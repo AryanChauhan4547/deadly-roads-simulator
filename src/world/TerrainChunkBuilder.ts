@@ -13,11 +13,13 @@ import type { TerrainChunkSpec, Vec3 } from '../schemas/index.ts';
 import type { FloatingOriginManager } from './FloatingOriginManager.ts';
 import {
   fbm2D,
+  valueNoise2D,
   type MountainHeightField,
   type WaterCrossingSpec,
   type WaterQueryResult,
 } from './MountainHeightField.ts';
 import type { ProceduralPBRMaterials } from './ProceduralPBRMaterials.ts';
+import { compactedWheelPath } from './RoadSurfaceWear.ts';
 import { buildOpeningPineCanopy, useOpeningPineCanopy } from './OpeningPineCanopy.ts';
 import {
   buildRoadsideDetail,
@@ -117,9 +119,10 @@ export class TerrainChunkBuilder {
     const edges: number[] = [], indices: number[] = [];
     let minY = Infinity;
     let maxY = -Infinity;
+    const roadFrame = lodLevel === 0 ? { lateralM: 0 } : undefined;
     const vertex = (wx: number, wz: number) => {
         const vIdx = edges.length;
-        const info = this.heightField.sampleSurfaceInfo(wx, wz);
+        const info = this.heightField.sampleSurfaceInfo(wx, wz, roadFrame);
         const wy = info.height;
         if (wy < minY) minY = wy;
         if (wy > maxY) maxY = wy;
@@ -149,12 +152,20 @@ export class TerrainChunkBuilder {
         let b = 0.32;
         const innerSide = wy > info.roadY + 0.15;
 
+        let compacted = 0;
         if (info.isRoad || info.distToRoadEdgeM < 0.9) {
           // distToRoadEdgeM is negative inside the road: depth from the edge.
           const depthFromEdge = clamp(-info.distToRoadEdgeM, 0, 2.6);
-          const rutBand = info.isRoad
-            ? Math.exp(-Math.pow((depthFromEdge - 0.85) / 0.32, 2))
-            : 0;
+          // Only the refined near mesh resolves tyre-scale bands. Anchor
+          // them to the travel line: an inland flare must not pull the
+          // tracks apart. Do not paint ruts on the ford bed or cut face.
+          const wheelSurface = roadFrame && info.isRoad && (info.surface === 'gravel' || info.surface === 'mud');
+          if (wheelSurface && depthFromEdge > 0) {
+            const patch = valueNoise2D(wx * 0.081 + 3.9, wz * 0.102 - 7.4);
+            compacted = compactedWheelPath(roadFrame.lateralM, depthFromEdge, meso, patch);
+          }
+          const rutBand = wheelSurface ? compacted : info.isRoad
+            ? Math.exp(-Math.pow((depthFromEdge - 0.85) / 0.32, 2)) : 0;
           // Dark compacted edge band + pale loose crown: this contrast pair
           // is what makes the shelf read as a road against the cliff.
           const edgeBand = info.isRoad ? Math.exp(-Math.pow(depthFromEdge / 0.3, 2)) : 0;
@@ -319,7 +330,9 @@ export class TerrainChunkBuilder {
         colors[vIdx * 4] = clamp01(r);
         colors[vIdx * 4 + 1] = clamp01(g);
         colors[vIdx * 4 + 2] = clamp01(b);
-        colors[vIdx * 4 + 3] = 1.0;
+        // Opaque terrain: A is material data, NOT opacity. Keep the ford's
+        // independently blended water vertices on their existing path.
+        colors[vIdx * 4 + 3] = compacted;
         if (info.isRoad) {
           // Warm boost compensates texture x vertex-color double darkening on
           // the driving surface. Slightly reduced from 1.65/1.46/1.24 so the
@@ -389,6 +402,7 @@ export class TerrainChunkBuilder {
 
     const mesh = new Mesh(`${chunkId}_lod${lodLevel}`, this.scene);
     vertexData.applyToMesh(mesh, false);
+    mesh.hasVertexAlpha = false;
     mesh.material = this.materials.terrainMaterial;
     mesh.receiveShadows = true;
     mesh.isPickable = lodLevel === 0;

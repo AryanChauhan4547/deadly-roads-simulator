@@ -375,7 +375,12 @@ export class MountainHeightField {
     return this.sampleSurfaceInfo(x, z).height;
   }
 
-  public sampleSurfaceInfo(x: number, z: number): SurfaceQueryResult {
+  public sampleSurfaceInfo(
+    x: number, z: number, visualRoadFrame?: { lateralM: number },
+  ): SurfaceQueryResult {
+    // Optional out-parameter for terrain authoring: reuse the exact road leg
+    // already selected below, without another projection or physics-side work.
+    if (visualRoadFrame) visualRoadFrame.lateralM = 0;
     const cx = Math.floor(x / this.cellSize);
     const cz = Math.floor(z / this.cellSize);
 
@@ -440,6 +445,7 @@ export class MountainHeightField {
     const distToRoadEdgeA = refA.dist - refA.halfWidth;
 
     if (refA.dist <= shoulderHalfA) {
+      if (visualRoadFrame) visualRoadFrame.lateralM = (x - refA.cx) * refA.rightX + (z - refA.cz) * refA.rightZ;
       return {
         height: refA.y,
         isRoad: true,
@@ -460,6 +466,7 @@ export class MountainHeightField {
       const refB = this.refineNearestOnSegment(bestBIdx, x, z);
       const shoulderHalfB = refB.halfWidth + 0.45;
       if (refB.dist <= shoulderHalfB) {
+        if (visualRoadFrame) visualRoadFrame.lateralM = (x - refB.cx) * refB.rightX + (z - refB.cz) * refB.rightZ;
         return {
           height: refB.y,
           isRoad: true,
