@@ -152,8 +152,6 @@ export class GameController {
   private disposed = false;
 
   private inputOverride: Partial<{ throttle: number; brake: number; steer: number }> | null = null;
-  private prevHandbrake = false;
-  private prevBrakeActive = false;
   private lastCollisionImpulse = 0;
   private autoSaveTimerS = 0;
   private uiEmitTimerS = 0;
@@ -369,6 +367,7 @@ export class GameController {
     if (!this.engineManager) return;
     const { scene } = this.engineManager;
     const spec = getVehicleSpecById(vehicleId);
+    this.audio.resetVehicleState();
 
     this.unregisterOriginVehicle?.();
     this.unregisterOriginVehicle = null;
@@ -597,16 +596,7 @@ export class GameController {
       this.saveGame.selectedPreset,
     );
 
-    if (this.prevBrakeActive && effectiveInput.brake <= 0.05 && telemetry.speedKmh < 12) {
-      this.audio.triggerAirBrakeHiss(0.75);
-    }
-    if (telemetry.handbrake !== this.prevHandbrake) {
-      this.audio.triggerAirBrakeHiss(0.9);
-    }
-    this.prevBrakeActive = effectiveInput.brake > 0.05;
-    this.prevHandbrake = telemetry.handbrake;
-    this.audio.setHorn(telemetry.hornActive);
-    this.audio.update(telemetry, updatedWeather.weather, dt);
+    this.audio.update(telemetry, updatedWeather.weather, dt, this.cameraMode);
 
     // 7. Recovery & Mission progression
     const incident = this.recoverySystem.update(dt, telemetry, newWorldPos, roadSample, this.vehiclePhysics);
@@ -1005,6 +995,11 @@ export class GameController {
         driveHand: 'RHD',
         speedKmh: 0,
         rpm: 650,
+        powertrain: {
+          driveDemand: 0, serviceBrakeDemand: 0, combustionTorqueNm: 0,
+          tractiveEngineTorqueNm: 0, retarderEngineTorqueNm: 0,
+          ratedTorqueNm: getVehicleSpecById(this.saveGame.selectedVehicleId).torqueNm,
+        },
         gear: 1,
         lowRange: false,
         diffLock: false,

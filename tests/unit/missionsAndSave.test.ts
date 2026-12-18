@@ -33,6 +33,10 @@ function makeTelemetry(overrides: Partial<VehicleTelemetry> = {}): VehicleTeleme
     driveHand: 'RHD',
     speedKmh: 20,
     rpm: 1400,
+    powertrain: {
+      driveDemand: 0.4, serviceBrakeDemand: 0, combustionTorqueNm: 660,
+      tractiveEngineTorqueNm: 565, retarderEngineTorqueNm: 0, ratedTorqueNm: 2150,
+    },
     gear: 3,
     lowRange: false,
     diffLock: false,

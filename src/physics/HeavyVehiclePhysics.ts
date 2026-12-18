@@ -20,6 +20,7 @@ import {
   type Vec3,
   type VehicleSpec,
   type VehicleTelemetry,
+  type VehiclePowertrainTelemetry,
   type WeatherState,
 } from '../schemas/index.ts';
 import { ComponentDamageSystem } from './ComponentDamageSystem.ts';
@@ -994,12 +995,25 @@ export class HeavyVehiclePhysics {
     this.damageSystem.stepClock(safeDt, this.brakeHeatPct, this.airPressurePsi);
 
     const cliffEdgeDistM = this.computeCliffEdgeDist(worldPos, roadSample);
+    // Measurements only: the simulation has already used these exact forces.
+    // Convert both force directions to positive acoustic load magnitudes.
+    const drivetrainToEngineTorque = totalDriveRatio > 0
+      ? avgWheelRadius / (totalDriveRatio * drivetrainEff)
+      : 0;
     this.telemetry = this.buildTelemetry(
       throttle,
       brake,
       cliffEdgeDistM,
       roadSample.surface,
       input.horn,
+      {
+        driveDemand: driveInput,
+        serviceBrakeDemand: activeServiceBrake,
+        combustionTorqueNm: engineTorqueNm,
+        tractiveEngineTorqueNm: Math.abs(clampedDriveForce) * drivetrainToEngineTorque,
+        retarderEngineTorqueNm: Math.abs(retarderForce) * drivetrainToEngineTorque,
+        ratedTorqueNm: this.spec.torqueNm,
+      },
     );
     return this.telemetry;
   }
@@ -1179,6 +1193,14 @@ export class HeavyVehiclePhysics {
     cliffEdgeDistM: number,
     surface: SurfaceType,
     hornActive: boolean,
+    powertrain: VehiclePowertrainTelemetry = {
+      driveDemand: 0,
+      serviceBrakeDemand: 0,
+      combustionTorqueNm: 0,
+      tractiveEngineTorqueNm: 0,
+      retarderEngineTorqueNm: 0,
+      ratedTorqueNm: this.spec.torqueNm,
+    },
   ): VehicleTelemetry {
     const rot = this.chassisNode?.rotationQuaternion ?? this.fallbackRot;
     Vector3.Forward().rotateByQuaternionToRef(rot, this.tmpForward).normalize();
@@ -1202,6 +1224,7 @@ export class HeavyVehiclePhysics {
       driveHand: this.driveHand,
       speedKmh: Math.round(Math.abs(forwardSpeedMs) * 3.6 * 10) / 10,
       rpm: Math.round(this.rpm),
+      powertrain,
       gear: this.gear,
       lowRange: this.lowRange,
       diffLock: this.diffLock,

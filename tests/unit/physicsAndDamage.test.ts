@@ -140,9 +140,43 @@ describe('HeavyVehiclePhysics, ComponentDamageSystem & RecoverySystem', () => {
     expect(run(0, 1, 360).gear).toBeGreaterThan(0);
     expect(Math.abs(physics.getLinearVelocity().z)).toBeLessThan(0.2);
     run(0, 0, 12);
-    expect(run(0, 1, 45).gear).toBe(-1);
+    const reverse = run(0, 1, 45);
+    expect(reverse.gear).toBe(-1);
+    expect(reverse.powertrain.driveDemand).toBe(1);
+    expect(reverse.powertrain.serviceBrakeDemand).toBe(0);
+    expect(reverse.powertrain.combustionTorqueNm).toBeGreaterThan(0);
+    expect(reverse.powertrain.tractiveEngineTorqueNm).toBeGreaterThan(0);
     expect(physics.getLinearVelocity().z).toBeLessThan(-0.1);
+    const brakeReverse = run(0.8, 0, 1);
+    expect(brakeReverse.powertrain.driveDemand).toBe(0);
+    expect(brakeReverse.powertrain.serviceBrakeDemand).toBe(0.8);
     physics.dispose();
+  });
+
+  it('reports drivetrain overrun only when the retarder actually applies force', () => {
+    for (const spec of [truckSpec, busSpec]) {
+      const { env } = createFlatRoadEnv('clear', 'tarmac');
+      const physics = new HeavyVehiclePhysics(spec);
+      physics.placeAtWorldPose({ x: 0, y: 2840.25, z: 0 }, { x: 0, y: 0, z: 0, w: 1 }, { x: 0, y: 0, z: 0 });
+      const drive = { throttle: 0.9, brake: 0, steer: 0, horn: false };
+      for (let t = 0; t < 240; t++) physics.step(1 / 120, drive, env);
+      const powered = physics.getTelemetry();
+      expect(powered.speedKmh).toBeGreaterThan(8);
+      expect(powered.powertrain.ratedTorqueNm).toBe(spec.torqueNm);
+      expect(powered.powertrain.tractiveEngineTorqueNm).toBeGreaterThan(0);
+      expect(powered.powertrain.tractiveEngineTorqueNm).toBeLessThanOrEqual(powered.powertrain.combustionTorqueNm + 1e-9);
+      const lift = { ...drive, throttle: 0 };
+      const coast = physics.step(1 / 120, lift, env);
+      expect(coast.powertrain.tractiveEngineTorqueNm).toBe(0);
+      expect(coast.powertrain.retarderEngineTorqueNm).toBe(0);
+      const engaged = physics.step(1 / 120, { ...lift, actions: ['toggle_retarder'] }, env);
+      expect(engaged.retarderActive).toBe(true);
+      expect(engaged.powertrain.retarderEngineTorqueNm).toBeGreaterThan(0);
+      const overridden = physics.step(1 / 120, drive, env);
+      expect(overridden.retarderActive).toBe(true);
+      expect(overridden.powertrain.retarderEngineTorqueNm).toBe(0);
+      physics.dispose();
+    }
   });
 
   it('applies drag only for measured immersion, even on a water-tagged road', () => {

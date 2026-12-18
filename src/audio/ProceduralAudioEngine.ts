@@ -1,4 +1,12 @@
-import type { SurfaceType, VehicleTelemetry, WeatherId } from '../schemas/index.ts';
+import type { CameraMode, SurfaceType, VehicleCategory, VehicleTelemetry, WeatherId } from '../schemas/index.ts';
+import { createDieselTargets, MechanicalEdgeDetector, updateDieselTargets } from './dieselAudio.ts';
+import { buildDieselFiringTexture, FIRING_TEXTURE_RATE, FIRING_TEXTURE_RPM } from './dieselFiringTexture.ts';
+
+interface FiringVoice {
+  category: VehicleCategory;
+  source: AudioBufferSourceNode;
+  fade: GainNode;
+}
 
 function createDieselCurve(amount = 18): Float32Array<ArrayBuffer> {
   const samples = 256;
@@ -17,9 +25,16 @@ export class ProceduralAudioEngine {
 
   // Diesel engine nodes
   private engineSubOsc: OscillatorNode | null = null;
-  private engineHarmOsc: OscillatorNode | null = null;
+  private firingVoice: FiringVoice | null = null;
+  private fadingFiringVoice: FiringVoice | null = null;
+  private readonly firingBuffers = new Map<VehicleCategory, AudioBuffer>();
   private engineFilter: BiquadFilterNode | null = null;
+  private engineBlockResonance: BiquadFilterNode | null = null;
+  private engineExhaustResonance: BiquadFilterNode | null = null;
   private engineGain: GainNode | null = null;
+  private enginePulseMix: GainNode | null = null;
+  private engineBlockMix: GainNode | null = null;
+  private readonly diesel = createDieselTargets();
 
   // Turbo whistle nodes
   private turboOsc: OscillatorNode | null = null;
@@ -27,7 +42,7 @@ export class ProceduralAudioEngine {
   private turboGain: GainNode | null = null;
 
   // Retarder / exhaust brake growl
-  private retarderOsc: OscillatorNode | null = null;
+  private retarderFilter: BiquadFilterNode | null = null;
   private retarderGain: GainNode | null = null;
 
   // Dual-tone mountain air horn
@@ -55,14 +70,17 @@ export class ProceduralAudioEngine {
   private tireGain: GainNode | null = null;
 
   private initialized = false;
+  private disposed = false;
   private muted = false;
   private masterVolume = 0.72;
   private hornActive = false;
 
   // Edge detectors & timers
-  private prevBrake = 0;
-  private prevHandbrake = false;
-  private lastHissAtMs = 0;
+  private readonly mechanicalEdges = new MechanicalEdgeDetector();
+  private lastHissAtS = -Infinity;
+  private lastShiftAtS = -Infinity;
+  private lastMixAtS = -Infinity;
+  private pendingMixDtS = 0;
   private lastImpactAtMs = 0;
   private lastRockfallAtMs = 0;
   private sputterPhase = 0;
@@ -82,7 +100,7 @@ export class ProceduralAudioEngine {
   }
 
   public async unlock(): Promise<void> {
-    if (typeof window === 'undefined') return;
+    if (typeof window === 'undefined' || this.disposed) return;
     if (!this.ctx) {
       const AudioCtor =
         window.AudioContext ||
@@ -91,16 +109,17 @@ export class ProceduralAudioEngine {
       this.ctx = new AudioCtor();
     }
 
-    if (this.ctx.state === 'suspended') {
+    const ctx = this.ctx;
+    if (ctx.state === 'suspended') {
       try {
-        await this.ctx.resume();
+        await ctx.resume();
       } catch {
         return;
       }
     }
 
-    if (!this.initialized && this.ctx.state === 'running') {
-      this.buildGraph(this.ctx);
+    if (!this.disposed && this.ctx === ctx && !this.initialized && ctx.state === 'running') {
+      this.buildGraph(ctx);
       this.initialized = true;
     }
   }
@@ -128,35 +147,40 @@ export class ProceduralAudioEngine {
       data[i] = Math.max(-1, Math.min(1, (b0 + b1 + b2 + white * 0.1848) * 0.18));
     }
 
-    // 1. Heavy diesel inline-6 / V8 synthesis
+    // One continuously running block order; the firing texture is a bounded
+    // file-free PCM source lazily started for the active engine category.
     this.engineSubOsc = ctx.createOscillator();
-    this.engineSubOsc.type = 'sawtooth';
-    this.engineSubOsc.frequency.setValueAtTime(24, now);
+    this.engineSubOsc.type = 'triangle';
+    this.engineSubOsc.frequency.setValueAtTime(16.25, now);
 
-    this.engineHarmOsc = ctx.createOscillator();
-    this.engineHarmOsc.type = 'triangle';
-    this.engineHarmOsc.frequency.setValueAtTime(48.5, now);
+    this.enginePulseMix = ctx.createGain();
+    this.engineBlockMix = ctx.createGain();
+    this.enginePulseMix.gain.setValueAtTime(0.56, now);
+    this.engineBlockMix.gain.setValueAtTime(0.24, now);
 
     const shaper = ctx.createWaveShaper();
-    shaper.curve = createDieselCurve(16);
+    shaper.curve = createDieselCurve(11);
     shaper.oversample = '2x';
 
     this.engineFilter = ctx.createBiquadFilter();
     this.engineFilter.type = 'lowpass';
-    this.engineFilter.frequency.setValueAtTime(140, now);
-    this.engineFilter.Q.setValueAtTime(2.6, now);
+    this.engineFilter.frequency.setValueAtTime(180, now);
+    this.engineFilter.Q.setValueAtTime(0.72, now);
 
+    this.engineBlockResonance = ctx.createBiquadFilter();
+    this.engineBlockResonance.type = 'peaking';
+    this.engineBlockResonance.Q.setValueAtTime(0.92, now);
+    this.engineExhaustResonance = ctx.createBiquadFilter();
+    this.engineExhaustResonance.type = 'peaking';
+    this.engineExhaustResonance.Q.setValueAtTime(1.12, now);
     this.engineGain = ctx.createGain();
-    this.engineGain.gain.setValueAtTime(0.2, now);
+    this.engineGain.gain.setValueAtTime(0, now);
 
-    this.engineSubOsc.connect(shaper);
-    this.engineHarmOsc.connect(shaper);
-    shaper.connect(this.engineFilter);
-    this.engineFilter.connect(this.engineGain);
-    this.engineGain.connect(this.masterGain);
-
+    this.engineSubOsc.connect(this.engineBlockMix).connect(shaper);
+    this.enginePulseMix.connect(shaper);
+    shaper.connect(this.engineBlockResonance).connect(this.engineExhaustResonance).connect(this.engineFilter);
+    this.engineFilter.connect(this.engineGain).connect(this.masterGain);
     this.engineSubOsc.start(now);
-    this.engineHarmOsc.start(now);
 
     // 2. Turbocharger spool whistle
     this.turboOsc = ctx.createOscillator();
@@ -176,22 +200,15 @@ export class ProceduralAudioEngine {
     this.turboGain.connect(this.masterGain);
     this.turboOsc.start(now);
 
-    // 3. Exhaust retarder growl
-    this.retarderOsc = ctx.createOscillator();
-    this.retarderOsc.type = 'square';
-    this.retarderOsc.frequency.setValueAtTime(55, now);
-
-    const retarderFilter = ctx.createBiquadFilter();
-    retarderFilter.type = 'lowpass';
-    retarderFilter.frequency.setValueAtTime(190, now);
-
+    // Overrun: a differently filtered path through the real pressure pulses,
+    // not a square tone triggered by an on/off button.
+    this.retarderFilter = ctx.createBiquadFilter();
+    this.retarderFilter.type = 'bandpass';
+    this.retarderFilter.frequency.setValueAtTime(190, now);
+    this.retarderFilter.Q.setValueAtTime(1.1, now);
     this.retarderGain = ctx.createGain();
     this.retarderGain.gain.setValueAtTime(0, now);
-
-    this.retarderOsc.connect(retarderFilter);
-    retarderFilter.connect(this.retarderGain);
-    this.retarderGain.connect(this.masterGain);
-    this.retarderOsc.start(now);
+    this.enginePulseMix.connect(this.retarderFilter).connect(this.retarderGain).connect(this.masterGain);
 
     // 4. Dual-tone Himalayan air horn (Ab3 + C4)
     this.hornOscA = ctx.createOscillator();
@@ -263,7 +280,7 @@ export class ProceduralAudioEngine {
     this.rainSource.connect(this.rainFilter);
     this.rainFilter.connect(this.rainGain);
     this.rainGain.connect(this.masterGain);
-    this.rainSource.start(now);
+    this.rainSource.start(now, 0.71);
 
     // 8. Surface tire/water-crossing loop
     this.tireSource = ctx.createBufferSource();
@@ -281,74 +298,122 @@ export class ProceduralAudioEngine {
     this.tireSource.connect(this.tireFilter);
     this.tireFilter.connect(this.tireGain);
     this.tireGain.connect(this.masterGain);
-    this.tireSource.start(now);
+    this.tireSource.start(now, 1.37);
   }
 
-  public update(telemetry: VehicleTelemetry, weather: WeatherId, dtS = 0.016): void {
-    if (!this.ctx || !this.initialized) return;
+  private ensureFiringVoice(category: VehicleCategory, now: number, playbackRate: number): void {
+    if (!this.ctx || !this.enginePulseMix || this.firingVoice?.category === category) return;
+    const ctx = this.ctx;
+    let buffer = this.firingBuffers.get(category);
+    if (!buffer) {
+      const samples = buildDieselFiringTexture(category);
+      buffer = ctx.createBuffer(1, samples.length, FIRING_TEXTURE_RATE);
+      buffer.getChannelData(0).set(samples);
+      this.firingBuffers.set(category, buffer);
+    }
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    source.loop = true;
+    source.playbackRate.setValueAtTime(playbackRate, now);
+    const fade = ctx.createGain();
+    fade.gain.setValueAtTime(0, now);
+    fade.gain.setTargetAtTime(1, now, 0.017);
+    source.connect(fade).connect(this.enginePulseMix);
+    source.onended = () => {
+      source.disconnect();
+      fade.disconnect();
+      if (this.fadingFiringVoice?.source === source) this.fadingFiringVoice = null;
+      source.onended = null;
+    };
+    source.start(now);
+    const previous = this.firingVoice;
+    this.firingVoice = { category, source, fade };
+    if (previous) {
+      // A rapid sequence of swaps never piles up multiple crossfade tails.
+      this.fadingFiringVoice?.source.stop(now);
+      this.fadingFiringVoice = previous;
+      previous.fade.gain.setTargetAtTime(0, now, 0.011);
+      previous.source.stop(now + 0.075);
+    }
+  }
+
+  /** Vehicle spawn/loading must not sound like a sudden gear or brake change. */
+  public resetVehicleState(): void {
+    this.setHorn(false);
+    this.mechanicalEdges.reset();
+    this.lastHissAtS = -Infinity;
+    this.lastShiftAtS = -Infinity;
+    this.lastMixAtS = -Infinity;
+    this.pendingMixDtS = 0;
+    this.sputterPhase = 0;
+  }
+
+  public update(
+    telemetry: VehicleTelemetry,
+    weather: WeatherId,
+    dtS = 0.016,
+    camera: CameraMode = 'chase',
+  ): void {
+    // Sample real control edges on every simulation tick, even while the
+    // context/mix is muted or blocked, so unlocking never queues old sounds.
+    this.mechanicalEdges.update(telemetry);
+    this.setHorn(telemetry.hornActive);
+    if (!this.ctx || !this.initialized || this.ctx.state !== 'running') return;
     const now = this.ctx.currentTime;
+    const events = this.mechanicalEdges.output;
+    if (events.forwardShift) this.triggerGearShift(telemetry.category, camera);
+    if (events.airRelease > 0.025) this.triggerAirBrakeHiss(events.airRelease, camera);
+    this.pendingMixDtS += Number.isFinite(dtS) ? Math.max(0, Math.min(0.1, dtS)) : 0;
+    // One smoother target per audible frame, even if 120 Hz physics steps
+    // multiple times at the very same AudioContext timestamp.
+    if (now - this.lastMixAtS < 1 / 60) return;
+    this.lastMixAtS = now;
+    const dtMixS = Math.min(0.25, this.pendingMixDtS);
+    this.pendingMixDtS = 0;
 
-    const rpm = Math.max(550, Math.min(2800, telemetry.rpm));
-    const rpmNorm = (rpm - 550) / 2250;
-    const throttle = Math.max(0, Math.min(1, telemetry.throttle));
-    const speedAbs = Math.abs(telemetry.speedKmh);
-    const engineHealth = telemetry.damage.components.engine ?? 1;
+    const speedAbs = Number.isFinite(telemetry.speedKmh) ? Math.abs(telemetry.speedKmh) : 0;
+    updateDieselTargets(this.diesel, telemetry, camera);
+    const d = this.diesel;
 
-    // Engine misfire/sputter when engine health < 0.6
-    let sputterGate = 1.0;
-    let pitchJitter = 1.0;
-    if (engineHealth < 0.6) {
-      const severity = Math.min(1, (0.6 - engineHealth) / 0.55);
-      this.sputterPhase += dtS * (9 + severity * 14);
-      const pulse = Math.sin(this.sputterPhase) * Math.cos(this.sputterPhase * 1.7);
-      if (pulse < -0.25) {
-        sputterGate = 1 - severity * 0.72;
-        pitchJitter = 1 - severity * 0.14;
+    let sputter = 1;
+    let pitchJitter = 1;
+    if (d.engineHealth < 0.6) {
+      const severity = Math.min(1, (0.6 - d.engineHealth) / 0.55);
+      this.sputterPhase = (this.sputterPhase + dtMixS * (9 + severity * 14)) % (20 * Math.PI);
+      if (Math.sin(this.sputterPhase) * Math.cos(this.sputterPhase * 1.7) < -0.25) {
+        sputter = 1 - severity * 0.72;
+        pitchJitter = 1 - severity * 0.07;
       }
     }
 
-    const fundamentalHz = (19 + rpmNorm * 62) * pitchJitter;
-    this.engineSubOsc?.frequency.setTargetAtTime(fundamentalHz, now, 0.045);
-    this.engineHarmOsc?.frequency.setTargetAtTime(fundamentalHz * 2.02, now, 0.045);
+    const playbackRate = Math.max(0.23, d.crankRpm / FIRING_TEXTURE_RPM * pitchJitter);
+    this.ensureFiringVoice(telemetry.category, now, playbackRate);
+    this.firingVoice?.source.playbackRate.setTargetAtTime(playbackRate, now, 0.045);
+    this.engineSubOsc?.frequency.setTargetAtTime(d.blockHz * pitchJitter, now, 0.045);
+    this.engineFilter?.frequency.setTargetAtTime(d.cutoffHz, now, 0.065);
+    this.engineBlockResonance?.frequency.setTargetAtTime(d.blockResonanceHz, now, 0.065);
+    this.engineBlockResonance?.gain.setTargetAtTime(d.blockResonanceDb, now, 0.065);
+    this.engineExhaustResonance?.frequency.setTargetAtTime(d.exhaustResonanceHz, now, 0.065);
+    this.engineExhaustResonance?.gain.setTargetAtTime(d.exhaustResonanceDb, now, 0.065);
+    this.engineGain?.gain.setTargetAtTime(d.outputGain * sputter, now, 0.045);
+    this.enginePulseMix?.gain.setTargetAtTime(d.pulseBlend, now, 0.075);
+    this.engineBlockMix?.gain.setTargetAtTime(d.blockBlend, now, 0.075);
 
-    const engineCutoff = 115 + rpmNorm * 290 + throttle * 240;
-    this.engineFilter?.frequency.setTargetAtTime(engineCutoff, now, 0.05);
-    const engineVol = (0.16 + rpmNorm * 0.14 + throttle * 0.12) * sputterGate;
-    this.engineGain?.gain.setTargetAtTime(engineVol, now, 0.04);
-
-    // Turbo spool whistle
-    const boost = Math.max(0, rpmNorm * 0.75 + throttle * 0.55 - 0.25) * engineHealth;
-    const turboHz = 1350 + rpmNorm * 2350 + throttle * 650;
+    const turboHz = 1250 + d.rpmNorm * 2100 + d.turboSpool * 500;
     this.turboOsc?.frequency.setTargetAtTime(turboHz, now, 0.09);
     this.turboFilter?.frequency.setTargetAtTime(turboHz, now, 0.09);
-    this.turboGain?.gain.setTargetAtTime(Math.min(0.065, boost * 0.06), now, 0.08);
+    this.turboGain?.gain.setTargetAtTime(d.turboGain, now, 0.08);
 
-    // Exhaust retarder
-    const retarderOn = telemetry.retarderActive && speedAbs > 6 && throttle < 0.15;
-    this.retarderOsc?.frequency.setTargetAtTime(fundamentalHz * 1.45, now, 0.04);
-    this.retarderGain?.gain.setTargetAtTime(retarderOn ? 0.11 : 0, now, 0.05);
-
-    // Air-brake hiss on service brake release or handbrake toggle
-    const brakeReleased = this.prevBrake > 0.28 && telemetry.brake < 0.08;
-    const handbrakeChanged = this.prevHandbrake !== telemetry.handbrake;
-    if (brakeReleased || handbrakeChanged) {
-      this.triggerAirBrakeHiss(handbrakeChanged ? 0.9 : 0.65);
-    }
-    this.prevBrake = telemetry.brake;
-    this.prevHandbrake = telemetry.handbrake;
+    this.retarderFilter?.frequency.setTargetAtTime(160 + d.firingHz * 1.4, now, 0.05);
+    this.retarderGain?.gain.setTargetAtTime(d.retarderGain, now, 0.05);
 
     // Low-air pressure warning chime (< 65 PSI)
     if (telemetry.airPressurePsi < 65) {
-      this.chimePhase += dtS * 3.5;
+      this.chimePhase += dtMixS * 3.5;
       const beepOn = Math.sin(this.chimePhase * Math.PI) > 0.35;
       this.chimeGain?.gain.setTargetAtTime(beepOn ? 0.055 : 0, now, 0.015);
     } else {
       this.chimeGain?.gain.setTargetAtTime(0, now, 0.03);
-    }
-
-    // Horn sync
-    if (telemetry.hornActive !== this.hornActive) {
-      this.setHorn(telemetry.hornActive);
     }
 
     // Surface tire & water crossing loop
@@ -396,33 +461,63 @@ export class ProceduralAudioEngine {
     }
   }
 
-  public triggerAirBrakeHiss(intensity = 0.8): void {
-    if (!this.ctx || !this.initialized || !this.noiseBuffer || !this.masterGain) return;
-    const perfNow = performance.now();
-    if (perfNow - this.lastHissAtMs < 220) return;
-    this.lastHissAtMs = perfNow;
-
+  private triggerGearShift(category: VehicleTelemetry['category'], camera: CameraMode): void {
+    if (!this.ctx || !this.initialized || this.muted || !this.noiseBuffer || !this.masterGain) return;
     const now = this.ctx.currentTime;
+    if (now - this.lastShiftAtS < 0.20) return;
+    this.lastShiftAtS = now;
+    const click = this.ctx.createBufferSource();
+    click.buffer = this.noiseBuffer;
+    const filter = this.ctx.createBiquadFilter();
+    const rearCab = category === 'bus' && camera === 'cab';
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(rearCab ? 470 : 810, now);
+    filter.frequency.exponentialRampToValueAtTime(rearCab ? 210 : 315, now + 0.066);
+    filter.Q.setValueAtTime(1.65, now);
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.0008, now);
+    gain.gain.exponentialRampToValueAtTime(rearCab ? 0.055 : 0.095, now + 0.007);
+    gain.gain.exponentialRampToValueAtTime(0.004, now + 0.028);
+    gain.gain.exponentialRampToValueAtTime(rearCab ? 0.033 : 0.052, now + 0.04);
+    gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.083);
+    this.playMechanicalNoise(click, filter, gain, now, 0.09);
+  }
+
+  private triggerAirBrakeHiss(intensity: number, camera: CameraMode): void {
+    if (!this.ctx || !this.initialized || this.muted || !this.noiseBuffer || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    if (now - this.lastHissAtS < 0.22) return;
+    this.lastHissAtS = now;
+
     const src = this.ctx.createBufferSource();
     src.buffer = this.noiseBuffer;
 
     const filter = this.ctx.createBiquadFilter();
+    const enclosed = camera === 'cab' || camera === 'passenger';
     filter.type = 'bandpass';
-    filter.frequency.setValueAtTime(3200, now);
+    filter.frequency.setValueAtTime(enclosed ? 1900 : 2950, now);
+    filter.frequency.exponentialRampToValueAtTime(enclosed ? 850 : 1200, now + 0.29);
     filter.Q.setValueAtTime(0.9, now);
 
     const gain = this.ctx.createGain();
-    const peak = Math.max(0.05, Math.min(0.4, intensity * 0.28));
-    gain.gain.setValueAtTime(0.001, now);
-    gain.gain.exponentialRampToValueAtTime(peak, now + 0.02);
+    const peak = Math.max(0.001, Math.min(0.24, intensity * (enclosed ? 0.19 : 0.28)));
+    gain.gain.setValueAtTime(0.0008, now);
+    gain.gain.exponentialRampToValueAtTime(peak, now + 0.023);
     gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.34);
+    this.playMechanicalNoise(src, filter, gain, now, 0.36);
+  }
 
-    src.connect(filter);
-    filter.connect(gain);
-    gain.connect(this.masterGain);
-
+  private playMechanicalNoise(src: AudioBufferSourceNode, filter: BiquadFilterNode, gain: GainNode, now: number, seconds: number): void {
+    if (!this.masterGain) return;
+    src.connect(filter).connect(gain).connect(this.masterGain);
+    src.onended = () => {
+      src.disconnect();
+      filter.disconnect();
+      gain.disconnect();
+      src.onended = null;
+    };
     src.start(now);
-    src.stop(now + 0.36);
+    src.stop(now + seconds);
   }
 
   public triggerImpact(impulseNorm = 0.6): void {
@@ -499,8 +594,8 @@ export class ProceduralAudioEngine {
   }
 
   public setHorn(active: boolean): void {
+    if (!this.ctx || !this.initialized || !this.hornGain || active === this.hornActive) return;
     this.hornActive = active;
-    if (!this.ctx || !this.initialized || !this.hornGain) return;
     if (active && this.ctx.state === 'suspended') {
       void this.unlock();
     }
@@ -525,6 +620,8 @@ export class ProceduralAudioEngine {
   }
 
   public dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
     if (typeof window !== 'undefined') {
       window.removeEventListener('pointerdown', this.unlockHandlerBound);
       window.removeEventListener('keydown', this.unlockHandlerBound);
@@ -532,9 +629,8 @@ export class ProceduralAudioEngine {
     }
     try {
       this.engineSubOsc?.stop();
-      this.engineHarmOsc?.stop();
+      this.firingVoice?.source.stop();
       this.turboOsc?.stop();
-      this.retarderOsc?.stop();
       this.hornOscA?.stop();
       this.hornOscB?.stop();
       this.chimeOsc?.stop();
@@ -546,6 +642,9 @@ export class ProceduralAudioEngine {
       // Ignore already-stopped nodes on teardown
     }
     this.initialized = false;
+    this.firingVoice = null;
+    this.fadingFiringVoice = null;
+    this.firingBuffers.clear();
     this.ctx = null;
   }
 }

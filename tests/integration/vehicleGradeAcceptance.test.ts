@@ -165,7 +165,11 @@ describe.each(vehicles)('$id Havok driving acceptance', (spec) => {
       road.step(1, { brake: 1, actions: ['toggle_low_range'] });
       const launchPosition = road.vehicle.getWorldPosition().z;
       road.step(3, { throttle: 1 });
-      expect(road.vehicle.getTelemetry().gear).toBe(1);
+      const climbing = road.vehicle.getTelemetry();
+      expect(climbing.gear).toBe(1);
+      expect(climbing.powertrain.driveDemand).toBe(1);
+      expect(climbing.powertrain.combustionTorqueNm).toBeGreaterThan(spec.torqueNm * 0.45);
+      expect(climbing.powertrain.tractiveEngineTorqueNm).toBeGreaterThan(0);
       expect(road.alongRoadSpeed()).toBeGreaterThan(0.45);
       expect(road.vehicle.getWorldPosition().z - launchPosition).toBeGreaterThan(0.6);
     } finally {

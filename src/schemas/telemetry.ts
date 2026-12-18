@@ -15,12 +15,25 @@ export type RendererBackend = 'webgpu' | 'webgl2';
 export type CameraMode = 'chase' | 'cab' | 'hood' | 'orbit' | 'passenger' | 'wheel';
 export type TurnSignalState = 'none' | 'left' | 'right';
 
+/** Read-only measurements from the same step that applies drivetrain forces. */
+export interface VehiclePowertrainTelemetry {
+  readonly driveDemand: number;
+  readonly serviceBrakeDemand: number;
+  readonly combustionTorqueNm: number;
+  /** The traction-capped driven wheel force, expressed at the input shaft. */
+  readonly tractiveEngineTorqueNm: number;
+  /** Existing applied drivetrain retarder force expressed in equivalent shaft torque. */
+  readonly retarderEngineTorqueNm: number;
+  readonly ratedTorqueNm: number;
+}
+
 export interface VehicleTelemetry {
   vehicleId: string;
   category: VehicleCategory;
   driveHand: DriveHand;
   speedKmh: number;
   rpm: number;
+  powertrain: VehiclePowertrainTelemetry;
   gear: number;
   lowRange: boolean;
   diffLock: boolean;
