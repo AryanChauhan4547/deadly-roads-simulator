@@ -238,6 +238,7 @@ export class GameController {
   private lastCollisionImpulse = 0;
   private autoSaveTimerS = 0;
   private uiEmitTimerS = 0;
+  private simTick = 0;
   private latestLivingSnapshots: LivingWorldSnapshots = {
     aiVehicles: [],
     pedestrians: [],
@@ -424,12 +425,12 @@ export class GameController {
 
       this.perfGovernor = new PerformanceGovernor(engine, scene, backend);
       // Milestone 3 environment systems: tyre tracks, dust/spray, birds.
-      this.tyreTracks = new TyreTrackSystem(scene, { maxSegments: 900 });
+      this.tyreTracks = new TyreTrackSystem(scene, { maxSegments: 500 });
       this.dustSpray = new DustAndSpraySystem(scene, {
-        maxParticles: 700,
+        maxParticles: 400,
         quality: profile.particleMultiplier,
       });
-      this.ambientBirds = new AmbientBirds(scene, { count: 26 });
+      this.ambientBirds = new AmbientBirds(scene, { count: 14 });
       this.unsubs.push(
         this.originManager.onShift((shiftDelta) => {
           this.tyreTracks?.shiftBy(shiftDelta);
@@ -458,6 +459,15 @@ export class GameController {
       this.perfGovernor.setDynamicResolutionEnabled(true, {
         targetFrameMs: this.saveGame.mobileFpsMode === 30 ? 1000 / 30 : 1000 / 60,
       });
+      // Adaptive post ladder: sustained overload steps SSR->SSAO->bloom->
+      // mirrors off (resolution scaling in parallel) so a persisted laggy
+      // preset rescues itself in seconds; headroom steps back up slowly.
+      this.perfGovernor.onSustainedOverload = () => {
+        this.presetManager.setAdaptiveLevel(this.presetManager.getAdaptiveLevel() + 1);
+      };
+      this.perfGovernor.onSustainedHeadroom = () => {
+        this.presetManager.setAdaptiveLevel(this.presetManager.getAdaptiveLevel() - 1);
+      };
       this.perfGovernor.setPacingTargetMs(
         this.saveGame.mobileFpsMode === 30 ? 1000 / 30 : 1000 / 60,
       );
@@ -751,6 +761,12 @@ export class GameController {
     if (!this.engineManager || !this.vehiclePhysics || !this.vehicleBundle || !this.vehicleAnim) {
       return;
     }
+    // Physics runs 120 Hz; visual/AI/audio work only needs 60 Hz. Running
+    // animation, AI, weather and audio on every physics substep was a major
+    // CPU cost on integrated-GPU laptops (lag with low GPU load).
+    this.simTick++;
+    const visualTick = this.simTick % 2 === 0;
+    const visualDt = dt * 2;
 
     const worldPos = this.vehiclePhysics.getWorldPosition(this.originManager.getOriginOffset());
     const localPos = this.vehiclePhysics.getLocalPosition();
@@ -831,7 +847,7 @@ export class GameController {
     if (this.originManager.checkAndRebase(newLocalPos)) this.camSmoothedReady = false;
 
     // 4. Weather & rockfall simulation
-    this.weatherSystem.update(dt, newWorldPos, this.vehiclePhysics.getLocalPosition(), true);
+    if (visualTick) this.weatherSystem.update(visualDt, newWorldPos, this.vehiclePhysics.getLocalPosition(), true);
     const updatedWeather = this.weatherSystem.getWeatherState();
 
     // 5. Autonomous Living World AI (traffic, passing bays, rockfall reroutes, wildlife, dispatcher)
@@ -852,8 +868,8 @@ export class GameController {
       (newWorldPos.x - roadSample.worldPos.x) * roadSample.right.x +
       (newWorldPos.y - roadSample.worldPos.y) * roadSample.right.y +
       (newWorldPos.z - roadSample.worldPos.z) * roadSample.right.z;
-    this.latestLivingSnapshots = this.livingWorld.update({
-      dt,
+    if (visualTick) this.latestLivingSnapshots = this.livingWorld.update({
+      dt: visualDt,
       playerPose: {
         worldPos: newWorldPos,
         segmentId: roadSample.segmentId,
@@ -880,8 +896,8 @@ export class GameController {
       const wh = telemetry.damage.components[k] ?? 1;
       return wh < 0.5 ? (0.5 - wh) * 0.25 : 0;
     });
-    this.vehicleAnim.update(
-      dt,
+    if (visualTick) this.vehicleAnim.update(
+      visualDt,
       telemetry,
       this.vehiclePhysics.wheelAngles,
       this.vehiclePhysics.suspensionOffsets,
@@ -905,9 +921,9 @@ export class GameController {
       const wetness = this.weatherSystem.getWetness();
       const speedMps = telemetry.speedKmh / 3.6;
       this.tyreTracks?.setWetness(wetness);
-      this.tyreTracks?.update(dt, wheelContacts, headingRad, speedMps, telemetry.slipRatio ?? 0);
-      this.dustSpray?.update(dt, wheelContacts, headingRad, speedMps, wetness, telemetry.slipRatio ?? 0);
-      this.ambientBirds?.update(dt, newLocalPos);
+      if (visualTick) this.tyreTracks?.update(visualDt, wheelContacts, headingRad, speedMps, telemetry.slipRatio ?? 0);
+      if (visualTick) this.dustSpray?.update(visualDt, wheelContacts, headingRad, speedMps, wetness, telemetry.slipRatio ?? 0);
+      if (visualTick) this.ambientBirds?.update(visualDt, newLocalPos);
     }
 
     if (isGlbBundle(this.vehicleBundle)) {
@@ -927,7 +943,7 @@ export class GameController {
     this.prevBrakeActive = effectiveInput.brake > 0.05;
     this.prevHandbrake = telemetry.handbrake;
     this.audio.setHorn(telemetry.hornActive);
-    this.audio.update(telemetry, updatedWeather.weather, dt);
+    if (visualTick) this.audio.update(telemetry, updatedWeather.weather, visualDt);
 
     // 7. Recovery & Mission progression
     // Recovery dialog/immobilization gated off for now (Aryan, 2026-12-18:
@@ -990,7 +1006,7 @@ export class GameController {
     }
 
     this.uiEmitTimerS += dt;
-    if (this.uiEmitTimerS >= 0.08) {
+    if (this.uiEmitTimerS >= 0.125) {
       this.uiEmitTimerS = 0;
       this.emitUiState();
     }
@@ -1302,7 +1318,7 @@ export class GameController {
     if (!this.engineManager || !this.presetManager || !this.skySystem) return;
     this.shadowRegistryTimerS -= dtS;
     if (this.shadowRegistryTimerS > 0) return;
-    this.shadowRegistryTimerS = 0.5;
+    this.shadowRegistryTimerS = 1.0;
 
     const { scene } = this.engineManager;
     const profile = this.presetManager.getProfile();

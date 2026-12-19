@@ -4,6 +4,7 @@ import {
   type SaveGameV1,
 } from '../schemas/index.ts';
 import { IndexedDbStore } from './IndexedDbStore.ts';
+import { detectInitialPreset, probeRendererName } from '../engine/adaptiveQuality.ts';
 
 export const PRIMARY_SAVE_KEY = 'primary-save';
 
@@ -22,7 +23,17 @@ export class SaveManager {
     if (migrated) {
       return migrated;
     }
-    return createDefaultSaveGame();
+    const fresh = createDefaultSaveGame();
+    // First run: integrated-GPU/Safari starts at the smooth tier, not High.
+    if (typeof navigator !== 'undefined') {
+      fresh.selectedPreset = detectInitialPreset({
+        userAgent: navigator.userAgent,
+        renderer: probeRendererName(),
+        hardwareConcurrency: navigator.hardwareConcurrency,
+        deviceMemoryGb: (navigator as Navigator & { deviceMemory?: number }).deviceMemory,
+      });
+    }
+    return fresh;
   }
 
   public async save(state: SaveGameV1): Promise<SaveGameV1> {

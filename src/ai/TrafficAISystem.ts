@@ -76,13 +76,15 @@ export function computeImpactPush(params: {
   // Inelastic-ish shove: AI gains up to ~1.4x mass-ratio share of closing
   // speed; player sheds a proportional share. Capped so a tap nudges and
   // a full-speed hit genuinely shoves the AI back / off the edge.
-  const aiDeltaVMs = Math.min(9, closing * massRatio * 1.4);
-  const playerSpeedLossFrac = Math.min(0.6, closing > 0.5 ? (1 - massRatio) * 0.55 : 0);
+  const aiDeltaVMs = Math.min(12, closing * massRatio * 2.2 + (closing > 0.15 ? 0.8 : 0));
+  const playerSpeedLossFrac = Math.min(0.25, closing > 0.5 ? (1 - massRatio) * 0.3 : 0);
   return { aiDeltaVMs, playerSpeedLossFrac };
 }
 
 export function aiMassKg(role: string): number {
-  return role === 'bus' ? 10500 : role === 'truck' ? 8500 : role === 'tractor' ? 4200 : 1900;
+  // Aryan 2026-12-19: side vehicle weight very low — player easily shoves
+  // it back/side/off the cliff even at low speed.
+  return role === 'bus' ? 1200 : role === 'truck' ? 900 : role === 'tractor' ? 500 : 300;
 }
 
 /**
@@ -1143,9 +1145,10 @@ export class TrafficAISystem implements IAICollisionProbe {
       normalLat = Math.sign(latGapM) || 1;
       closing = (playerLatVel - agent.pushLatVelMs) * normalLat;
     }
-    if (closing < 0.4) {
+    if (closing < 0.15) {
       // Gentle contact: separate so vehicles never clip through each other.
-      agent.lateralOffsetM += (Math.sign(latGapM) || 1) * Math.min(0.05, penLat * 0.5);
+      agent.lateralOffsetM += (Math.sign(latGapM) || 1) * Math.min(0.2, penLat * 0.8);
+      agent.pushLatVelMs += (Math.sign(latGapM) || 1) * 0.6;
       return;
     }
     const { aiDeltaVMs, playerSpeedLossFrac } = computeImpactPush({

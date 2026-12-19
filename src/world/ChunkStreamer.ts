@@ -42,9 +42,9 @@ export class ChunkStreamer {
 
   constructor(builder: TerrainChunkBuilder, options: ChunkStreamerOptions = {}) {
     this.builder = builder;
-    this.activePhysicsRadiusM = options.activePhysicsRadiusM ?? 480;
-    this.midLodRadiusM = options.midLodRadiusM ?? 820;
-    this.vistaRadiusM = options.vistaRadiusM ?? 1300;
+    this.activePhysicsRadiusM = options.activePhysicsRadiusM ?? 360;
+    this.midLodRadiusM = options.midLodRadiusM ?? 480;
+    this.vistaRadiusM = options.vistaRadiusM ?? 700;
     this.vegetationDensity = ChunkStreamer.floorVegetationDensity(
       options.vegetationDensity ?? 0.85,
     );
@@ -58,7 +58,7 @@ export class ChunkStreamer {
    * or above the floor are untouched.
    */
   private static floorVegetationDensity(density: number): number {
-    return Math.max(0.5, Math.min(1.5, density));
+    return Math.max(0.3, Math.min(1.5, density));
   }
 
   public get activeChunkCount(): number {

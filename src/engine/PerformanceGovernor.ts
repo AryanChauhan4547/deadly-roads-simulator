@@ -31,9 +31,9 @@ export interface DynamicResolutionState {
   targetFrameMs: number;
 }
 
-const DYNAMIC_RESOLUTION_WARMUP_FRAMES = 10;
-const DYNAMIC_RESOLUTION_DOWNSCALE_COOLDOWN_S = 0.35;
-const DYNAMIC_RESOLUTION_UPSCALE_COOLDOWN_S = 2.5;
+const DYNAMIC_RESOLUTION_WARMUP_FRAMES = 3;
+const DYNAMIC_RESOLUTION_DOWNSCALE_COOLDOWN_S = 0.12;
+const DYNAMIC_RESOLUTION_UPSCALE_COOLDOWN_S = 4;
 
 export class PerformanceGovernor {
   private readonly engine: AbstractEngine;
@@ -63,7 +63,7 @@ export class PerformanceGovernor {
   private dynamicBaselineScaling = 1;
   private dynamicMaxScaling = 2;
   private dynamicMaxScalingRatio = 2.1;
-  private dynamicMaxScalingCap = 2.0;
+  private dynamicMaxScalingCap = 2.5;
   private dynamicLastAppliedScaling = 1;
   private dynamicTargetFrameMs = 1000 / 60;
   // Presented-frame pacing target (the FPS lock). Separate from the
@@ -74,6 +74,12 @@ export class PerformanceGovernor {
   private dynamicEmaFrameMs = 1000 / 60;
   private dynamicWarmupFrames = 0;
   private dynamicCooldownS = 0;
+  /** Fired (throttled) while EMA stays >30% over budget: step post ladder down. */
+  public onSustainedOverload: (() => void) | null = null;
+  /** Fired (throttled) while EMA is comfortably under budget: step ladder up. */
+  public onSustainedHeadroom: (() => void) | null = null;
+  private overloadCooldownS = 0;
+  private headroomS = 0;
 
   constructor(engine: AbstractEngine, scene: Scene, backend: RendererBackend) {
     this.engine = engine;
@@ -176,7 +182,7 @@ export class PerformanceGovernor {
       this.dynamicMaxScalingCap = max;
     } else {
       this.dynamicMaxScalingRatio = 2.1;
-      this.dynamicMaxScalingCap = 2.0;
+      this.dynamicMaxScalingCap = 2.5;
     }
     this.dynamicMaxScaling = Math.max(
       baseline,
@@ -250,8 +256,25 @@ export class PerformanceGovernor {
     // it cannot drop below the target — the upscale threshold therefore sits
     // just above target, with a wide hysteresis band and longer cooldown
     // than downscaling to avoid resolution oscillation.
-    this.dynamicEmaFrameMs += (frameMs - this.dynamicEmaFrameMs) * 0.05;
+    this.dynamicEmaFrameMs += (frameMs - this.dynamicEmaFrameMs) * 0.14;
     this.dynamicCooldownS = Math.max(0, this.dynamicCooldownS - frameMs / 1000);
+
+    this.overloadCooldownS = Math.max(0, this.overloadCooldownS - frameMs / 1000);
+    if (this.dynamicEmaFrameMs > this.dynamicTargetFrameMs * 1.3) {
+      this.headroomS = 0;
+      if (this.overloadCooldownS <= 0 && this.onSustainedOverload) {
+        this.onSustainedOverload();
+        this.overloadCooldownS = 1.2;
+      }
+    } else if (this.dynamicEmaFrameMs < this.dynamicTargetFrameMs * 1.02) {
+      this.headroomS += frameMs / 1000;
+      if (this.headroomS > 10 && this.onSustainedHeadroom) {
+        this.onSustainedHeadroom();
+        this.headroomS = 0;
+      }
+    } else {
+      this.headroomS = 0;
+    }
 
     if (this.dynamicWarmupFrames > 0) {
       this.dynamicWarmupFrames--;
@@ -267,7 +290,7 @@ export class PerformanceGovernor {
       // Severe overload (e.g. software rasterizer, thermal throttle): step
       // harder so resolution reaches a playable level in ~2 adjustments
       // instead of crawling there at 15% per cooldown.
-      const step = this.dynamicEmaFrameMs > this.dynamicTargetFrameMs * 1.6 ? 1.35 : this.dynamicEmaFrameMs > this.dynamicTargetFrameMs * 1.25 ? 1.22 : 1.12;
+      const step = this.dynamicEmaFrameMs > this.dynamicTargetFrameMs * 1.6 ? 1.5 : this.dynamicEmaFrameMs > this.dynamicTargetFrameMs * 1.25 ? 1.32 : 1.18;
       const next = Math.min(this.dynamicMaxScaling, current * step);
       this.dynamicLastAppliedScaling = next;
       this.engine.setHardwareScalingLevel(next);

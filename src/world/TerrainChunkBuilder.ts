@@ -471,7 +471,7 @@ export class TerrainChunkBuilder {
     const childMeshes: Mesh[] = [];
 
     // Spawn animated water-crossing ford meshes inside this chunk
-    if (lodLevel <= 1) {
+    if (lodLevel === 0) {
       for (const ford of this.heightField.getWaterCrossings()) {
         const fx = ford.centerWorldPos.x;
         const fz = ford.centerWorldPos.z;
@@ -495,7 +495,7 @@ export class TerrainChunkBuilder {
     // (LOD0 only) retaining wall, milestones, signage and prayer flags.
     // LOD2 vista chunks stay bare terrain; detail is a near-field feature.
     let unregisterShadowCasters: () => void = () => undefined;
-    if (lodLevel <= 1 && vegetationDensity > 0.01) {
+    if (lodLevel === 0 && vegetationDensity > 0.01) {
       const centerline = scanRoadCenterline(
         this.heightField,
         minX,

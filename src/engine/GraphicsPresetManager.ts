@@ -10,6 +10,7 @@ import { SSRRenderingPipeline } from '@babylonjs/core/PostProcesses/RenderPipeli
 import type { Scene } from '@babylonjs/core/scene';
 import type { GraphicsPreset } from '../schemas/index.ts';
 import type { EventBus } from './EventBus.ts';
+import { clampAdaptiveLevel, type AdaptiveQualityLevel } from './adaptiveQuality.ts';
 
 /** PCF filtering quality tier, mapped onto ShadowGenerator.QUALITY_* in applyPreset. */
 export type ShadowFilteringQuality = 'low' | 'medium' | 'high';
@@ -152,14 +153,14 @@ export const GRAPHICS_PRESET_PROFILES: Readonly<Record<GraphicsPreset, GraphicsP
   Medium: {
     preset: 'Medium',
     hardwareScalingLevel: 1.25,
-    maxDevicePixelRatio: 1.25,
+    maxDevicePixelRatio: 1.0,
     shadowsEnabled: true,
     shadowMapSize: 1024,
     // 2-cascade CSM: crisp near-field contact shadow, far cascade to 80 m.
     shadowCascadeCount: 2,
     shadowMaxDistanceM: 80,
     shadowFilteringQuality: 'medium',
-    vegetationDensity: 0.55,
+    vegetationDensity: 0.45,
     particleMultiplier: 0.6,
     mirrorRttEnabled: true,
     mirrorWidth: 256,
@@ -190,22 +191,22 @@ export const GRAPHICS_PRESET_PROFILES: Readonly<Record<GraphicsPreset, GraphicsP
     ssaoMaxZM: 75,
     ssaoBilateralSamples: 6,
     ssrEnabled: false,
-    shadowCasterBudget: 170,
+    shadowCasterBudget: 110,
   },
   High: {
     preset: 'High',
     hardwareScalingLevel: 1.0,
-    maxDevicePixelRatio: 1.5,
+    maxDevicePixelRatio: 1.25,
     shadowsEnabled: true,
-    shadowMapSize: 2048,
+    shadowMapSize: 1024,
     shadowCascadeCount: 2,
-    shadowMaxDistanceM: 110,
+    shadowMaxDistanceM: 90,
     shadowFilteringQuality: 'medium',
-    vegetationDensity: 0.85,
+    vegetationDensity: 0.65,
     particleMultiplier: 0.85,
     mirrorRttEnabled: true,
-    mirrorWidth: 384,
-    mirrorHeight: 256,
+    mirrorWidth: 256,
+    mirrorHeight: 192,
     mirrorStaggered: true,
     fxaaEnabled: true,
     pipelineSamples: 1,
@@ -225,14 +226,14 @@ export const GRAPHICS_PRESET_PROFILES: Readonly<Record<GraphicsPreset, GraphicsP
     environmentIntensity: 0.55,
     ssaoEnabled: true,
     ssaoRatio: 0.5,
-    ssaoSamples: 8,
+    ssaoSamples: 6,
     ssaoRadius: 1.35,
     ssaoStrength: 1.15,
     ssaoBase: 0.3,
     ssaoMaxZM: 95,
     ssaoBilateralSamples: 8,
     ssrEnabled: false,
-    shadowCasterBudget: 280,
+    shadowCasterBudget: 160,
   },
   Ultra: {
     preset: 'Ultra',
@@ -288,8 +289,8 @@ export const GRAPHICS_PRESET_PROFILES: Readonly<Record<GraphicsPreset, GraphicsP
     shadowCascadeCount: 2,
     shadowMaxDistanceM: 125,
     shadowFilteringQuality: 'medium',
-    vegetationDensity: 1.2,
-    particleMultiplier: 1.25,
+    vegetationDensity: 0.9,
+    particleMultiplier: 1.0,
     mirrorRttEnabled: true,
     mirrorWidth: 384,
     mirrorHeight: 288,
@@ -319,7 +320,7 @@ export const GRAPHICS_PRESET_PROFILES: Readonly<Record<GraphicsPreset, GraphicsP
     ssaoMaxZM: 90,
     ssaoBilateralSamples: 8,
     ssrEnabled: true,
-    shadowCasterBudget: 200,
+    shadowCasterBudget: 140,
   },
 };
 
@@ -388,6 +389,8 @@ interface PipelineSlot<T extends { dispose(): void }> {
 
 export class GraphicsPresetManager {
   private activePreset: GraphicsPreset;
+  private adaptiveLevel: AdaptiveQualityLevel = 0;
+  private lastTargets: PresetApplyTargets | null = null;
   private readonly defaultSlot: PipelineSlot<DefaultRenderingPipeline> = { pipeline: null, camera: null };
   private readonly ssaoSlot: PipelineSlot<SSAO2RenderingPipeline> = { pipeline: null, camera: null };
   private readonly ssrSlot: PipelineSlot<SSRRenderingPipeline> = { pipeline: null, camera: null };
@@ -408,7 +411,49 @@ export class GraphicsPresetManager {
   }
 
   public getProfile(preset: GraphicsPreset = this.activePreset): GraphicsPresetProfile {
-    return GRAPHICS_PRESET_PROFILES[preset];
+    const base = GRAPHICS_PRESET_PROFILES[preset];
+    if (preset !== this.activePreset || this.adaptiveLevel === 0) return base;
+    return GraphicsPresetManager.applyAdaptiveLadder(base, this.adaptiveLevel);
+  }
+
+  public getAdaptiveLevel(): AdaptiveQualityLevel { return this.adaptiveLevel; }
+
+  /**
+   * Emergency post/shadow ladder driven by PerformanceGovernor overload:
+   * 1 SSR off, 2 +SSAO off (kills prepass geometry pass), 3 +bloom/sharpen
+   * off & shadow casters halved, 4 +mirrors off & minimal casters.
+   * Resolution scaling runs in parallel; together they rescue a persisted
+   * laggy preset (e.g. Cinematic on integrated GPU) within seconds.
+   */
+  public setAdaptiveLevel(level: number): AdaptiveQualityLevel {
+    const next = clampAdaptiveLevel(level);
+    if (next === this.adaptiveLevel) return next;
+    this.adaptiveLevel = next;
+    if (this.lastTargets) {
+      const profile = this.getProfile();
+      this.applyImageProcessing(this.lastTargets.scene, profile);
+      this.syncPipelines(this.lastTargets.scene, profile);
+    }
+    return next;
+  }
+
+  static applyAdaptiveLadder(base: GraphicsPresetProfile, level: AdaptiveQualityLevel): GraphicsPresetProfile {
+    if (level === 0) return base;
+    const p = { ...base };
+    if (level >= 1) p.ssrEnabled = false;
+    if (level >= 2) { p.ssaoEnabled = false; p.ssaoStrength = 0; }
+    if (level >= 3) {
+      p.bloomEnabled = false; p.sharpenEnabled = false;
+      p.shadowCasterBudget = Math.min(p.shadowCasterBudget, 70);
+      p.shadowMaxDistanceM = Math.min(p.shadowMaxDistanceM, 70);
+      p.particleMultiplier *= 0.6;
+    }
+    if (level >= 4) {
+      p.mirrorRttEnabled = false;
+      p.shadowCasterBudget = Math.min(p.shadowCasterBudget, 35);
+      p.vegetationDensity *= 0.7;
+    }
+    return p;
   }
 
   public getPostProcessState(): PostProcessState {
@@ -423,6 +468,8 @@ export class GraphicsPresetManager {
 
   public applyPreset(preset: GraphicsPreset, targets?: PresetApplyTargets): GraphicsPresetProfile {
     this.activePreset = preset;
+    this.adaptiveLevel = 0;
+    if (targets) this.lastTargets = targets;
     const profile = GRAPHICS_PRESET_PROFILES[preset];
 
     if (targets) {
@@ -465,7 +512,7 @@ export class GraphicsPresetManager {
    */
   public refreshPipelineCamera(scene: Scene): void {
     this.watchActiveCamera(scene);
-    this.syncPipelines(scene, GRAPHICS_PRESET_PROFILES[this.activePreset]);
+    this.syncPipelines(scene, this.getProfile());
   }
 
   public dispose(): void {
@@ -522,7 +569,7 @@ export class GraphicsPresetManager {
       // The pipelines only reset autoClear on camera change; they do not move
       // their post processes to the new camera. Do that here so a camera
       // created/swapped after applyPreset still gets post processing.
-      this.syncPipelines(scene, GRAPHICS_PRESET_PROFILES[this.activePreset]);
+      this.syncPipelines(scene, this.getProfile());
     });
   }
 
