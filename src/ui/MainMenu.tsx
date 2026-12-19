@@ -11,6 +11,7 @@ import type {
 import { LEVELS, resolveSelectedLevel, selectLevelAndReload } from '../world/LevelCatalog.ts';
 import { generateLevelRoadGraph } from '../world/LevelRouteGenerator.ts';
 import { computeDriverProgression } from './progression.ts';
+import { APP_VERSION } from '../version.ts';
 
 const WEATHER_LABELS: Record<WeatherId, string> = {
   clear: 'Clear',
@@ -117,6 +118,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
 
   return (
     <div className="dr-menu-overlay" role="dialog" aria-modal="true" aria-label="Main Menu">
+      <div className="dr-version-marker" data-testid="app-version">{APP_VERSION}</div>
       <div className="dr-menu-shell">
         <header className="dr-menu-header">
           <div className="dr-menu-kicker">

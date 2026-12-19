@@ -1462,3 +1462,31 @@ body { position: fixed; inset: 0; touch-action: none; -webkit-touch-callout: non
   .dr-hud-metric-label { font-size: 9px; }
   .dr-touch-utility-strip { justify-content: flex-start; }
 }
+
+/* Build marker: lets the player confirm the latest build is running
+   (stale service-worker cache check). Small, corner, safe-area aware. */
+.dr-version-marker {
+  position: fixed;
+  top: max(6px, env(safe-area-inset-top));
+  left: max(8px, env(safe-area-inset-left));
+  z-index: 60;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: rgba(243, 244, 246, 0.75);
+  background: rgba(11, 13, 16, 0.45);
+  padding: 2px 7px;
+  border-radius: 999px;
+  pointer-events: none;
+}
+.dr-version-marker-touch {
+  position: absolute;
+  top: auto;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: max(4px, env(safe-area-inset-bottom));
+}
+
+.dr-throttle-bar{display:block;height:6px;margin-top:6px;border-radius:3px;background:#9ae66e;transform-origin:left;transition:transform .08s linear}
+.dr-touch-wheel{width:132px;height:132px}
+.dr-touch-wheel .dr-touch-slider-knob{width:76px;height:76px;font-size:15px}

@@ -58,3 +58,48 @@ export function probeRendererName(): string | null {
     return null;
   }
 }
+
+/**
+ * Phone-tier scene budgets (round-2 mobile fix). The Low preset alone
+ * still drew ~780 draw calls at an iPhone viewport — chunk vista radius,
+ * shadow casters and AI fleet size were desktop-sized. These budgets
+ * apply only on detected phones; desktop presets are untouched.
+ */
+export interface MobileTierBudgets {
+  isMobile: boolean;
+  activePhysicsRadiusM: number;
+  midLodRadiusM: number;
+  vistaRadiusM: number;
+  /** Cap applied on top of the preset's shadowCasterBudget. */
+  shadowCasterCap: number;
+  trafficCount: number;
+  /** Floor ChunkStreamer may clamp vegetation density to. */
+  vegetationFloor: number;
+}
+
+export function resolveMobileTierBudgets(env: {
+  userAgent: string;
+  maxTouchPoints?: number;
+  screenWidth?: number;
+}): MobileTierBudgets {
+  if (!isMobileDevice(env)) {
+    return {
+      isMobile: false,
+      activePhysicsRadiusM: 360,
+      midLodRadiusM: 480,
+      vistaRadiusM: 700,
+      shadowCasterCap: Number.POSITIVE_INFINITY,
+      trafficCount: 5,
+      vegetationFloor: 0.3,
+    };
+  }
+  return {
+    isMobile: true,
+    activePhysicsRadiusM: 300,
+    midLodRadiusM: 400,
+    vistaRadiusM: 540,
+    shadowCasterCap: 20,
+    trafficCount: 3,
+    vegetationFloor: 0.12,
+  };
+}

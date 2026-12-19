@@ -79,3 +79,6 @@ M6 (2026-12-18): graphics/environment only — lighting/sky/fog, terrain splat s
 
 ## M7 defect fixes (2026-12-18)
 See docs/graphics-overhaul/MILESTONE7_REPORT.md. Typecheck clean, 97/97 tests, build pass, browser QA zero errors, FPS badge real changing number. SwiftShader ≠ Mac GPU.
+
+## Mobile fix round 2 — v0.9.3 (2026-12-19)
+Aryan iPhone retest failed round 1. Root causes: touch input zeroed every React render (inline callback + effect cleanup) killing held GAS; physics substep cap 4 dilated sim below 30 FPS; SW never reloaded page on update (stale build) + absolute manifest paths broken under Pages subpath; ~780 draw calls (truck 199/AI 156/wild 60). Fixes: stable touch callback, substep cap 12, manual SW registration with reload-once + 60 s update poll, relative manifest, v0.9.3 marker, phone-tier budgets (vista 540 m, AI 3, shadow cap 20, interior/detail/distance culling). Draws 778→353 landscape QA (SwiftShader, not iPhone GPU), GAS 0.2→10.3 km/h + 37 m in 6 s sim, 440/440 tests, E2E not run. Details: graphics-overhaul/MOBILE_FIX.md round 2. Next: Aryan iPhone retest (refresh once, check v0.9.3 marker, HUD FPS).

@@ -1,7 +1,21 @@
 import type { MobileFpsMode } from '../schemas/index.ts';
 
 export const FIXED_DT = 1 / 120;
-export const MAX_SUBSTEPS_PER_FRAME = 4;
+/**
+ * Hard cap on 120 Hz physics substeps per rendered frame. Was 4, which
+ * silently dilated simulation time below 30 FPS (at 15 FPS the vehicle
+ * moved at half real speed — on a phone GAS felt dead). 12 keeps the sim
+ * in real time down to 10 FPS (rawDt is clamped to 0.1 s); a normal
+ * 60 FPS frame still runs exactly 2 substeps, so desktop behaviour and
+ * deterministic stepping are unchanged.
+ */
+export const MAX_SUBSTEPS_PER_FRAME = 12;
+
+/** Substeps needed to keep sim time == real time for one frame. */
+export function substepsForFrame(rawDtS: number): number {
+  const clamped = Math.min(0.1, Math.max(0, rawDtS));
+  return Math.min(MAX_SUBSTEPS_PER_FRAME, Math.ceil(clamped / FIXED_DT));
+}
 
 export type FixedTickCallback = (fixedDt: number) => void;
 export type FrameRenderCallback = (frameMs: number, physicsStepMs: number) => void;

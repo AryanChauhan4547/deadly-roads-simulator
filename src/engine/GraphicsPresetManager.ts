@@ -105,8 +105,10 @@ export interface GraphicsPresetProfile {
 export const GRAPHICS_PRESET_PROFILES: Readonly<Record<GraphicsPreset, GraphicsPresetProfile>> = {
   Low: {
     preset: 'Low',
-    hardwareScalingLevel: 1.333,
-    maxDevicePixelRatio: 1.0,
+    // Mobile blur fix: was 1.333/1.0 = 0.75 effective on iPhone (blurry).
+    // Now 1.5 effective Retina-sharp; governor ladder cuts post/draws first.
+    hardwareScalingLevel: 1.0,
+    maxDevicePixelRatio: 1.5,
     // M6: Low keeps a real (single-cascade, 512px, short-range) shadow so
     // the vehicle stays grounded; one small depth pass over <=70 casters
     // is far cheaper than the washed, shadowless look it replaces.
@@ -133,7 +135,7 @@ export const GRAPHICS_PRESET_PROFILES: Readonly<Record<GraphicsPreset, GraphicsP
     contrast: 1.04,
     saturation: 7,
     sharpenEnabled: true,
-    sharpenEdgeAmount: 0.42,
+    sharpenEdgeAmount: 0.55,
     vignetteEnabled: false,
     vignetteWeight: 0,
     chromaticAberrationEnabled: false,

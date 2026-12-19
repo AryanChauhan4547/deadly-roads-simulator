@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { BootStage } from './game/bootStages.ts';
+import type { TouchInputState } from './engine/InputManager.ts';
 import { ExpeditionBoot } from './ui/ExpeditionBoot.tsx';
 import { MISSIONS_CATALOG } from './missions/MissionManager.ts';
 import { RECOVERY_DIALOG_ENABLED } from './game/featureFlags.ts';
@@ -163,6 +164,12 @@ export const App: React.FC = () => {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [garageOpen, settingsOpen, recoveryOpen, uiState, closeGarage]);
 
+  // Stable identity: MobileTouchControls zeroes input on effect cleanup,
+  // so a fresh inline callback per render killed held GAS within ~150 ms.
+  const handleTouchInput = useCallback((t: TouchInputState) => {
+    controllerRef.current?.setTouchInput(t);
+  }, []);
+
   const handleInstallPwa = useCallback(async () => {
     if (!installPrompt) return;
     await installPrompt.prompt();
@@ -246,7 +253,7 @@ export const App: React.FC = () => {
                   handbrakeActive={uiState.debugSnapshot.vehicle.handbrake}
                   headlightsActive={uiState.debugSnapshot.vehicle.headlights}
                   cameraMode={uiState.debugSnapshot.cameraMode}
-                  onTouchInput={(t) => ctrl?.setTouchInput(t)}
+                  onTouchInput={handleTouchInput}
                   onToggleHandbrake={() => ctrl?.triggerDiscreteAction('toggle_handbrake')}
                   onToggleHeadlights={() => ctrl?.triggerDiscreteAction('toggle_headlights')}
                   onCycleCamera={() => ctrl?.cycleCameraMode()}

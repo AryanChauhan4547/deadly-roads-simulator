@@ -58,6 +58,7 @@ import {
   type WeatherId,
 } from '../schemas/index.ts';
 import { SaveManager } from '../storage/index.ts';
+import { resolveMobileTierBudgets, type MobileTierBudgets } from '../engine/adaptiveQuality.ts';
 import {
   VehicleAnimationController,
   VehicleDeformationSystem,
@@ -110,12 +111,15 @@ export const VEHICLES_CATALOG: VehicleSpec[] = [
 ];
 export const ECONOMY_CONFIG: EconomyConfigSpec = economyJson as EconomyConfigSpec;
 
+// N+1 fix: catalog lookups were linear .find() over 152 vehicles per call;
+// index once into Maps (O(1) thereafter).
+const VEHICLE_BY_ID = new Map(VEHICLES_CATALOG.map((v) => [v.id, v]));
+const FLEET_BY_ID = new Map(FLEET_CATALOG.map((v) => [v.id, v]));
 export function getVehicleSpecById(id: string): VehicleSpec {
-  return VEHICLES_CATALOG.find((v) => v.id === id) ?? VEHICLES_CATALOG[0];
+  return VEHICLE_BY_ID.get(id) ?? VEHICLES_CATALOG[0];
 }
-
 export function getFleetVehicleById(id: string): FleetVehicle | null {
-  return FLEET_CATALOG.find((v) => v.id === id) ?? null;
+  return FLEET_BY_ID.get(id) ?? null;
 }
 
 export interface MinimapData {
@@ -232,6 +236,11 @@ export class GameController {
   private initialized = false;
   private disposed = false;
 
+  private readonly mobileTier: MobileTierBudgets = resolveMobileTierBudgets({
+    userAgent: typeof navigator !== 'undefined' ? navigator.userAgent : '',
+    maxTouchPoints: typeof navigator !== 'undefined' ? navigator.maxTouchPoints : 0,
+    screenWidth: typeof window !== 'undefined' ? Math.min(window.screen.width, window.screen.height) : undefined,
+  });
   private inputOverride: Partial<{ throttle: number; brake: number; steer: number }> | null = null;
   private prevHandbrake = false;
   private prevBrakeActive = false;
@@ -397,6 +406,10 @@ export class GameController {
 
       this.chunkStreamer = new ChunkStreamer(this.chunkBuilder, {
         vegetationDensity: profile.vegetationDensity,
+        activePhysicsRadiusM: this.mobileTier.activePhysicsRadiusM,
+        midLodRadiusM: this.mobileTier.midLodRadiusM,
+        vistaRadiusM: this.mobileTier.vistaRadiusM,
+        vegetationFloor: this.mobileTier.vegetationFloor,
       });
 
       this.skySystem = new SkyAndDayNightSystem(scene, this.saveGame.selectedPreset);
@@ -488,6 +501,8 @@ export class GameController {
 
       this.onInitProgress?.('Waking the living world', 6 / 8);
       this.livingWorld = new LivingWorldEngine({
+        trafficCount: this.mobileTier.trafficCount,
+        ambientLifeScale: this.mobileTier.isMobile ? 0.5 : 1,
         scene,
         roadGraph: this.roadGraph,
         eventBus: this.eventBus,
@@ -1327,6 +1342,39 @@ export class GameController {
    * AI vehicles/pedestrians/wildlife, generic props) and freezes static
    * chunk meshes' world matrices. Player casters are handled at spawn.
    */
+  /**
+   * Phone-tier draw-call culling (1 Hz): the player truck alone was ~199
+   * active meshes and AI/ped/wildlife ~248 at an iPhone viewport. Hide
+   * cab interior outside cab/passenger cameras, sub-32 cm player detail,
+   * and AI/ped/wildlife detail or anything beyond 150 m. Desktop untouched.
+   */
+  private applyPhoneDetailCulling(playerPos: Vector3): void {
+    const scene = this.engineManager?.scene;
+    if (!scene) return;
+    const showInterior = this.cameraMode === 'cab' || this.cameraMode === 'passenger';
+    const interior = new Set<AbstractMesh>(
+      this.vehicleBundle?.driverRig.interiorRoot.getChildMeshes(false) ?? [],
+    );
+    for (const mesh of scene.meshes) {
+      if (mesh.isDisposed()) continue;
+      if (this.playerMeshSet.has(mesh)) {
+        if (interior.has(mesh)) {
+          mesh.setEnabled(showInterior);
+          continue;
+        }
+        const d = mesh.getBoundingInfo().boundingSphere.radiusWorld * 2;
+        if (d < 0.32 && !/wheel|mirror|steer|light|lamp/i.test(mesh.name)) mesh.setEnabled(false);
+        continue;
+      }
+      if (/^(ai|ped|wild)[-_]/i.test(mesh.name)) {
+        const sphere = mesh.getBoundingInfo().boundingSphere;
+        const dist = Vector3.Distance(sphere.centerWorld, playerPos) - sphere.radiusWorld;
+        const d = sphere.radiusWorld * 2;
+        mesh.setEnabled(dist <= 150 && d >= 0.4);
+      }
+    }
+  }
+
   private updateShadowAndStaticRegistry(dtS: number): void {
     if (!this.engineManager || !this.presetManager || !this.skySystem) return;
     this.shadowRegistryTimerS -= dtS;
@@ -1339,6 +1387,8 @@ export class GameController {
     const playerPos = this.vehicleBundle?.chassisRoot.getAbsolutePosition() ?? this.camera?.position;
     const wantCasters = profile.shadowsEnabled && profile.shadowCasterBudget > 0 && !!playerPos;
     const includeSmallProps = preset === 'Ultra' || preset === 'Cinematic';
+
+    if (this.mobileTier.isMobile && playerPos) this.applyPhoneDetailCulling(playerPos);
 
     const candidates: Array<{ mesh: AbstractMesh; score: number }> = [];
     for (const mesh of scene.meshes) {
@@ -1376,7 +1426,8 @@ export class GameController {
 
     candidates.sort((a, b) => a.score - b.score);
     const desired = new Set<AbstractMesh>();
-    for (let i = 0; i < Math.min(candidates.length, profile.shadowCasterBudget); i++) {
+    const casterBudget = Math.min(profile.shadowCasterBudget, this.mobileTier.shadowCasterCap);
+    for (let i = 0; i < Math.min(candidates.length, casterBudget); i++) {
       desired.add(candidates[i].mesh);
     }
     for (const mesh of [...this.worldShadowCasters]) {
@@ -1642,6 +1693,18 @@ export class GameController {
         this.camSmoothedReady = false;
         this.updateCamera(0.016, true);
         this.emitUiState();
+      },
+      getRenderStats: () => {
+        const scene = this.engineManager?.scene;
+        if (!scene) return { totalMeshes: 0, activeMeshes: 0, byPrefix: {} };
+        const active = scene.getActiveMeshes();
+        const byPrefix: Record<string, number> = {};
+        for (let i = 0; i < active.length; i++) {
+          const name = active.data[i].name;
+          const prefix = name.split(/[_\-0-9]/)[0] || name;
+          byPrefix[prefix] = (byPrefix[prefix] ?? 0) + 1;
+        }
+        return { totalMeshes: scene.meshes.length, activeMeshes: active.length, byPrefix };
       },
       advanceSimulationForTest: (seconds) => {
         const wasPaused = this.paused;

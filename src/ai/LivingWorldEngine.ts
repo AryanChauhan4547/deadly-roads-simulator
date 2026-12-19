@@ -31,6 +31,8 @@ export interface LivingWorldEngineOptions {
   config?: AIConfigSpec;
   rockfallZones?: readonly RockfallZoneSpec[];
   trafficCount?: number;
+  /** Scales pedestrians-per-village + wildlife count (phones: 0.5). */
+  ambientLifeScale?: number;
   initialOriginOffset?: Vec3;
   onPlayerImpact?: (ev: PlayerImpactEvent) => void;
 }
@@ -80,7 +82,13 @@ export class LivingWorldEngine implements IAICollisionProbe {
   public readonly dispatcher: ScriptedDispatcherSystem;
 
   constructor(options: LivingWorldEngineOptions) {
-    const config = options.config ?? DEFAULT_AI_CONFIG;
+    const baseConfig = options.config ?? DEFAULT_AI_CONFIG;
+    const scale = options.ambientLifeScale ?? 1;
+    const config: AIConfigSpec = scale === 1 ? baseConfig : {
+      ...baseConfig,
+      pedestriansPerVillage: Math.max(1, Math.round(baseConfig.pedestriansPerVillage * scale)),
+      wildlifeCount: Math.max(2, Math.round(baseConfig.wildlifeCount * scale)),
+    };
     const rockfallZones = options.rockfallZones ?? DEFAULT_WEATHER_CATALOG.rockfallZones;
 
     this.negotiator = new PassingBayNegotiator(

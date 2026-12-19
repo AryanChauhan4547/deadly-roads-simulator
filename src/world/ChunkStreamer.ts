@@ -11,6 +11,8 @@ export interface ChunkStreamerOptions {
   midLodRadiusM?: number;
   vistaRadiusM?: number;
   vegetationDensity?: number;
+  /** Lowest density clamp; phones pass a lower floor than desktop. */
+  vegetationFloor?: number;
 }
 
 /**
@@ -25,6 +27,7 @@ export class ChunkStreamer {
   private readonly midLodRadiusM: number;
   private readonly vistaRadiusM: number;
   private vegetationDensity: number;
+  private readonly vegetationFloor: number;
   private cachedVertexCount = 0;
   private pendingTask?: ReturnType<typeof setTimeout>;
   private settledAt?: Vec3;
@@ -45,7 +48,8 @@ export class ChunkStreamer {
     this.activePhysicsRadiusM = options.activePhysicsRadiusM ?? 360;
     this.midLodRadiusM = options.midLodRadiusM ?? 480;
     this.vistaRadiusM = options.vistaRadiusM ?? 700;
-    this.vegetationDensity = ChunkStreamer.floorVegetationDensity(
+    this.vegetationFloor = options.vegetationFloor ?? 0.3;
+    this.vegetationDensity = this.floorVegetationDensity(
       options.vegetationDensity ?? 0.85,
     );
   }
@@ -57,8 +61,8 @@ export class ChunkStreamer {
    * near-field cover is worth more than the saved instances. Presets at
    * or above the floor are untouched.
    */
-  private static floorVegetationDensity(density: number): number {
-    return Math.max(0.3, Math.min(1.5, density));
+  private floorVegetationDensity(density: number): number {
+    return Math.max(this.vegetationFloor, Math.min(1.5, density));
   }
 
   public get activeChunkCount(): number {
@@ -86,7 +90,7 @@ export class ChunkStreamer {
   }
 
   public setVegetationDensity(density: number, rebuildLoaded = false): void {
-    const clamped = ChunkStreamer.floorVegetationDensity(density);
+    const clamped = this.floorVegetationDensity(density);
     if (Math.abs(clamped - this.vegetationDensity) < 0.02) return;
     this.vegetationDensity = clamped;
     if (rebuildLoaded) {

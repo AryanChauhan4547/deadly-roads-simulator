@@ -138,4 +138,6 @@ export interface DeadlyRoadsDebugAPI {
   ): void;
   placeVehicleForTest(segmentId: string, sNorm: number, lateralOffsetM?: number): void;
   advanceSimulationForTest(seconds: number): void;
+  /** Active-mesh breakdown by name prefix (draw-call audit). */
+  getRenderStats(): { totalMeshes: number; activeMeshes: number; byPrefix: Record<string, number> };
 }
