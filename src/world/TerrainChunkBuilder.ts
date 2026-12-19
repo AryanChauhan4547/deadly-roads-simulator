@@ -8,7 +8,7 @@ import { PhysicsMotionType } from '@babylonjs/core/Physics/v2/IPhysicsEnginePlug
 import { PhysicsBody } from '@babylonjs/core/Physics/v2/physicsBody';
 import { PhysicsShapeMesh } from '@babylonjs/core/Physics/v2/physicsShape';
 import type { Scene } from '@babylonjs/core/scene';
-import type { TerrainChunkSpec, Vec3 } from '../schemas/index.ts';
+import type { LevelSpec, TerrainChunkSpec, Vec3 } from '../schemas/index.ts';
 import type { FloatingOriginManager } from './FloatingOriginManager.ts';
 import {
   fbm2D,
@@ -18,8 +18,11 @@ import {
 } from './MountainHeightField.ts';
 import type { ProceduralPBRMaterials } from './ProceduralPBRMaterials.ts';
 import { buildOpeningPineCanopy, useOpeningPineCanopy } from './OpeningPineCanopy.ts';
+import { getLevelById } from './LevelCatalog.ts';
 import {
+  broadleafCanopyMesh,
   buildRoadsideDetail,
+  cactusMesh,
   buildWaterCrossingDetail,
   displacedRockMesh,
   grassTuftMesh,
@@ -80,17 +83,23 @@ export class TerrainChunkBuilder {
   private readonly heightField: MountainHeightField;
   private readonly materials: ProceduralPBRMaterials;
   private readonly originManager: FloatingOriginManager;
+  /** Active level environment (M8); defaults to the Himalayan level. */
+  private readonly level: LevelSpec;
+  private readonly baseElevationM: number;
 
   constructor(
     scene: Scene,
     heightField: MountainHeightField,
     materials: ProceduralPBRMaterials,
     originManager: FloatingOriginManager,
+    level: LevelSpec = getLevelById('himalayan-pass'),
   ) {
     this.scene = scene;
     this.heightField = heightField;
     this.materials = materials;
     this.originManager = originManager;
+    this.level = level;
+    this.baseElevationM = heightField.getRouteStart()?.y ?? level.route.baseElevationM;
   }
 
   public getWaterCrossingDepth(worldPos: Vec3): WaterQueryResult {
@@ -172,10 +181,11 @@ export class TerrainChunkBuilder {
             : clamp01(wobbledDist / 2.4);
           const shoulderFade = 1 - shoulderT * shoulderT * (3 - 2 * shoulderT);
 
+          const pal = this.level.palette;
           if (info.surface === 'mud') {
-            r = 0.34 + meso * 0.03;
-            g = 0.225 + meso * 0.022;
-            b = 0.14 + meso * 0.012;
+            r = pal.roadMud[0] + meso * 0.03;
+            g = pal.roadMud[1] + meso * 0.022;
+            b = pal.roadMud[2] + meso * 0.012;
             const rutDark = 1 - rutBand * 0.52; // wet, churned wheel lines
             r *= rutDark;
             g *= rutDark;
@@ -185,17 +195,17 @@ export class TerrainChunkBuilder {
             g = 0.3 + meso * 0.02;
             b = 0.33 + meso * 0.02;
           } else if (info.surface === 'tarmac') {
-            r = 0.24 + meso * 0.015;
-            g = 0.24 + meso * 0.015;
-            b = 0.25 + meso * 0.015;
+            r = pal.roadTarmac[0] + meso * 0.015;
+            g = pal.roadTarmac[1] + meso * 0.015;
+            b = pal.roadTarmac[2] + meso * 0.015;
             const edgeLine = Math.exp(-Math.pow((depthFromEdge - 0.38) / 0.13, 2));
             r += edgeLine * 0.3; // worn painted edge line
             g += edgeLine * 0.29;
             b += edgeLine * 0.24;
           } else if (info.surface === 'rock') {
-            r = 0.46 + meso * 0.035;
-            g = 0.42 + meso * 0.03;
-            b = 0.355 + meso * 0.025;
+            r = pal.roadGravel[0] * 0.8 + meso * 0.035;
+            g = pal.roadGravel[1] * 0.92 + meso * 0.03;
+            b = pal.roadGravel[2] * 1.08 + meso * 0.025;
             const rutDark = 1 - rutBand * 0.3;
             r *= rutDark;
             g *= rutDark;
@@ -203,9 +213,9 @@ export class TerrainChunkBuilder {
           } else {
             // gravel: saturated warm ochre (M6; was pale beige 0.57/0.49/
             // 0.38 which washed to cream under sun+ACES), dark wheel ruts.
-            r = 0.6 + meso * 0.045 + macro * 0.03;
-            g = 0.455 + meso * 0.035 + macro * 0.02;
-            b = 0.3 + meso * 0.022;
+            r = pal.roadGravel[0] + meso * 0.045 + macro * 0.03;
+            g = pal.roadGravel[1] + meso * 0.035 + macro * 0.02;
+            b = pal.roadGravel[2] + meso * 0.022;
             const rutDark = 1 - rutBand * 0.5;
             r *= rutDark;
             g *= rutDark * 0.97;
@@ -224,9 +234,10 @@ export class TerrainChunkBuilder {
             // Shoulder apron grading into terrain tones by 2.4 m: dark
             // damp ditch soil on the inner (cut) side, ochre scree berm
             // on the cliff side with a pale loose-gravel ridge ~0.4 m out.
-            const apronR = innerSide ? 0.235 : 0.35;
-            const apronG = innerSide ? 0.215 : 0.315;
-            const apronB = innerSide ? 0.16 : 0.255;
+            const apron = innerSide ? pal.shoulderInner : pal.shoulderOuter;
+            const apronR = apron[0];
+            const apronG = apron[1];
+            const apronB = apron[2];
             r = lerp(apronR + meso * 0.03, r, shoulderFade);
             g = lerp(apronG + meso * 0.026, g, shoulderFade);
             b = lerp(apronB + meso * 0.018, b, shoulderFade);
@@ -236,6 +247,14 @@ export class TerrainChunkBuilder {
               g += berm * 0.055;
               b += berm * 0.035;
             }
+          }
+          if (this.level.terrain.snowlineAboveBaseM < 0) {
+            // Snowbound level: packed snow over road + shoulder, wheel
+            // ruts already darkened above keep the driving line readable.
+            const snowBlend = info.isRoad ? 0.52 : 0.72;
+            r = lerp(r, pal.snow[0], snowBlend);
+            g = lerp(g, pal.snow[1], snowBlend);
+            b = lerp(b, pal.snow[2], snowBlend);
           }
         } else {
           const hDx = this.heightField.sampleGroundHeight(wx + 3, wz) - wy;
@@ -257,11 +276,12 @@ export class TerrainChunkBuilder {
           // M6: darker cool grey-brown cliff with saturated strata swing
           // (warm ochre beds vs cool grey beds) so walls read as geology
           // against the warm road instead of one pale beige mass.
+          const pal = this.level.palette;
           const rockLum =
             0.345 + meso * 0.06 + macro * 0.05 - steep * 0.115 + scree * 0.1;
-          r = rockLum * (0.88 + band * 0.24 + bandFine * 0.09 + rust * 0.34);
-          g = rockLum * (0.9 + band * 0.1 + bandFine * 0.05 + rust * 0.12);
-          b = rockLum * (1.12 - band * 0.2 - bandFine * 0.07 - rust * 0.3);
+          r = rockLum * (0.88 + band * 0.24 + bandFine * 0.09 + rust * 0.34) * pal.rockTint[0];
+          g = rockLum * (0.9 + band * 0.1 + bandFine * 0.05 + rust * 0.12) * pal.rockTint[1];
+          b = rockLum * (1.12 - band * 0.2 - bandFine * 0.07 - rust * 0.3) * pal.rockTint[2];
           const gullyAmt = gully * clamp01((slope - 0.42) / 0.85);
           const gullyDark = 1 - gullyAmt * 0.55;
           r *= gullyDark;
@@ -270,17 +290,17 @@ export class TerrainChunkBuilder {
 
           // Alpine grass / dry scrub on gentler ground, patchy by moisture,
           // yellowing and thinning toward the snowline.
-          const altitudeFade = clamp01(1 - (wy - 3260) / 300);
+          const altitudeFade = clamp01(1 - (wy - (this.baseElevationM + this.level.terrain.grasslineAboveBaseM)) / 300);
           const grassMask =
             clamp01(1 - slope / 0.78) *
             altitudeFade *
             clamp01(moisture * 1.7 + 0.72) *
             clamp01((info.distToRoadEdgeM - 1.2) / 3.5);
           if (grassMask > 0.01) {
-            const dry = clamp01((wy - 3060) / 340) * 0.65 + clamp01(meso * 1.4 + 0.2) * 0.35;
-            r = lerp(r, lerp(0.095, 0.43, dry), grassMask * 0.96);
-            g = lerp(g, lerp(0.34, 0.39, dry), grassMask * 0.96);
-            b = lerp(b, lerp(0.085, 0.17, dry), grassMask * 0.96);
+            const dry = clamp01((wy - (this.baseElevationM + 220)) / 340) * 0.65 + clamp01(meso * 1.4 + 0.2) * 0.35;
+            r = lerp(r, lerp(pal.grass[0], pal.dryGrass[0], dry), grassMask * 0.96);
+            g = lerp(g, lerp(pal.grass[1], pal.dryGrass[1], dry), grassMask * 0.96);
+            b = lerp(b, lerp(pal.grass[2], pal.dryGrass[2], dry), grassMask * 0.96);
           }
           // Olive scrub clinging to moderate slopes below the grass line.
           const scrubMask =
@@ -289,25 +309,25 @@ export class TerrainChunkBuilder {
             clamp01(moisture * 1.5 + 0.45) *
             clamp01((info.distToRoadEdgeM - 1.2) / 4);
           if (scrubMask > 0.01) {
-            r = lerp(r, 0.26, scrubMask * 0.62);
-            g = lerp(g, 0.33, scrubMask * 0.62);
-            b = lerp(b, 0.15, scrubMask * 0.62);
+            r = lerp(r, pal.scrub[0], scrubMask * 0.62);
+            g = lerp(g, pal.scrub[1], scrubMask * 0.62);
+            b = lerp(b, pal.scrub[2], scrubMask * 0.62);
           }
 
           // Valley floor far below the shelf: deep forest-green tint, then
           // pale riverine gravel with teal wet patches at the gorge bottom.
           if (relY < -110 && slope < 0.85) {
             const forest = clamp01((-relY - 110) / 130) * clamp01(moisture * 1.6 + 0.7);
-            r = lerp(r, 0.1, forest * 0.8);
-            g = lerp(g, 0.25, forest * 0.8);
-            b = lerp(b, 0.12, forest * 0.8);
+            r = lerp(r, pal.valleyFloor[0], forest * 0.8);
+            g = lerp(g, pal.valleyFloor[1], forest * 0.8);
+            b = lerp(b, pal.valleyFloor[2], forest * 0.8);
           }
           if (relY < -245 && slope < 0.5) {
             const river = clamp01((-relY - 245) / 70);
             const wet = clamp01(moisture * 2.2 - 0.15);
-            r = lerp(r, lerp(0.52, 0.3, wet), river * 0.8);
-            g = lerp(g, lerp(0.5, 0.43, wet), river * 0.8);
-            b = lerp(b, lerp(0.44, 0.41, wet), river * 0.8);
+            r = lerp(r, lerp(pal.riverBank[0], pal.riverBank[0] * 0.58, wet), river * 0.8);
+            g = lerp(g, lerp(pal.riverBank[1], pal.riverBank[1] * 0.86, wet), river * 0.8);
+            b = lerp(b, lerp(pal.riverBank[2], pal.riverBank[2] * 0.93, wet), river * 0.8);
           }
 
           // Road-edge definition beyond the shoulder: dark drainage ditch
@@ -330,14 +350,16 @@ export class TerrainChunkBuilder {
           // Patchy snowline with soft transition; north-facing slopes
           // (rising toward +Z, face turned from the sun) hold snow lower.
           const northFacing = clamp01(hDz / 3);
-          const snowline = 3430 + macro * 95 - northFacing * 65;
+          const snowline = this.baseElevationM + this.level.terrain.snowlineAboveBaseM + macro * 95 - northFacing * 65;
+          const snowSlopeTolerance =
+            this.level.terrain.snowlineAboveBaseM < 0 ? clamp01(1.5 - slope * 0.52) : clamp01(1.3 - slope * 0.88);
           const snowMask =
-            clamp01((wy - snowline) / 175) * clamp01(1.3 - slope * 0.88);
+            clamp01((wy - snowline) / 175) * snowSlopeTolerance;
           if (snowMask > 0.01) {
             const fresh = clamp01(snowMask * 1.7 - 0.4);
-            r = lerp(r, lerp(0.64, 0.92, fresh), snowMask * 0.92);
-            g = lerp(g, lerp(0.71, 0.94, fresh), snowMask * 0.92);
-            b = lerp(b, lerp(0.86, 0.98, fresh), snowMask * 0.92);
+            r = lerp(r, lerp(pal.snow[0] * 0.7, pal.snow[0], fresh), snowMask * 0.92);
+            g = lerp(g, lerp(pal.snow[1] * 0.76, pal.snow[1], fresh), snowMask * 0.92);
+            b = lerp(b, lerp(pal.snow[2] * 0.88, pal.snow[2], fresh), snowMask * 0.92);
           }
         }
 
@@ -505,6 +527,7 @@ export class TerrainChunkBuilder {
           mesh,
           chunkId,
           detailRng,
+          { propSet: this.level.props },
         );
         childMeshes.push(...roadside.meshes);
         unregisterShadowCasters = registerPropShadowCasters(this.scene, childMeshes);
@@ -594,7 +617,8 @@ export class TerrainChunkBuilder {
     const created: Mesh[] = [];
     const seed = ((gridX * 73856093) ^ (gridZ * 19349663) ^ 0x5f3759df) | 0;
     const rng = seededRandom(seed);
-    const density = clamp(vegetationDensity, 0.1, 1.4);
+    const veg = this.level.vegetation;
+    const density = clamp(vegetationDensity * veg.densityScale, 0.05, 1.9);
     const near = lodLevel === 0;
 
     // Instance budgets per chunk at density 1.0 (preset vegetationDensity
@@ -663,13 +687,14 @@ export class TerrainChunkBuilder {
       }
       if (!p || !inChunk(p.wx, p.wz)) continue;
       const info = this.heightField.sampleSurfaceInfo(p.wx, p.wz);
-      if (info.isRoad || info.distToRoadEdgeM < 4.0 || info.height > 3520) continue;
+      if (info.isRoad || info.distToRoadEdgeM < 4.0 || info.height > this.baseElevationM + veg.treelineAboveBaseM + 200) continue;
       // Treeline thinning + moisture patchiness (dry spurs stay bare).
-      if (info.height > 3320 && rng() > clamp01(1 - (info.height - 3320) / 210)) continue;
+      const treelineY = this.baseElevationM + veg.treelineAboveBaseM;
+      if (info.height > treelineY && rng() > clamp01(1 - (info.height - treelineY) / 210)) continue;
       if (fbm2D(p.wx * 0.009 - 4.2, p.wz * 0.009 + 9.1, 2) < -0.42 && rng() < 0.75) continue;
       const slope = slopeAt(p.wx, p.wz, info.height);
       if (slope > 0.58) continue; // M7: no pines stuck on cliff faces
-      const scale = 0.68 + Math.pow(rng(), 1.3) * 1.3;
+      const scale = (0.68 + Math.pow(rng(), 1.3) * 1.3) * veg.treeScale;
       const yaw = rng() * Math.PI * 2;
       const lean = (rng() - 0.5) * 0.07;
       treeMatrices.push(
@@ -684,15 +709,15 @@ export class TerrainChunkBuilder {
         ),
       );
       treeSpots.push(p);
-      if (rng() < 0.035) {
-        treeColors.push(1.55, 1.42, 1.25, 1); // dead standing pine, bleached
+      if (rng() < veg.deadTreeChance) {
+        treeColors.push(1.55, 1.42, 1.25, 1); // dead standing tree, bleached
       } else {
         const tone = 0.5 + rng() * 0.42; // deeper blue-green, less flat lime
         const yellow = rng();
         treeColors.push(
-          tone * (0.8 + yellow * 0.38),
-          tone * (0.95 + yellow * 0.15),
-          tone * (0.96 - yellow * 0.32),
+          tone * (0.8 + yellow * 0.38) * veg.foliageTint[0],
+          tone * (0.95 + yellow * 0.15) * veg.foliageTint[1],
+          tone * (0.96 - yellow * 0.32) * veg.foliageTint[2],
           1,
         );
       }
@@ -705,10 +730,10 @@ export class TerrainChunkBuilder {
       const p = rng() < 0.72 ? proposeNearRoad(2.0, 24, 0.66) : proposeUniform();
       if (!p || !inChunk(p.wx, p.wz)) continue;
       const info = this.heightField.sampleSurfaceInfo(p.wx, p.wz);
-      if (info.isRoad || info.distToRoadEdgeM < 1.9 || info.height > 3580) continue;
+      if (info.isRoad || info.distToRoadEdgeM < 1.9 || info.height > this.baseElevationM + 740) continue;
       const slope = slopeAt(p.wx, p.wz, info.height);
       if (slope > 0.52) continue;
-      const sx = 0.34 + rng() * 0.62;
+      const sx = (0.34 + rng() * 0.62) * veg.shrubScale;
       shrubMatrices.push(
         Matrix.Compose(
           new Vector3(sx, sx * (0.72 + rng() * 0.5), sx * (0.82 + rng() * 0.36)),
@@ -723,9 +748,9 @@ export class TerrainChunkBuilder {
       const tone = 0.42 + rng() * 0.42;
       const dry = rng();
       shrubColors.push(
-        tone * (0.78 + dry * 0.34),
-        tone * (0.96 + dry * 0.1),
-        tone * (0.84 - dry * 0.28),
+        tone * (0.78 + dry * 0.34) * veg.shrubTint[0],
+        tone * (0.96 + dry * 0.1) * veg.shrubTint[1],
+        tone * (0.84 - dry * 0.28) * veg.shrubTint[2],
         1,
       );
     }
@@ -737,7 +762,7 @@ export class TerrainChunkBuilder {
       const p = rng() < 0.88 ? proposeNearRoad(1.15, 10, 0.64) : proposeUniform();
       if (!p || !inChunk(p.wx, p.wz)) continue;
       const info = this.heightField.sampleSurfaceInfo(p.wx, p.wz);
-      if (info.isRoad || info.distToRoadEdgeM < 1.15 || info.height > 3600) continue;
+      if (info.isRoad || info.distToRoadEdgeM < 1.15 || info.height > this.baseElevationM + 760) continue;
       const slope = slopeAt(p.wx, p.wz, info.height);
       if (slope > 0.48) continue;
       const s = 0.55 + rng() * 0.85;
@@ -756,9 +781,9 @@ export class TerrainChunkBuilder {
       const damp = clamp01(fbm2D(p.wx * 0.009 - 4.2, p.wz * 0.009 + 9.1, 2) * 1.6 + 0.45);
       const tone = 0.42 + rng() * 0.34;
       tuftColors.push(
-        tone * lerp(2.0, 0.95, damp),
-        tone * lerp(1.62, 1.25, damp),
-        tone * lerp(0.72, 0.8, damp),
+        tone * lerp(2.0, 0.95, damp) * veg.tuftTint[0],
+        tone * lerp(1.62, 1.25, damp) * veg.tuftTint[1],
+        tone * lerp(0.72, 0.8, damp) * veg.tuftTint[2],
         1,
       );
     }
@@ -809,9 +834,9 @@ export class TerrainChunkBuilder {
       const tone = 0.52 + rng() * 0.42;
       const warm = rng();
       boulderColors.push(
-        tone * (0.92 + warm * 0.2),
-        tone * (0.95 + warm * 0.05),
-        tone * (1.04 - warm * 0.18),
+        tone * (0.92 + warm * 0.2) * this.level.palette.rockTint[0],
+        tone * (0.95 + warm * 0.05) * this.level.palette.rockTint[1],
+        tone * (1.04 - warm * 0.18) * this.level.palette.rockTint[2],
         1,
       );
     }
@@ -865,28 +890,39 @@ export class TerrainChunkBuilder {
     };
 
     if (treeMatrices.length > 0) {
-      const trunk = pineTrunkMesh(this.scene, `${prefix}_pine_trunks`, seed * 0.001 + 3);
-      trunk.material = this.materials.pineTrunkMaterial;
-      const trunkOffset = Matrix.Translation(0, 1.45, 0);
-
+      // Vegetation kind (M8): cacti stand alone (no trunk mesh), broadleaf
+      // crowns sit lower on the shared trunk, conifers keep the layered
+      // pine shelves (and the authored opening canopy on pine levels).
+      const kind = veg.kind;
+      const isBroadleaf = kind === 'lush-broadleaf' || kind === 'autumn-broadleaf';
+      const isCactus = kind === 'cactus-scrub';
       let canopy: Mesh;
-      if (useOpeningPineCanopy(lodLevel, chunkCenter, this.heightField.getRouteStart())) {
+      if (isCactus) {
+        canopy = cactusMesh(this.scene, `${prefix}_cacti`, seed * 0.001 + 7);
+      } else if (isBroadleaf) {
+        canopy = broadleafCanopyMesh(this.scene, `${prefix}_broadleaf_canopies`, seed * 0.001 + 7);
+      } else if (useOpeningPineCanopy(lodLevel, chunkCenter, this.heightField.getRouteStart())) {
         canopy = new Mesh(`${prefix}_pine_canopies`, this.scene);
         buildOpeningPineCanopy(seed).applyToMesh(canopy, false);
       } else {
-        // Layered drooping-shelf canopy with vertex-color depth (HeroRouteDetail).
         canopy = pineCanopyMesh(this.scene, `${prefix}_pine_canopies`, seed * 0.001 + 7);
       }
       canopy.material = this.materials.pineFoliageMaterial;
-      const canopyOffset = Matrix.Translation(0, 5.15, 0);
-
+      const canopyOffset = Matrix.Translation(0, isCactus ? 0 : isBroadleaf ? 4.35 : 5.15, 0);
       for (const m of treeMatrices) {
-        trunk.thinInstanceAdd(trunkOffset.multiply(m));
         canopy.thinInstanceAdd(canopyOffset.multiply(m));
       }
-      const trunkColors = treeColors.map((c, i) => (i % 4 === 3 ? 1 : 0.82 + c * 0.22));
-      finishPropMesh(trunk, trunkColors, false);
       finishPropMesh(canopy, treeColors, true);
+      if (!isCactus) {
+        const trunk = pineTrunkMesh(this.scene, `${prefix}_pine_trunks`, seed * 0.001 + 3);
+        trunk.material = this.materials.pineTrunkMaterial;
+        const trunkOffset = Matrix.Translation(0, 1.45, 0);
+        for (const m of treeMatrices) {
+          trunk.thinInstanceAdd(trunkOffset.multiply(m));
+        }
+        const trunkColors = treeColors.map((c, i) => (i % 4 === 3 ? 1 : 0.82 + c * 0.22));
+        finishPropMesh(trunk, trunkColors, false);
+      }
     }
 
     if (shrubMatrices.length > 0) {

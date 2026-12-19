@@ -1,12 +1,17 @@
-# Open Source References — 201 S/S+ Skills & Repos Registry (100 skills + 100 repos + ECC)
+# Open Source References — Skills & Repos Registry (201 original + 50 Milestone 8)
 
 Aryan: "in sabko meri game development me use karo, kuch bhi miss mat karna" — every one of the
-201 entries appears below with status + evidence. Zero skipped. USED = applied in Milestone 3;
-REFERENCE = studied, technique/pattern reimplemented originally; ROADMAP = named future use;
-REJECTED = license/engine/genre/bloat reason. GPL/no-license = reference/tool only, code never
-in game. Game not bloated with dependencies to inflate USED. Stars/license verified 2026-12-18.
+201 original entries appears below with status + evidence. Zero skipped. USED = actually in
+repo/applied (never merely planned); REFERENCE = studied, technique/pattern reimplemented
+originally; ROADMAP = named future use; REJECTED = license/engine/genre/bloat reason.
+GPL/no-license = reference/tool only, code never in game. Game not bloated with dependencies
+to inflate USED. Original stars/license verified 2026-12-18; Milestone 8 entries (202–251)
+live-verified 2026-12-19 via GitHub API (`gh api repos/<owner>/<repo>`) unless marked
+site-license. See `docs/graphics-overhaul/M8_RESEARCH.md` for the AAA comparison behind Part 3.
 
-**Counts (sum=201): USED 50 · REFERENCE 69 · ROADMAP 20 · REJECTED 62**
+**Counts (sum=251): USED 53 · REFERENCE 92 · ROADMAP 36 · REJECTED 70**
+(Original 201: USED 50 · REFERENCE 69 · ROADMAP 20 · REJECTED 62.
+Milestone 8 new 50: USED 3 · REFERENCE 23 · ROADMAP 16 · REJECTED 8.)
 
 ## Part 1 — 100 Skills
 | # | Tier | Skill | Source | Status | Evidence / reason |
@@ -221,3 +226,67 @@ in game. Game not bloated with dependencies to inflate USED. Stars/license verif
 | # | Entry | Tier | Stars | License | Status | Evidence / where used |
 |---|---|---|---|---|---|---|
 | 201 | affaan-m/ECC | S+ | 324,521 | MIT | USED | Agent-harness patterns applied to Milestone 3 process (no code copied into game): research-first development (AAA component matrix + live star/license verification before implementation), memory/instincts pattern (persistent handoff docs AI_HANDOFF/ROADMAP/DEVELOPMENT_STATUS updated per milestone), security review (license audit of all 201 entries, GPL/no-license kept reference-only, no secrets/unlicensed assets committed), benchmark-methodology pattern (SwiftShader numbers explicitly labeled CPU-raster not GPU, draw-call/vertex tables in PERFORMANCE_REPORT). Skills inspected live via gh (.agents/skills: agent-introspection-debugging, benchmark-methodology, api-design, backend-patterns, etc.). |
+
+## Part 3 — Milestone 8 additions (entries 202–251, verified 2026-12-19)
+
+Searched GitHub/web for top-starred game-dev + UI/UX design systems, vehicle physics,
+terrain, weather, post-processing and performance repos relevant to a Babylon.js browser
+truck/bus offroad game. Stars/license below are the live GitHub API values on 2026-12-19
+(`NOASSERTION`/`none` = GitHub asserts no SPDX license; treat as reference-only until the
+repo's own LICENSE file is read). CC0 asset sites have no star count; their license is the
+site's own statement, checked via web search 2026-12-19. NOTE: repo AGENTS.md invariant 6
+requires 100% original/procedural assets — even CC0 imports need Aryan's explicit decision
+before use, so all CC0 sources are ROADMAP/REFERENCE, none USED, nothing copied.
+
+| # | Entry | Stars · License | Status | Evidence / reason |
+|---|---|---|---|---|
+| 202 | [ant-design/ant-design](https://github.com/ant-design/ant-design) | ★100,660 · MIT | REJECTED | Enterprise UI design language; game HUD/menu is custom, adopting it bloats bundle and reads "admin panel", not game UI |
+| 203 | [mui/material-ui](https://github.com/mui/material-ui) | ★99,511 · MIT | REJECTED | Material Design React library; same bloat/identity reason as 202 |
+| 204 | [chakra-ui/chakra-ui](https://github.com/chakra-ui/chakra-ui) | ★40,809 · MIT | REJECTED | SaaS component system; duplicates custom design tokens, no game-specific value |
+| 205 | [airbnb/lottie-web](https://github.com/airbnb/lottie-web) | ★33,186 · MIT | ROADMAP | Menu/UI micro-animation player IF original Lottie JSON is authored; CSS transitions cover current needs |
+| 206 | [mantinedev/mantine](https://github.com/mantinedev/mantine) | ★32,124 · MIT | REFERENCE | Accessible component/slider/notification patterns studied for settings/garage; not adopted |
+| 207 | [lucide-icons/lucide](https://github.com/lucide-icons/lucide) | ★26,608 · NOASSERTION | ROADMAP | Icon-set candidate for HUD/menu (2,000+ SVG); GitHub asserts no SPDX — read LICENSE file before any use; pick ONE icon set (vs 208) |
+| 208 | [tailwindlabs/heroicons](https://github.com/tailwindlabs/heroicons) | ★23,963 · MIT | ROADMAP | Alternative MIT icon set; choose Lucide OR Heroicons, never both |
+| 209 | [rsms/inter](https://github.com/rsms/inter) | ★20,212 · OFL-1.1 | ROADMAP | HUD/dashboard font candidate (tabular numerals for speed/RPM/fuel readouts); self-host subset, measure load cost |
+| 210 | [radix-ui/primitives](https://github.com/radix-ui/primitives) | ★19,835 · MIT | REFERENCE | Accessible dialog/slider/focus-trap patterns for garage/settings modals; adopt only if custom a11y gaps are proven |
+| 211 | [bulletphysics/bullet3](https://github.com/bulletphysics/bullet3) | ★14,996 · NOASSERTION | REFERENCE | Vehicle/soft-body physics study; Havok stays the engine, no code copied |
+| 212 | [skypjack/entt](https://github.com/skypjack/entt) | ★13,332 · MIT | REFERENCE | C++ ECS architecture study for AI/world entity scaling; no port |
+| 213 | [jrouwe/JoltPhysics](https://github.com/jrouwe/JoltPhysics) | ★13,284 · MIT | REFERENCE | Rigid-body/vehicle-constraint design study (AAA-proven); Havok stays, comparison only |
+| 214 | [playcanvas/supersplat](https://github.com/playcanvas/supersplat) | ★10,850 · MIT | REJECTED | Gaussian-splat editor; not a runtime terrain/vehicle pipeline for this game |
+| 215 | [pmndrs/drei](https://github.com/pmndrs/drei) | ★10,300 · MIT | REFERENCE | three.js helper patterns (environment, HUD overlays, staging) reimplemented originally in Babylon |
+| 216 | [SanderMertens/flecs](https://github.com/SanderMertens/flecs) | ★8,907 · NOASSERTION | REFERENCE | ECS study alongside EnTT; reference only |
+| 217 | [recastnavigation/recastnavigation](https://github.com/recastnavigation/recastnavigation) | ★8,817 · Zlib | ROADMAP | Industry navmesh toolset for pedestrian/wildlife/off-road AI paths; WASM size + floating-origin fit must be measured first |
+| 218 | [GoogleChrome/web-vitals](https://github.com/GoogleChrome/web-vitals) | ★8,726 · Apache-2.0 | ROADMAP | Real-user loading/INP measurement at release hardening; not a substitute for GPU FPS evidence |
+| 219 | [google/model-viewer](https://github.com/google/model-viewer) | ★8,427 · Apache-2.0 | REFERENCE | Garage GLB preview UX (orbit, lighting, AR) studied; Babylon preview stays |
+| 220 | [htdt/godogen](https://github.com/htdt/godogen) | ★7,755 · MIT | REFERENCE | Agent game-dev skills collection; evaluate skill-by-skill before adopting any workflow, no game code |
+| 221 | [supertuxkart/stk-code](https://github.com/supertuxkart/stk-code) | ★5,538 · NOASSERTION | REFERENCE | Complete open racing game: track/vehicle-tuning/game-structure study; mixed licensing, no code/assets copied |
+| 222 | [vite-pwa/vite-plugin-pwa](https://github.com/vite-pwa/vite-plugin-pwa) | ★4,327 · MIT | USED | Already in repo: devDependency `vite-plugin-pwa ^2.0.0` (package.json), PWA manifest/service-worker build |
+| 223 | [gkjohnson/three-mesh-bvh](https://github.com/gkjohnson/three-mesh-bvh) | ★3,664 · MIT | REFERENCE | BVH raycast/spatial-query pattern for terrain/wheel queries, reimplemented against Babylon picking |
+| 224 | [Auburn/FastNoiseLite](https://github.com/Auburn/FastNoiseLite) | ★3,638 · MIT | ROADMAP | Terrain/weather/cloud noise (JS + GLSL variants); candidate to replace ad-hoc noise after determinism/seed tests |
+| 225 | [mourner/suncalc](https://github.com/mourner/suncalc) | ★3,523 · BSD-2-Clause | ROADMAP | Sun/moon position for day-night at Himalayan lat/long; tiny, license-clean, trivially integrable |
+| 226 | [Calinou/awesome-gamedev](https://github.com/Calinou/awesome-gamedev) | ★3,285 · CC-BY-SA-4.0 | REFERENCE | Discovery index only; share-alike license, no text copied into docs/game |
+| 227 | [BinomialLLC/basis_universal](https://github.com/BinomialLLC/basis_universal) | ★3,175 · Apache-2.0 | ROADMAP | KTX2/Basis GPU texture compression pipeline; measure VRAM/download win vs Babylon transcoder cost |
+| 228 | [pmndrs/postprocessing](https://github.com/pmndrs/postprocessing) | ★3,115 · Zlib | REFERENCE | Effect ordering (AO/bloom/DoF/vignette) studied; three.js-only, Babylon post pipeline stays |
+| 229 | [mkkellogg/GaussianSplats3D](https://github.com/mkkellogg/GaussianSplats3D) | ★3,001 · MIT | REJECTED | Splat runtime: asset pipeline + perf profile do not fit dynamic terrain/vehicles |
+| 230 | [donmccurdy/three-gltf-viewer](https://github.com/donmccurdy/three-gltf-viewer) | ★2,496 · MIT | REFERENCE | Fleet GLB QA/inspection workflow reference (alongside glTF-Transform, Repo 92) |
+| 231 | [pmndrs/racing-game](https://github.com/pmndrs/racing-game) | ★2,230 · MIT | REFERENCE | Minimal browser vehicle/camera/HUD loop study; original reimplementation only |
+| 232 | [pmndrs/cannon-es](https://github.com/pmndrs/cannon-es) | ★2,101 · MIT | REFERENCE | Maintained raycast-vehicle reference (successor study to cannon.js, Repo 84); Havok stays |
+| 233 | [zeux/niagara](https://github.com/zeux/niagara) | ★1,801 · MIT | REFERENCE | Renderer/performance engineering study (Vulkan); patterns only, no code |
+| 234 | [BabylonJS/Spector.js](https://github.com/BabylonJS/Spector.js) | ★1,641 · MIT | ROADMAP | WebGL frame capture/draw-call debugging, dev-only; must never ship in production bundle |
+| 235 | [KhronosGroup/glTF-Sample-Viewer](https://github.com/KhronosGroup/glTF-Sample-Viewer) | ★1,499 · Apache-2.0 | REFERENCE | PBR material-correctness comparison for fleet/terrain materials |
+| 236 | [Mugen87/yuka](https://github.com/Mugen87/yuka) | ★1,476 · MIT | ROADMAP | Game-AI steering/state/goal library candidate for traffic/pedestrian/wildlife if LivingWorld outgrows custom AI; measure bundle first |
+| 237 | [KhronosGroup/KTX-Software](https://github.com/KhronosGroup/KTX-Software) | ★1,433 · NOASSERTION | ROADMAP | KTX2 encode tooling paired with Basis (227); GitHub asserts no SPDX — verify license files before adoption |
+| 238 | [RigsOfRods/rigs-of-rods](https://github.com/RigsOfRods/rigs-of-rods) | ★1,321 · GPL-3.0 | REFERENCE | Soft-body truck physics/chassis-flex study ONLY; GPL code never enters the game |
+| 239 | [vitejs/vite-plugin-react](https://github.com/vitejs/vite-plugin-react) | ★1,196 · MIT | USED | Already in repo: devDependency `@vitejs/plugin-react ^5.0.0` (package.json) |
+| 240 | [brianzinn/react-babylonjs](https://github.com/brianzinn/react-babylonjs) | ★890 · none | REJECTED | No license asserted + declarative layer would refactor engine ownership for no player-visible gain |
+| 241 | [N8python/n8ao](https://github.com/N8python/n8ao) | ★532 · CC0-1.0 | REFERENCE | Temporal SSAO algorithm study (stability/artist control); three.js-specific, reimplement in Babylon if SSAO2 proves insufficient |
+| 242 | [isaac-mason/recast-navigation-js](https://github.com/isaac-mason/recast-navigation-js) | ★458 · MIT | ROADMAP | WASM JS bindings for Recast (217); choose one navmesh route, not both |
+| 243 | [BabylonJS/BabylonReactNative](https://github.com/BabylonJS/BabylonReactNative) | ★439 · MIT | REJECTED | React Native target, not browser; duplicates Capacitor roadmap (Repo 63) |
+| 244 | [BabylonJS/Extensions](https://github.com/BabylonJS/Extensions) | ★191 · none | REJECTED | No license asserted; unmaintained-extension risk outweighs any single utility |
+| 245 | [BabylonJS/Assets](https://github.com/BabylonJS/Assets) | ★165 · CC-BY-4.0 | REFERENCE | Attribution-required sample assets; none copied (original-assets rule), useful only as format examples |
+| 246 | [BabylonJS/havok](https://github.com/BabylonJS/havok) | ★39 · none | USED | Already in repo: dependency `@babylonjs/havok ^1.3.14` (package.json), WASM copied by postinstall. CAUTION: GitHub API asserts no license for this repo — verify npm package terms before any redistribution/packaging change |
+| 247 | Poly Haven (polyhaven.com, site license) | n/a · CC0 | ROADMAP | CC0 HDRIs/PBR textures/models, no attribution required (site statement). Site source code is AGPL and is NOT used. Import gated on Aryan decision vs original-assets rule; self-host, never hotlink |
+| 248 | ambientCG (ambientcg.com, site license) | n/a · CC0 1.0 | ROADMAP | CC0 PBR ground/rock/asphalt/decals/HDRIs, commercial use, no credit required. Same original-assets gate as 247 |
+| 249 | Kenney (kenney.nl, site license) | n/a · CC0 | ROADMAP | CC0 game kits (UI, audio, low-poly props); stylised look may clash with realism target — best fit is UI/interface sounds. Same gate as 247; logo excluded |
+| 250 | Quaternius (quaternius.com, per-pack license) | n/a · CC0 (per pack) | REFERENCE | Low-poly character/vehicle packs studied for character proportions/animation; verify each pack's license page before any use, none copied |
+| 251 | [KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0) | ★73 · NOASSERTION | REFERENCE | Stylised character-pack study; repo asserts no license (site claims CC0) — conflict must be resolved before any use, none copied |

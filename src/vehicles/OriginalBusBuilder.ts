@@ -18,6 +18,7 @@ import {
   createDashboardWithNeedles,
   createDetailedWheelAssembly,
   createDriverSeatAssembly,
+  createSeatedDriverCharacter,
   createHeadlightSpotlight,
   createMirrorUnit,
   createPbrMaterial,
@@ -487,7 +488,8 @@ export function buildHimachalBusBundle(
     createPbrMaterial(scene, `${prefix}-pax-mat-3`, '#6e2f22', 0.0, 0.92),
     createPbrMaterial(scene, `${prefix}-pax-mat-4`, '#5b4a68', 0.0, 0.92),
   ];
-  const skinMat = createPbrMaterial(scene, `${prefix}-pax-skin`, '#b57a52', 0.0, 0.62);
+  const skinMats = ['#8a5a38','#a06a42','#b57a52','#c68e63'].map((h,i)=>createPbrMaterial(scene, `${prefix}-pax-skin-${i}`, h, 0.0, 0.62));
+  const skinMat = skinMats[0];
   skinMat.specularIntensity = 0.45;
   const hairMat = createPbrMaterial(scene, `${prefix}-pax-hair`, '#1c1712', 0.0, 0.85);
   const trouserMat = createPbrMaterial(scene, `${prefix}-pax-trouser`, '#33383f', 0.0, 0.92);
@@ -537,7 +539,7 @@ export function buildHimachalBusBundle(
             pos: [armSide * 0.19, -0.02, 0.05],
             rot: [0.5, 0, armSide * 0.25],
           }, 8);
-          torsoBatch.sphere(skinMat, 0.07, { pos: [armSide * 0.13, -0.2, 0.2] }, 8);
+          torsoBatch.sphere(skinMats[idx % skinMats.length], 0.07, { pos: [armSide * 0.13, -0.2, 0.2] }, 8);
           torsoBatch.capsule(trouserMat, 0.065, 0.3, {
             pos: [armSide * 0.09, -0.28, 0.17],
             rot: [Math.PI / 2 - 0.15, 0, 0],
@@ -556,7 +558,7 @@ export function buildHimachalBusBundle(
         torso.position.set(sx, 1.74, z);
         holder.dispose();
         const headBatch = new MeshBatch(scene, `${prefix}-pax-head-${idx}`);
-        headBatch.sphere(skinMat, 0.19, { pos: [0, 0.42, 0.02], scale: [0.92, 1.08, 0.98] }, 14);
+        headBatch.sphere(skinMats[idx % skinMats.length], 0.19, { pos: [0, 0.42, 0.02], scale: [0.92, 1.08, 0.98] }, 14);
         headBatch.sphere(hairMat, 0.195, {
           pos: [0, 0.465, -0.018],
           scale: [0.95, 0.92, 1.0],
@@ -590,6 +592,7 @@ export function buildHimachalBusBundle(
   const seatGroup = new TransformNode(`${prefix}-driver-seat-grp`, scene);
   seatGroup.parent = bodyRoot;
   createDriverSeatAssembly(scene, prefix, seatGroup, mats, allMeshes);
+  createSeatedDriverCharacter(scene, prefix, seatGroup, mats, allMeshes);
   const dashClusterPivot = new TransformNode(`${prefix}-dash-cluster-piv`, scene);
   dashClusterPivot.parent = bodyRoot;
   dashClusterPivot.rotation.x = 0.26;

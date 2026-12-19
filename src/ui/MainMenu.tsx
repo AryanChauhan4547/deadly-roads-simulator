@@ -1,12 +1,49 @@
 import React from 'react';
-import type { MissionRating, MissionSpec, SaveGameV1, VehicleSpec } from '../schemas/index.ts';
+import type {
+  LevelId,
+  LevelSpec,
+  MissionRating,
+  MissionSpec,
+  SaveGameV1,
+  VehicleSpec,
+  WeatherId,
+} from '../schemas/index.ts';
+import { LEVELS, resolveSelectedLevel, selectLevelAndReload } from '../world/LevelCatalog.ts';
+import { generateLevelRoadGraph } from '../world/LevelRouteGenerator.ts';
 import { computeDriverProgression } from './progression.ts';
+
+const WEATHER_LABELS: Record<WeatherId, string> = {
+  clear: 'Clear',
+  fog: 'Fog',
+  rain: 'Rain',
+  storm: 'Storm',
+};
+const DIFFICULTY_LABELS = ['', 'Gentle', 'Moderate', 'Hard', 'Severe', 'Extreme'] as const;
+
+/** Real route length per level, generated once (same data the world builds). */
+const LEVEL_LENGTH_KM = new Map<LevelId, number>(
+  LEVELS.map((level) => [level.id, generateLevelRoadGraph(level).totalMainLengthM / 1000]),
+);
+
+function levelMeta(level: LevelSpec): string {
+  const precip =
+    level.precipitation === 'snow' ? 'Snowfall'
+    : level.precipitation === 'dust' ? 'Dust haze'
+    : WEATHER_LABELS[level.weather];
+  const season = level.season[0].toUpperCase() + level.season.slice(1);
+  const length = LEVEL_LENGTH_KM.get(level.id)?.toFixed(1) ?? '—';
+  return `${precip} · ${season} · ${length} km · ${DIFFICULTY_LABELS[level.difficulty]}`;
+}
 
 export interface MainMenuProps {
   saveGame: SaveGameV1;
   vehicles: readonly VehicleSpec[];
   missions: readonly MissionSpec[];
   isPausedInGame?: boolean;
+  /** Level the world was built for; defaults to the persisted selection. */
+  activeLevelId?: LevelId;
+  /** Defaults to persisting the choice and reloading into that level. */
+  onSelectLevel?: (levelId: LevelId) => void;
   onContinue: () => void;
   onStartMission: (missionId: string) => void;
   onOpenGarage: () => void;
@@ -32,11 +69,20 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   vehicles,
   missions,
   isPausedInGame = false,
+  activeLevelId,
+  onSelectLevel,
   onContinue,
   onStartMission,
   onOpenGarage,
   onOpenSettings,
 }) => {
+  const activeLevel = LEVELS.find((l) => l.id === (activeLevelId ?? resolveSelectedLevel().id)) ?? LEVELS[0];
+  const handleSelectLevel = (levelId: LevelId) => {
+    if (levelId === activeLevel.id) return;
+    if (onSelectLevel) onSelectLevel(levelId);
+    else selectLevelAndReload(levelId);
+  };
+
   const selectedVehicle =
     vehicles.find((v) => v.id === saveGame.selectedVehicleId) ?? vehicles[0] ?? null;
 
@@ -73,13 +119,14 @@ export const MainMenu: React.FC<MainMenuProps> = ({
     <div className="dr-menu-overlay" role="dialog" aria-modal="true" aria-label="Main Menu">
       <div className="dr-menu-shell">
         <header className="dr-menu-header">
-          <div className="dr-menu-kicker">Himalayan Vertical Slice · Zoji La Corridor</div>
+          <div className="dr-menu-kicker">
+            {activeLevel.regionLabel} · {activeLevel.environment}
+          </div>
           <h1 className="dr-menu-title">
             Deadly <span className="dr-menu-title-accent">Roads</span>
           </h1>
           <p className="dr-menu-subtitle">
-            World Truck &amp; Bus Simulator — 5.1 km of single-lane cliff corridor.
-            Passing bays, rockfalls and monsoon hazards. No guardrails.
+            World Truck &amp; Bus Simulator — {activeLevel.description}
           </p>
 
           <div className="dr-menu-status-strip">
@@ -102,7 +149,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
             )}
             <div className="dr-stat-chip">
               <span className="dr-stat-chip-label">Saved Position</span>
-              <span className="dr-stat-chip-value">Baltal corridor</span>
+              <span className="dr-stat-chip-value">{activeLevel.name}</span>
             </div>
             <div className="dr-stat-chip" data-testid="menu-driver-level">
               <span className="dr-stat-chip-label">Driver Level</span>
@@ -137,7 +184,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                 {isPausedInGame ? 'Resume Drive' : 'Continue Journey'}
               </span>
               <span className="dr-mission-card-sub">
-                Resume your saved drive on the Baltal corridor{' '}
+                Resume your saved drive on {activeLevel.name}{' '}
                 · {selectedVehicle?.name ?? saveGame.selectedVehicleId}
               </span>
             </span>
@@ -232,6 +279,112 @@ export const MainMenu: React.FC<MainMenuProps> = ({
             </span>
             <span className="dr-badge">{freeRoamCompleted ? 'CLEARED' : 'OPEN'}</span>
           </button>
+
+          <div
+            className="dr-menu-section-label"
+            style={{ marginTop: 'var(--dr-space-6)', marginBottom: 'var(--dr-space-2)' }}
+          >
+            Select Level · Environment
+          </div>
+          <div
+            role="radiogroup"
+            aria-label="Select level"
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fill, minmax(168px, 1fr))',
+              gap: 'var(--dr-space-2)',
+            }}
+          >
+            {LEVELS.map((level) => {
+              const isActive = level.id === activeLevel.id;
+              return (
+                <button
+                  key={level.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={isActive}
+                  aria-label={`${level.name}, ${level.environment}, ${levelMeta(level)}${isActive ? ', current level' : ''}`}
+                  data-testid={`level-${level.id}`}
+                  onClick={() => handleSelectLevel(level.id)}
+                  style={{
+                    pointerEvents: 'auto',
+                    textAlign: 'left',
+                    cursor: isActive ? 'default' : 'pointer',
+                    padding: 0,
+                    overflow: 'hidden',
+                    borderRadius: 10,
+                    border: `1px solid ${isActive ? level.accentHex : 'rgba(255,255,255,0.14)'}`,
+                    background: 'rgba(12,14,16,0.72)',
+                    color: 'inherit',
+                    font: 'inherit',
+                    boxShadow: isActive ? `0 0 0 1px ${level.accentHex}` : 'none',
+                  }}
+                >
+                  <span
+                    aria-hidden="true"
+                    style={{
+                      display: 'block',
+                      height: 34,
+                      background: `linear-gradient(120deg, ${level.cardGradient[0]}, ${level.cardGradient[1]})`,
+                      borderBottom: `2px solid ${level.accentHex}`,
+                    }}
+                  />
+                  <span style={{ display: 'block', padding: '8px 10px 10px' }}>
+                    <span
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'baseline',
+                        gap: 6,
+                        fontWeight: 650,
+                        fontSize: 'var(--dr-text-md)',
+                        lineHeight: 1.25,
+                      }}
+                    >
+                      <span style={{ minWidth: 0, overflowWrap: 'break-word' }}>{level.name}</span>
+                      {isActive && (
+                        <span className="dr-badge dr-badge-amber" style={{ flex: 'none' }}>
+                          CURRENT
+                        </span>
+                      )}
+                    </span>
+                    <span className="dr-mission-card-sub" style={{ display: 'block' }}>
+                      {level.environment}
+                    </span>
+                    <span
+                      className="dr-mission-card-meta"
+                      style={{ display: 'block', marginTop: 4 }}
+                    >
+                      {levelMeta(level)}
+                    </span>
+                    <span
+                      aria-hidden="true"
+                      style={{ display: 'flex', gap: 3, marginTop: 6 }}
+                    >
+                      {[1, 2, 3, 4, 5].map((step) => (
+                        <span
+                          key={step}
+                          style={{
+                            width: 16,
+                            height: 4,
+                            borderRadius: 2,
+                            background:
+                              step <= level.difficulty
+                                ? level.accentHex
+                                : 'rgba(255,255,255,0.16)',
+                          }}
+                        />
+                      ))}
+                    </span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          <p className="dr-mission-card-sub" style={{ marginTop: 'var(--dr-space-2)' }}>
+            Switching level loads that environment; your vehicle, credits and
+            route progress carry over.
+          </p>
         </nav>
 
         <aside className="dr-menu-side-col" aria-label="Fleet and Controls">

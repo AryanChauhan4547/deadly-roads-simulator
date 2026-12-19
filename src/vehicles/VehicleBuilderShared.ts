@@ -2266,6 +2266,38 @@ export function createDriverSeatAssembly(
   batch.build(parent, allMeshes);
 }
 
+/** M8: visible seated driver character (original procedural). Proportions:
+ * cushion top ~0.36, torso to ~0.82, head centre ~0.98 above seat base. */
+export function createSeatedDriverCharacter(
+  scene: Scene, prefix: string, parent: TransformNode,
+  mats: SharedVehicleMaterials, allMeshes: Mesh[],
+  shirtHex = '#7a3b1e', capHex = '#274b73',
+): void {
+  const shirt = createPbrMaterial(scene, `${prefix}-driver-shirt`, shirtHex, 0, 0.92);
+  const skin = createPbrMaterial(scene, `${prefix}-driver-skin`, '#a06a42', 0, 0.62);
+  const hair = createPbrMaterial(scene, `${prefix}-driver-hair`, '#191410', 0, 0.85);
+  const cap = createPbrMaterial(scene, `${prefix}-driver-cap`, capHex, 0, 0.9);
+  const trouser = createPbrMaterial(scene, `${prefix}-driver-trouser`, '#2e343c', 0, 0.92);
+  const b = new MeshBatch(scene, `${prefix}-driver-character`);
+  b.capsule(shirt, 0.16, 0.32, { pos: [0, 0.58, -0.02], scale: [1.18, 1, 0.8], rot: [0.08,0,0] }, 12);
+  b.torus(cap, 0.13, 0.045, { pos: [0, 0.8, 0.0], rot: [0.3,0,0] }); // scarf/collar
+  for (const side of [-1,1]) {
+    // upper arm down-forward, forearm to steering wheel, hand
+    b.capsule(shirt, 0.05, 0.26, { pos: [side*0.2, 0.62, 0.1], rot: [0.7,0,side*0.3] }, 8);
+    b.capsule(skin, 0.042, 0.24, { pos: [side*0.17, 0.56, 0.32], rot: [1.15,0,side*0.15] }, 8);
+    b.sphere(skin, 0.055, { pos: [side*0.16, 0.6, 0.46] }, 8);
+    // thigh forward + shin down + shoe
+    b.capsule(trouser, 0.07, 0.3, { pos: [side*0.1, 0.34, 0.2], rot: [Math.PI/2-0.12,0,0] }, 8);
+    b.capsule(trouser, 0.055, 0.28, { pos: [side*0.1, 0.16, 0.38], rot: [0.15,0,0] }, 8);
+    b.box(mats.rubberMat, 0.09, 0.05, 0.22, { pos: [side*0.1, 0.03, 0.46] }, 0.02);
+  }
+  b.sphere(skin, 0.115, { pos: [0, 0.98, 0.02], scale: [0.92,1.08,0.98] }, 14);
+  b.sphere(hair, 0.12, { pos: [0, 1.01, -0.015], scale: [0.95,0.9,1.0] }, 14);
+  b.cyl(cap, 0.055, 0.125, { pos: [0, 1.07, 0.01] }, 14); // cap crown
+  b.box(cap, 0.16, 0.02, 0.12, { pos: [0, 1.045, 0.14] }, 0.01); // cap brim
+  b.build(parent, allMeshes);
+}
+
 export function createMirrorUnit(
   scene: Scene,
   prefix: string,

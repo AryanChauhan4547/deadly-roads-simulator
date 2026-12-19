@@ -7,7 +7,7 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
-import type { CliffSide, SurfaceType, Vec3 } from '../schemas/index.ts';
+import type { CliffSide, PropSetId, SurfaceType, Vec3 } from '../schemas/index.ts';
 import { fbm2D, type MountainHeightField } from './MountainHeightField.ts';
 import type { ProceduralPBRMaterials } from './ProceduralPBRMaterials.ts';
 
@@ -239,6 +239,11 @@ export interface RoadsideDetailResult {
  * chunk from its scanned centerline. All instances are parented to the chunk
  * mesh in chunk-local coordinates (floating-origin safe).
  */
+export interface RoadsideDetailOptions {
+  /** Per-level prop flavour (M8): flags, settlement form, signage. */
+  propSet?: PropSetId;
+}
+
 export function buildRoadsideDetail(
   scene: Scene,
   heightField: MountainHeightField,
@@ -248,7 +253,16 @@ export function buildRoadsideDetail(
   parent: Mesh,
   prefix: string,
   rng: () => number,
+  options: RoadsideDetailOptions = {},
 ): RoadsideDetailResult {
+  const propSet: PropSetId = options.propSet ?? 'himalayan';
+  const levelFlagColors: ReadonlyArray<readonly [number, number, number]> | null =
+    propSet === 'himalayan' || propSet === 'night' ? FLAG_COLORS
+    : propSet === 'border' ? [[0.08, 0.45, 0.48], [0.95, 0.93, 0.88], [0.92, 0.55, 0.14], [0.55, 0.16, 0.12]]
+    : propSet === 'autumn' ? [[0.85, 0.42, 0.12], [0.95, 0.72, 0.16], [0.62, 0.2, 0.1], [0.94, 0.9, 0.8]]
+    : null; // desert / snow / monsoon: no flag strings
+  const hasSettlement = propSet !== 'desert' && propSet !== 'snow';
+  const hasChorten = propSet === 'himalayan' || propSet === 'night';
   const result: RoadsideDetailResult = {
     meshes: [],
     wallSegments: 0,
@@ -403,7 +417,7 @@ export function buildRoadsideDetail(
   let nextSign = 62;
   // Most LOD0 chunks get a string (arc resets per chunk, so gate here
   // rather than spacing globally): flags mark passes/bends, not every bend.
-  let nextFlags = rng() < 0.65 ? 120 + rng() * 120 : Number.POSITIVE_INFINITY;
+  let nextFlags = levelFlagColors && rng() < 0.65 ? 120 + rng() * 120 : Number.POSITIVE_INFINITY;
   for (const s of samples) {
     const inner = innerSideSign(s.cliffSide);
     const yawTangent = Math.atan2(s.tangentX, s.tangentZ);
@@ -480,7 +494,7 @@ export function buildRoadsideDetail(
               new Vector3(fx - chunkCenter.x, fy - chunkCenter.y, fz - chunkCenter.z),
             ),
           );
-          const c = FLAG_COLORS[q % FLAG_COLORS.length];
+          const c = (levelFlagColors ?? FLAG_COLORS)[q % (levelFlagColors ?? FLAG_COLORS).length];
           const fade = 0.82 + rng() * 0.3;
           flagColors.push(c[0] * fade, c[1] * fade, c[2] * fade, 1);
           result.flagQuads++;
@@ -583,7 +597,7 @@ export function buildRoadsideDetail(
     cz + s.rightZ * lx + s.tangentZ * lz,
   ];
 
-  if (rng() < 0.42) {
+  if (hasSettlement && rng() < 0.42) {
     const startIdx = Math.floor(rng() * samples.length);
     for (let attempt = 0; attempt < samples.length; attempt++) {
       const s = samples[(startIdx + attempt) % samples.length];
@@ -698,7 +712,7 @@ export function buildRoadsideDetail(
       // Chorten + prayer-wheel row at the cluster edge (original forms).
       const [ctx2, ctz2] = localXZ(s, cx, cz, inner * 1.5, along + 3.2);
       const cg = heightField.sampleSurfaceInfo(ctx2, ctz2);
-      if (!cg.isRoad && cg.distToRoadEdgeM > 5 && Math.abs(cg.height - s.y) < 4) {
+      if (hasChorten && !cg.isRoad && cg.distToRoadEdgeM > 5 && Math.abs(cg.height - s.y) < 4) {
         const baseY = cg.height - 0.25;
         let tierY = baseY;
         const tiers: Array<[number, number]> = [[2.5, 0.8], [1.95, 0.75], [1.45, 0.7], [1.0, 0.62]];
@@ -1325,4 +1339,112 @@ export function registerPropShadowCasters(scene: Scene, meshes: readonly Mesh[])
       for (const mesh of casters) sink.removeShadowCaster?.(mesh, false);
     }
   };
+}
+
+/**
+ * Saguaro-style desert cactus (M8 desert level): ribbed main column with
+ * two bent arms, built as one merged vertex-colored mesh for thin
+ * instancing. Local origin at ground, ~3.4 m tall at scale 1.
+ */
+export function cactusMesh(scene: Scene, name: string, seed: number): Mesh {
+  const positions: number[] = [];
+  const normals: number[] = [];
+  const colors: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+  const phase = seed * 1.91;
+  const addColumn = (
+    cx: number, cy: number, cz: number,
+    radius: number, height: number, tiltZ: number,
+  ): void => {
+    const SIDES = 9;
+    const RINGS = 4;
+    const base = positions.length / 3;
+    for (let ring = 0; ring <= RINGS; ring++) {
+      const v = ring / RINGS;
+      const y = cy + v * height;
+      const taper = 1 - Math.pow(Math.max(0, v - 0.82) / 0.18, 2) * 0.55;
+      const bendX = Math.sin(v * Math.PI * 0.5) * tiltZ * height * 0.22;
+      for (let side = 0; side < SIDES; side++) {
+        const ang = phase + (side / SIDES) * Math.PI * 2;
+        const rib = 1 + Math.sin(ang * 9) * 0.07;
+        const rx = Math.cos(ang) * radius * rib * taper;
+        const rz = Math.sin(ang) * radius * rib * taper;
+        positions.push(cx + rx + bendX, y, cz + rz);
+        normals.push(Math.cos(ang), 0.25, Math.sin(ang));
+        const shade = 0.55 + v * 0.4 + Math.sin(ang * 9) * 0.08;
+        colors.push(shade * 0.62, shade * 1.05, shade * 0.58, 1);
+        uvs.push(side / SIDES, v);
+      }
+    }
+    for (let ring = 0; ring < RINGS; ring++) {
+      for (let side = 0; side < SIDES; side++) {
+        const a = base + ring * SIDES + side;
+        const b = base + ring * SIDES + ((side + 1) % SIDES);
+        const c = a + SIDES;
+        const d = b + SIDES;
+        indices.push(a, c, b, b, c, d);
+      }
+    }
+    // Crown cap.
+    const capIdx = positions.length / 3;
+    positions.push(cx + Math.sin(Math.PI * 0.5) * tiltZ * height * 0.22, cy + height + radius * 0.35, cz);
+    normals.push(0, 1, 0);
+    colors.push(0.72, 1.18, 0.66, 1);
+    uvs.push(0.5, 1);
+    const topRing = base + RINGS * SIDES;
+    for (let side = 0; side < SIDES; side++) {
+      indices.push(topRing + side, capIdx, topRing + ((side + 1) % SIDES));
+    }
+  };
+  addColumn(0, -0.25, 0, 0.34, 3.55, 0.06);
+  // Arms: short horizontal stub implied by an offset, upward column.
+  addColumn(0.52, 1.55, 0.08, 0.21, 1.5, 0.12);
+  addColumn(-0.5, 1.95, -0.06, 0.19, 1.25, -0.1);
+  const vertexData = new VertexData();
+  vertexData.positions = positions;
+  vertexData.normals = normals;
+  vertexData.colors = colors;
+  vertexData.uvs = uvs;
+  vertexData.indices = indices;
+  const mesh = new Mesh(name, scene);
+  vertexData.applyToMesh(mesh, false);
+  return mesh;
+}
+
+/**
+ * Broadleaf canopy (M8 monsoon/autumn levels): lobed, flattened crown
+ * with warm/cool vertex-color variation, replacing the conifer shelves.
+ * Local origin at crown centre; pair with pineTrunkMesh at a lower offset.
+ */
+export function broadleafCanopyMesh(scene: Scene, name: string, seed: number): Mesh {
+  const canopy = displacedRockMesh(scene, name, 2.55, 2, seed);
+  const pos = canopy.getVerticesData(VertexBuffer.PositionKind);
+  if (pos) {
+    for (let i = 0; i < pos.length; i += 3) {
+      const x = pos[i];
+      const y = pos[i + 1];
+      const z = pos[i + 2];
+      const lobe = 1 + fbm2D(x * 0.55 + seed, z * 0.55 - seed, 3) * 0.34
+        + fbm2D(y * 0.8 - seed, x * 0.4, 2) * 0.16;
+      pos[i] = x * lobe * 1.12;
+      pos[i + 2] = z * lobe * 1.05;
+      // Flattened crown, lifted skirt: broadleaf silhouette, not a ball.
+      pos[i + 1] = y > 0 ? y * 0.72 + 0.35 : y * 0.42 + 0.1;
+    }
+    canopy.updateVerticesData(VertexBuffer.PositionKind, pos);
+    const colors = new Float32Array((pos.length / 3) * 4);
+    for (let v = 0; v < pos.length / 3; v++) {
+      const y = pos[v * 3 + 1];
+      const t = clamp01(y / 2.4 + 0.45);
+      const warm = clamp01(fbm2D(pos[v * 3] * 0.7 + seed, pos[v * 3 + 2] * 0.7, 2) * 1.5 + 0.4);
+      const shade = 0.38 + t * 0.72;
+      colors[v * 4] = shade * (0.72 + warm * 0.55);
+      colors[v * 4 + 1] = shade * (0.95 + warm * 0.12);
+      colors[v * 4 + 2] = shade * (0.62 - warm * 0.24);
+      colors[v * 4 + 3] = 1;
+    }
+    canopy.setVerticesData(VertexBuffer.ColorKind, colors, false, 4);
+  }
+  return canopy;
 }

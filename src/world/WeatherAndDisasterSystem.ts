@@ -27,6 +27,7 @@ import {
   type WeatherCatalogSpec,
   type WeatherId,
   type WeatherPresetSpec,
+  type PrecipitationKind,
   type WeatherState,
 } from '../schemas/index.ts';
 import { DustAndSpraySystem } from './DustAndSpraySystem.ts';
@@ -58,6 +59,14 @@ export interface WeatherAndDisasterSystemOptions {
    * setParticleMultiplier().
    */
   particleMultiplier?: number;
+  /** Level precipitation (M8): snow/dust render through the rain particle
+   *  system with kind-specific motion; intensity is independent of preset. */
+  precipitationKind?: PrecipitationKind;
+  precipitationIntensity?: number;
+  /** Multiplier on preset fog density (desert heat haze, clear night). */
+  fogDensityScale?: number;
+  /** Altitude where orographic cloud/haze begins (level base - ~40 m). */
+  cloudBaseM?: number;
 }
 
 interface BoulderRuntime {
@@ -145,6 +154,10 @@ export class WeatherAndDisasterSystem {
   private smoothedFogDensity: number;
   private smoothedRainIntensity: number;
   private rainParticleSystem: ParticleSystem | null = null;
+  private precipitationKind: PrecipitationKind = 'rain';
+  private precipitationIntensity = 0;
+  private readonly fogDensityScale: number;
+  private readonly cloudBaseM: number;
   private rockfallDust: DustAndSpraySystem | null = null;
   private rockfallDustTimer = 0;
   private rainTexture: DynamicTexture | null = null;
@@ -220,7 +233,11 @@ export class WeatherAndDisasterSystem {
       opts.particleMultiplier !== undefined && Number.isFinite(opts.particleMultiplier)
         ? clamp(opts.particleMultiplier, 0, 2)
         : 1;
-    this.smoothedFogDensity = preset.fogDensity;
+    this.precipitationKind = opts.precipitationKind ?? 'rain';
+    this.precipitationIntensity = clamp(opts.precipitationIntensity ?? 0, 0, 1);
+    this.fogDensityScale = opts.fogDensityScale ?? 1;
+    this.cloudBaseM = opts.cloudBaseM ?? 2800;
+    this.smoothedFogDensity = preset.fogDensity * this.fogDensityScale;
     this.smoothedRainIntensity = preset.rainIntensity;
 
     for (const zoneSpec of this.catalog.rockfallZones) {
@@ -237,7 +254,7 @@ export class WeatherAndDisasterSystem {
     }
 
     if (this.scene) {
-      if (typeof document !== 'undefined') this.initRainParticleSystem(this.scene);
+      if (typeof document !== 'undefined') { this.initRainParticleSystem(this.scene); this.applyPrecipitationKind(); }
       // Rockfall impact dust (own pool, 1 draw call, quality-scaled).
       this.rockfallDust = new DustAndSpraySystem(this.scene, {
         maxParticles: 420,
@@ -278,6 +295,53 @@ export class WeatherAndDisasterSystem {
     // Rendered fog/rain ease toward the new preset in update(); only the
     // authoritative state changes instantly here.
     this.syncRainParticles(null);
+  }
+
+  /** Switch rendered precipitation kind/intensity (level or season change). */
+  public setPrecipitation(kind: PrecipitationKind, intensity: number): void {
+    this.precipitationKind = kind;
+    this.precipitationIntensity = clamp(intensity, 0, 1);
+    this.applyPrecipitationKind();
+    this.syncRainParticles(null);
+  }
+
+  public getPrecipitation(): { kind: PrecipitationKind; intensity: number } {
+    return { kind: this.precipitationKind, intensity: this.precipitationIntensity };
+  }
+
+  private applyPrecipitationKind(): void {
+    const ps = this.rainParticleSystem;
+    if (!ps) return;
+    if (this.precipitationKind === 'snow') {
+      // Slow, large, near-round flakes drifting on the crosswind.
+      ps.minSize = 0.16; ps.maxSize = 0.34;
+      ps.minScaleY = 0.9; ps.maxScaleY = 1.15;
+      ps.minLifeTime = 2.6; ps.maxLifeTime = 4.2;
+      ps.gravity.set(0, -1.6, 0);
+      ps.direction1.set(-1.4, -2.6, -1.4);
+      ps.direction2.set(1.4, -3.6, 1.4);
+      ps.color1.set(0.94, 0.97, 1.0, 0);
+      ps.color2.set(0.86, 0.92, 1.0, 0);
+    } else if (this.precipitationKind === 'dust') {
+      // Heat-haze dust motes blowing sideways through the canyon.
+      ps.minSize = 0.1; ps.maxSize = 0.24;
+      ps.minScaleY = 0.8; ps.maxScaleY = 1.1;
+      ps.minLifeTime = 1.8; ps.maxLifeTime = 3.2;
+      ps.gravity.set(2.2, -0.35, 0);
+      ps.direction1.set(2.5, -0.7, -1.2);
+      ps.direction2.set(5.5, 0.25, 1.2);
+      ps.color1.set(0.92, 0.76, 0.52, 0);
+      ps.color2.set(0.85, 0.68, 0.44, 0);
+    } else {
+      ps.minSize = 0.14; ps.maxSize = 0.28;
+      ps.minScaleY = 3.4; ps.maxScaleY = 5.8;
+      ps.minLifeTime = 0.55; ps.maxLifeTime = 0.95;
+      ps.gravity.set(0, -28, 0);
+      ps.direction1.set(-0.6, -24, -0.6);
+      ps.direction2.set(0.6, -30, 0.6);
+      ps.color1.set(0.78, 0.86, 0.95, 0);
+      ps.color2.set(0.68, 0.78, 0.9, 0);
+    }
   }
 
   /**
@@ -496,12 +560,12 @@ export class WeatherAndDisasterSystem {
     // from the preset so ascending and descending do not accumulate drift.
     const preset = this.catalog.presets[this.weatherState.weather];
     const daylight = Math.cos((this.weatherState.timeOfDayHours - 14) * Math.PI / 12);
-    const cloud = clamp((playerWorldPos.y - 2800) / 1100, 0, 1);
+    const cloud = clamp((playerWorldPos.y - this.cloudBaseM) / 1100, 0, 1);
     const moisture = Math.max(preset.rainIntensity, preset.id === 'fog' ? 1 : 0);
     const haze = 1 + cloud * (0.15 + moisture * 0.8);
     this.weatherState.temperatureC = 23 + 5 * daylight - playerWorldPos.y * 0.0065 - moisture * 5;
     this.weatherState.visibilityM = preset.visibilityM / haze;
-    this.weatherState.fogDensity = preset.fogDensity * haze;
+    this.weatherState.fogDensity = preset.fogDensity * haze * this.fogDensityScale;
     this.weatherState.crosswindMps = preset.crosswindMps * (1 + cloud * 0.4);
 
     // Ease the rendered fog/rain toward the authoritative state. Fog density
@@ -527,9 +591,11 @@ export class WeatherAndDisasterSystem {
     const targetWetness =
       this.weatherState.rainIntensity > 0
         ? clamp(this.weatherState.rainIntensity, 0, 1)
-        : this.weatherState.weather === 'fog'
-          ? 0.12
-          : 0;
+        : this.precipitationKind === 'snow' && this.precipitationIntensity > 0
+          ? 0.2 // packed-snow sheen, not rain wetness
+          : this.weatherState.weather === 'fog'
+            ? 0.12
+            : 0;
 
     if (targetWetness > this.wetness) {
       this.wetness = Math.min(targetWetness, this.wetness + safeDt * 0.18);
@@ -718,7 +784,13 @@ export class WeatherAndDisasterSystem {
       ps.emitter.set(playerLocalPos.x, playerLocalPos.y + 15, playerLocalPos.z);
     }
 
-    const intensity = clamp(this.smoothedRainIntensity, 0, 1);
+    const intensity = clamp(
+      Math.max(
+        this.precipitationKind === 'rain' ? this.smoothedRainIntensity : 0,
+        this.precipitationKind === 'none' ? 0 : this.precipitationIntensity,
+      ),
+      0, 1,
+    );
     if (intensity <= 0.01) {
       ps.emitRate = 0;
       ps.color1.a = 0;
@@ -729,7 +801,8 @@ export class WeatherAndDisasterSystem {
     ps.emitRate = Math.round(intensity * 1200 * this.particleMultiplier);
     ps.color1.a = 0.18 + intensity * 0.42;
     ps.color2.a = 0.12 + intensity * 0.34;
-    ps.gravity.x = this.weatherState.crosswindMps * 0.38;
+    if (this.precipitationKind === 'rain') ps.gravity.x = this.weatherState.crosswindMps * 0.38;
+    else if (this.precipitationKind === 'snow') ps.gravity.x = this.weatherState.crosswindMps * 0.12;
   }
 
   private spawnBouldersAtPositions(

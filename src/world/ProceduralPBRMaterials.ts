@@ -8,6 +8,7 @@ import { Color3 } from '@babylonjs/core/Maths/math.color';
 import type { AbstractEngine } from '@babylonjs/core/Engines/abstractEngine';
 import type { SubMesh } from '@babylonjs/core/Meshes/subMesh';
 import type { Scene } from '@babylonjs/core/scene';
+import type { LevelPalette } from '../schemas/index.ts';
 
 /**
  * Procedural PBR surface library for DEADLY ROADS (Milestone 2 fidelity pass).
@@ -1103,6 +1104,27 @@ export class ProceduralPBRMaterials {
 
   public getWetness(): number {
     return this.wetness;
+  }
+
+  /**
+   * Per-level material palette (M8): vegetation, trunk, boulder and water
+   * albedos follow the level (desert sandstone, autumn copper foliage,
+   * monsoon deep green…). Terrain/road identity rides vertex colors in
+   * TerrainChunkBuilder; this covers the shared prop materials.
+   */
+  public applyLevelPalette(palette: LevelPalette): void {
+    const set = (mat: PBRMaterial, rgb: readonly [number, number, number]) =>
+      mat.albedoColor.set(rgb[0], rgb[1], rgb[2]);
+    set(this.pineFoliageMaterial, palette.foliageAlbedo);
+    this.pineFoliageMaterial.sheen.color.set(
+      palette.foliageAlbedo[0], palette.foliageAlbedo[1], palette.foliageAlbedo[2],
+    );
+    set(this.shrubMaterial, palette.shrubAlbedo);
+    set(this.pineTrunkMaterial, palette.trunkAlbedo);
+    set(this.boulderMaterial, palette.boulderAlbedo);
+    set(this.waterCrossingMaterial, palette.waterAlbedo);
+    set(this.screeMaterial, palette.shoulderOuter);
+    set(this.snowMaterial, palette.snow);
   }
 
   /**

@@ -1,0 +1,1420 @@
+{
+  "schemaVersion": 1,
+  "defaultLevelId": "himalayan-pass",
+  "levels": [
+    {
+      "schemaVersion": 1,
+      "headlightsOnSpawn": false,
+      "id": "himalayan-pass",
+      "name": "Himalayan Pass",
+      "regionLabel": "Zoji La Corridor",
+      "environment": "High alpine cliff shelf",
+      "description": "The original Baltal\u2013Zoji corridor: single-lane gravel shelf, sheer drops, pine forest and prayer flags. No guardrails.",
+      "difficulty": 4,
+      "weather": "clear",
+      "season": "summer",
+      "timeOfDayHours": 9.5,
+      "precipitation": "none",
+      "precipitationIntensity": 0,
+      "accentHex": "#e8a33d",
+      "cardGradient": [
+        "#1d3a52",
+        "#0d1b28"
+      ],
+      "route": {
+        "seed": 11,
+        "useAuthoredRoute": true,
+        "baseElevationM": 2840,
+        "totalClimbM": 688,
+        "lengthScale": 1.0,
+        "lateralAmplitudeM": 120,
+        "switchbackCycles": 5,
+        "wiggleAmplitudeM": 26,
+        "widthMinM": 2.8,
+        "widthMaxM": 4.2,
+        "surfaceSet": "himalayan",
+        "cliffSides": [
+          "right",
+          "right",
+          "right",
+          "right",
+          "both",
+          "left"
+        ],
+        "nodeNames": [
+          "Baltal Valley Depot",
+          "East Gorge Junction",
+          "West Ridge Rejoin",
+          "Chorten Tea-House Shelter",
+          "Zoji West Shelf Turnout",
+          "Gompa Summit Village"
+        ],
+        "segmentNames": [
+          "Lower Gorge Gravel Track",
+          "Cliff Shelf Traverse",
+          "Old Ridge Bypass",
+          "Monsoon Mud Climb",
+          "Rockfall Chokepoint",
+          "Summit Ridge Causeway"
+        ]
+      },
+      "terrain": {
+        "reliefScale": 1.0,
+        "gorgeDepthM": 315,
+        "massifRisePerM": 0.58,
+        "seedOffset": 17.43,
+        "snowlineAboveBaseM": 590,
+        "grasslineAboveBaseM": 420,
+        "cliffDropScale": 1.0,
+        "cutWallScale": 1.0
+      },
+      "palette": {
+        "rockTint": [
+          1,
+          1,
+          1
+        ],
+        "grass": [
+          0.095,
+          0.34,
+          0.085
+        ],
+        "dryGrass": [
+          0.43,
+          0.39,
+          0.17
+        ],
+        "scrub": [
+          0.26,
+          0.33,
+          0.15
+        ],
+        "valleyFloor": [
+          0.1,
+          0.25,
+          0.12
+        ],
+        "riverBank": [
+          0.52,
+          0.5,
+          0.44
+        ],
+        "snow": [
+          0.92,
+          0.94,
+          0.98
+        ],
+        "roadGravel": [
+          0.6,
+          0.455,
+          0.3
+        ],
+        "roadTarmac": [
+          0.24,
+          0.24,
+          0.25
+        ],
+        "roadMud": [
+          0.34,
+          0.225,
+          0.14
+        ],
+        "shoulderInner": [
+          0.235,
+          0.215,
+          0.16
+        ],
+        "shoulderOuter": [
+          0.35,
+          0.315,
+          0.255
+        ],
+        "foliageAlbedo": [
+          0.34,
+          0.62,
+          0.34
+        ],
+        "shrubAlbedo": [
+          0.11,
+          0.19,
+          0.08
+        ],
+        "trunkAlbedo": [
+          0.32,
+          0.23,
+          0.16
+        ],
+        "boulderAlbedo": [
+          0.4,
+          0.38,
+          0.35
+        ],
+        "waterAlbedo": [
+          0.72,
+          0.88,
+          0.94
+        ]
+      },
+      "vegetation": {
+        "kind": "pine",
+        "densityScale": 1.0,
+        "treeScale": 1.0,
+        "shrubScale": 1.0,
+        "treelineAboveBaseM": 480,
+        "foliageTint": [
+          1,
+          1,
+          1
+        ],
+        "shrubTint": [
+          1,
+          1,
+          1
+        ],
+        "tuftTint": [
+          1,
+          1,
+          1
+        ],
+        "deadTreeChance": 0.035
+      },
+      "sky": {
+        "dayZenith": [
+          0.045,
+          0.23,
+          0.6
+        ],
+        "dayHorizon": [
+          0.64,
+          0.77,
+          0.88
+        ],
+        "dayGround": [
+          0.23,
+          0.27,
+          0.3
+        ],
+        "sunTint": [
+          1.0,
+          0.93,
+          0.81
+        ],
+        "ridgeScaleY": 1.0,
+        "fogDensityScale": 1.0
+      },
+      "props": "himalayan"
+    },
+    {
+      "schemaVersion": 1,
+      "headlightsOnSpawn": false,
+      "id": "border-checkpoint",
+      "name": "Border Checkpoint Pass",
+      "regionLabel": "Kargil Frontier Road",
+      "environment": "Narrow frontier pass \u00b7 checkpoint",
+      "description": "A tight military frontier road: checkpoint gate, watchtower, striped barriers and pennant lines guarding a narrow switchback pass.",
+      "difficulty": 5,
+      "weather": "clear",
+      "season": "spring",
+      "timeOfDayHours": 7.4,
+      "precipitation": "none",
+      "precipitationIntensity": 0,
+      "accentHex": "#d96c3f",
+      "cardGradient": [
+        "#4a2c1c",
+        "#1c110a"
+      ],
+      "route": {
+        "seed": 47,
+        "useAuthoredRoute": false,
+        "baseElevationM": 3050,
+        "totalClimbM": 560,
+        "lengthScale": 1.08,
+        "lateralAmplitudeM": 150,
+        "switchbackCycles": 4.5,
+        "wiggleAmplitudeM": 34,
+        "widthMinM": 2.8,
+        "widthMaxM": 3.4,
+        "surfaceSet": "border",
+        "cliffSides": [
+          "right",
+          "both",
+          "right",
+          "both",
+          "both",
+          "left"
+        ],
+        "nodeNames": [
+          "Frontier Depot",
+          "Checkpoint Junction",
+          "West Picket Rejoin",
+          "Border Post Shelter",
+          "Watchtower Shelf",
+          "Summit Border Post"
+        ],
+        "segmentNames": [
+          "Approach to the Post",
+          "Checkpoint Traverse",
+          "Old Picket Bypass",
+          "Barrier Switchbacks",
+          "Narrow Pass Chokepoint",
+          "Summit Post Causeway"
+        ]
+      },
+      "terrain": {
+        "reliefScale": 1.12,
+        "gorgeDepthM": 360,
+        "massifRisePerM": 0.66,
+        "seedOffset": 41.7,
+        "snowlineAboveBaseM": 640,
+        "grasslineAboveBaseM": 300,
+        "cliffDropScale": 1.15,
+        "cutWallScale": 1.1
+      },
+      "palette": {
+        "rockTint": [
+          1.12,
+          0.94,
+          0.78
+        ],
+        "grass": [
+          0.16,
+          0.3,
+          0.1
+        ],
+        "dryGrass": [
+          0.5,
+          0.42,
+          0.2
+        ],
+        "scrub": [
+          0.3,
+          0.34,
+          0.16
+        ],
+        "valleyFloor": [
+          0.14,
+          0.24,
+          0.12
+        ],
+        "riverBank": [
+          0.52,
+          0.5,
+          0.44
+        ],
+        "snow": [
+          0.92,
+          0.94,
+          0.98
+        ],
+        "roadGravel": [
+          0.58,
+          0.46,
+          0.33
+        ],
+        "roadTarmac": [
+          0.24,
+          0.24,
+          0.25
+        ],
+        "roadMud": [
+          0.34,
+          0.225,
+          0.14
+        ],
+        "shoulderInner": [
+          0.235,
+          0.215,
+          0.16
+        ],
+        "shoulderOuter": [
+          0.35,
+          0.315,
+          0.255
+        ],
+        "foliageAlbedo": [
+          0.28,
+          0.52,
+          0.3
+        ],
+        "shrubAlbedo": [
+          0.11,
+          0.19,
+          0.08
+        ],
+        "trunkAlbedo": [
+          0.32,
+          0.23,
+          0.16
+        ],
+        "boulderAlbedo": [
+          0.44,
+          0.39,
+          0.33
+        ],
+        "waterAlbedo": [
+          0.72,
+          0.88,
+          0.94
+        ]
+      },
+      "vegetation": {
+        "kind": "sparse-pine",
+        "densityScale": 0.55,
+        "treeScale": 0.9,
+        "shrubScale": 0.9,
+        "treelineAboveBaseM": 420,
+        "foliageTint": [
+          0.9,
+          1.0,
+          0.85
+        ],
+        "shrubTint": [
+          1.05,
+          1.0,
+          0.8
+        ],
+        "tuftTint": [
+          1.1,
+          1.0,
+          0.75
+        ],
+        "deadTreeChance": 0.06
+      },
+      "sky": {
+        "dayZenith": [
+          0.06,
+          0.22,
+          0.52
+        ],
+        "dayHorizon": [
+          0.78,
+          0.74,
+          0.66
+        ],
+        "dayGround": [
+          0.23,
+          0.27,
+          0.3
+        ],
+        "sunTint": [
+          1.0,
+          0.86,
+          0.68
+        ],
+        "ridgeScaleY": 1.08,
+        "fogDensityScale": 1.0
+      },
+      "props": "border"
+    },
+    {
+      "schemaVersion": 1,
+      "headlightsOnSpawn": false,
+      "id": "desert-canyon",
+      "name": "Desert Canyon",
+      "regionLabel": "Thar Escarpment",
+      "environment": "Sandstone canyon \u00b7 heat haze",
+      "description": "Long fast sweepers through red sandstone: cactus scrub, dry washes, mesa walls and shimmering midday haze.",
+      "difficulty": 2,
+      "weather": "clear",
+      "season": "summer",
+      "timeOfDayHours": 12.8,
+      "precipitation": "dust",
+      "precipitationIntensity": 0.35,
+      "accentHex": "#e07840",
+      "cardGradient": [
+        "#6b3418",
+        "#2a1408"
+      ],
+      "route": {
+        "seed": 83,
+        "useAuthoredRoute": false,
+        "baseElevationM": 640,
+        "totalClimbM": 300,
+        "lengthScale": 1.18,
+        "lateralAmplitudeM": 175,
+        "switchbackCycles": 1.6,
+        "wiggleAmplitudeM": 18,
+        "widthMinM": 3.6,
+        "widthMaxM": 4.5,
+        "surfaceSet": "desert",
+        "cliffSides": [
+          "right",
+          "none",
+          "right",
+          "none",
+          "right",
+          "left"
+        ],
+        "nodeNames": [
+          "Canyon Mouth Depot",
+          "Dry Wash Junction",
+          "Mesa Rejoin",
+          "Water Tank Shelter",
+          "Canyon Shelf Turnout",
+          "Mesa Top Village"
+        ],
+        "segmentNames": [
+          "Canyon Mouth Track",
+          "Sandstone Sweepers",
+          "Old Wash Bypass",
+          "Mesa Climb",
+          "Narrow Slot Traverse",
+          "Mesa Top Causeway"
+        ]
+      },
+      "terrain": {
+        "reliefScale": 0.55,
+        "gorgeDepthM": 150,
+        "massifRisePerM": 0.34,
+        "seedOffset": 63.2,
+        "snowlineAboveBaseM": 2400,
+        "grasslineAboveBaseM": -200,
+        "cliffDropScale": 0.62,
+        "cutWallScale": 0.7
+      },
+      "palette": {
+        "rockTint": [
+          1.45,
+          0.92,
+          0.62
+        ],
+        "grass": [
+          0.42,
+          0.36,
+          0.16
+        ],
+        "dryGrass": [
+          0.62,
+          0.5,
+          0.24
+        ],
+        "scrub": [
+          0.34,
+          0.36,
+          0.18
+        ],
+        "valleyFloor": [
+          0.55,
+          0.42,
+          0.26
+        ],
+        "riverBank": [
+          0.66,
+          0.55,
+          0.38
+        ],
+        "snow": [
+          0.92,
+          0.94,
+          0.98
+        ],
+        "roadGravel": [
+          0.62,
+          0.44,
+          0.28
+        ],
+        "roadTarmac": [
+          0.3,
+          0.27,
+          0.24
+        ],
+        "roadMud": [
+          0.48,
+          0.34,
+          0.2
+        ],
+        "shoulderInner": [
+          0.5,
+          0.38,
+          0.24
+        ],
+        "shoulderOuter": [
+          0.62,
+          0.48,
+          0.3
+        ],
+        "foliageAlbedo": [
+          0.22,
+          0.48,
+          0.26
+        ],
+        "shrubAlbedo": [
+          0.3,
+          0.34,
+          0.16
+        ],
+        "trunkAlbedo": [
+          0.36,
+          0.28,
+          0.18
+        ],
+        "boulderAlbedo": [
+          0.56,
+          0.4,
+          0.28
+        ],
+        "waterAlbedo": [
+          0.55,
+          0.72,
+          0.66
+        ]
+      },
+      "vegetation": {
+        "kind": "cactus-scrub",
+        "densityScale": 0.45,
+        "treeScale": 0.62,
+        "shrubScale": 1.15,
+        "treelineAboveBaseM": 900,
+        "foliageTint": [
+          0.75,
+          1.05,
+          0.7
+        ],
+        "shrubTint": [
+          1.0,
+          0.9,
+          0.6
+        ],
+        "tuftTint": [
+          1.15,
+          0.85,
+          0.5
+        ],
+        "deadTreeChance": 0.12
+      },
+      "sky": {
+        "dayZenith": [
+          0.1,
+          0.34,
+          0.72
+        ],
+        "dayHorizon": [
+          0.92,
+          0.82,
+          0.66
+        ],
+        "dayGround": [
+          0.52,
+          0.38,
+          0.24
+        ],
+        "sunTint": [
+          1.0,
+          0.94,
+          0.82
+        ],
+        "ridgeScaleY": 0.42,
+        "fogDensityScale": 1.35
+      },
+      "props": "desert"
+    },
+    {
+      "schemaVersion": 1,
+      "headlightsOnSpawn": true,
+      "id": "snow-summit",
+      "name": "Snow Summit",
+      "regionLabel": "Changthang High Plateau",
+      "environment": "Snowbound summit \u00b7 snowfall",
+      "description": "A whiteout climb above the treeline: falling snow, orange snow poles, buried shelf edges and a low winter sun.",
+      "difficulty": 5,
+      "weather": "fog",
+      "season": "winter",
+      "timeOfDayHours": 8.3,
+      "precipitation": "snow",
+      "precipitationIntensity": 0.8,
+      "accentHex": "#9fd4e8",
+      "cardGradient": [
+        "#33566e",
+        "#101e2a"
+      ],
+      "route": {
+        "seed": 129,
+        "useAuthoredRoute": false,
+        "baseElevationM": 3380,
+        "totalClimbM": 640,
+        "lengthScale": 1.12,
+        "lateralAmplitudeM": 140,
+        "switchbackCycles": 3.5,
+        "wiggleAmplitudeM": 28,
+        "widthMinM": 3.0,
+        "widthMaxM": 3.9,
+        "surfaceSet": "snow",
+        "cliffSides": [
+          "right",
+          "right",
+          "both",
+          "right",
+          "both",
+          "left"
+        ],
+        "nodeNames": [
+          "Snowline Depot",
+          "Avalanche Junction",
+          "West Cornice Rejoin",
+          "Refuge Shelter",
+          "Cornice Shelf Turnout",
+          "Summit Refuge"
+        ],
+        "segmentNames": [
+          "Snowline Track",
+          "Cornice Traverse",
+          "Old Avalanche Bypass",
+          "Whiteout Switchbacks",
+          "Summit Chokepoint",
+          "Summit Ridge Causeway"
+        ]
+      },
+      "terrain": {
+        "reliefScale": 1.05,
+        "gorgeDepthM": 340,
+        "massifRisePerM": 0.6,
+        "seedOffset": 91.5,
+        "snowlineAboveBaseM": -260,
+        "grasslineAboveBaseM": -300,
+        "cliffDropScale": 0.9,
+        "cutWallScale": 0.95
+      },
+      "palette": {
+        "rockTint": [
+          0.82,
+          0.88,
+          1.02
+        ],
+        "grass": [
+          0.55,
+          0.62,
+          0.68
+        ],
+        "dryGrass": [
+          0.68,
+          0.72,
+          0.76
+        ],
+        "scrub": [
+          0.42,
+          0.5,
+          0.55
+        ],
+        "valleyFloor": [
+          0.62,
+          0.7,
+          0.78
+        ],
+        "riverBank": [
+          0.78,
+          0.84,
+          0.9
+        ],
+        "snow": [
+          0.92,
+          0.94,
+          0.98
+        ],
+        "roadGravel": [
+          0.8,
+          0.84,
+          0.9
+        ],
+        "roadTarmac": [
+          0.55,
+          0.6,
+          0.68
+        ],
+        "roadMud": [
+          0.62,
+          0.66,
+          0.72
+        ],
+        "shoulderInner": [
+          0.72,
+          0.78,
+          0.86
+        ],
+        "shoulderOuter": [
+          0.82,
+          0.87,
+          0.93
+        ],
+        "foliageAlbedo": [
+          0.2,
+          0.38,
+          0.32
+        ],
+        "shrubAlbedo": [
+          0.3,
+          0.4,
+          0.4
+        ],
+        "trunkAlbedo": [
+          0.32,
+          0.23,
+          0.16
+        ],
+        "boulderAlbedo": [
+          0.52,
+          0.56,
+          0.62
+        ],
+        "waterAlbedo": [
+          0.62,
+          0.8,
+          0.92
+        ]
+      },
+      "vegetation": {
+        "kind": "snow-pine",
+        "densityScale": 0.45,
+        "treeScale": 0.95,
+        "shrubScale": 0.8,
+        "treelineAboveBaseM": 180,
+        "foliageTint": [
+          0.85,
+          0.95,
+          1.05
+        ],
+        "shrubTint": [
+          0.9,
+          1.0,
+          1.1
+        ],
+        "tuftTint": [
+          1.2,
+          1.25,
+          1.3
+        ],
+        "deadTreeChance": 0.08
+      },
+      "sky": {
+        "dayZenith": [
+          0.16,
+          0.32,
+          0.55
+        ],
+        "dayHorizon": [
+          0.82,
+          0.88,
+          0.94
+        ],
+        "dayGround": [
+          0.66,
+          0.72,
+          0.8
+        ],
+        "sunTint": [
+          1.0,
+          0.88,
+          0.72
+        ],
+        "ridgeScaleY": 1.25,
+        "fogDensityScale": 0.55
+      },
+      "props": "snow"
+    },
+    {
+      "schemaVersion": 1,
+      "headlightsOnSpawn": true,
+      "id": "monsoon-valley",
+      "name": "Monsoon Valley",
+      "regionLabel": "Western Ghats Escarpment",
+      "environment": "Lush valley \u00b7 monsoon rain",
+      "description": "Rain-slick mud and tarmac through dripping green forest: waterfalls off the cut wall, swollen fords, low cloud.",
+      "difficulty": 3,
+      "weather": "rain",
+      "season": "monsoon",
+      "timeOfDayHours": 14.6,
+      "precipitation": "rain",
+      "precipitationIntensity": 0.75,
+      "accentHex": "#3fae6a",
+      "cardGradient": [
+        "#173d28",
+        "#08170f"
+      ],
+      "route": {
+        "seed": 167,
+        "useAuthoredRoute": false,
+        "baseElevationM": 1180,
+        "totalClimbM": 430,
+        "lengthScale": 1.1,
+        "lateralAmplitudeM": 145,
+        "switchbackCycles": 4.0,
+        "wiggleAmplitudeM": 32,
+        "widthMinM": 3.2,
+        "widthMaxM": 4.3,
+        "surfaceSet": "monsoon",
+        "cliffSides": [
+          "right",
+          "right",
+          "none",
+          "right",
+          "right",
+          "left"
+        ],
+        "nodeNames": [
+          "Valley Depot",
+          "River Junction",
+          "Falls Rejoin",
+          "Rain Shelter Village",
+          "Falls Shelf Turnout",
+          "Escarpment Top Village"
+        ],
+        "segmentNames": [
+          "Valley Floor Track",
+          "Waterfall Traverse",
+          "Old River Bypass",
+          "Mud Switchbacks",
+          "Landslide Chokepoint",
+          "Escarpment Causeway"
+        ]
+      },
+      "terrain": {
+        "reliefScale": 0.8,
+        "gorgeDepthM": 230,
+        "massifRisePerM": 0.48,
+        "seedOffset": 23.9,
+        "snowlineAboveBaseM": 2600,
+        "grasslineAboveBaseM": 900,
+        "cliffDropScale": 0.85,
+        "cutWallScale": 0.9
+      },
+      "palette": {
+        "rockTint": [
+          0.72,
+          0.82,
+          0.74
+        ],
+        "grass": [
+          0.05,
+          0.38,
+          0.1
+        ],
+        "dryGrass": [
+          0.18,
+          0.44,
+          0.14
+        ],
+        "scrub": [
+          0.08,
+          0.36,
+          0.12
+        ],
+        "valleyFloor": [
+          0.04,
+          0.3,
+          0.1
+        ],
+        "riverBank": [
+          0.36,
+          0.4,
+          0.32
+        ],
+        "snow": [
+          0.92,
+          0.94,
+          0.98
+        ],
+        "roadGravel": [
+          0.42,
+          0.36,
+          0.26
+        ],
+        "roadTarmac": [
+          0.16,
+          0.17,
+          0.18
+        ],
+        "roadMud": [
+          0.26,
+          0.18,
+          0.11
+        ],
+        "shoulderInner": [
+          0.16,
+          0.2,
+          0.12
+        ],
+        "shoulderOuter": [
+          0.28,
+          0.3,
+          0.2
+        ],
+        "foliageAlbedo": [
+          0.16,
+          0.52,
+          0.2
+        ],
+        "shrubAlbedo": [
+          0.06,
+          0.3,
+          0.1
+        ],
+        "trunkAlbedo": [
+          0.24,
+          0.18,
+          0.12
+        ],
+        "boulderAlbedo": [
+          0.34,
+          0.38,
+          0.34
+        ],
+        "waterAlbedo": [
+          0.45,
+          0.72,
+          0.68
+        ]
+      },
+      "vegetation": {
+        "kind": "lush-broadleaf",
+        "densityScale": 1.45,
+        "treeScale": 1.2,
+        "shrubScale": 1.3,
+        "treelineAboveBaseM": 1100,
+        "foliageTint": [
+          0.7,
+          1.15,
+          0.7
+        ],
+        "shrubTint": [
+          0.7,
+          1.2,
+          0.7
+        ],
+        "tuftTint": [
+          0.75,
+          1.25,
+          0.7
+        ],
+        "deadTreeChance": 0.01
+      },
+      "sky": {
+        "dayZenith": [
+          0.2,
+          0.36,
+          0.42
+        ],
+        "dayHorizon": [
+          0.68,
+          0.76,
+          0.72
+        ],
+        "dayGround": [
+          0.22,
+          0.32,
+          0.24
+        ],
+        "sunTint": [
+          0.92,
+          0.96,
+          0.88
+        ],
+        "ridgeScaleY": 0.8,
+        "fogDensityScale": 0.9
+      },
+      "props": "monsoon"
+    },
+    {
+      "schemaVersion": 1,
+      "headlightsOnSpawn": false,
+      "id": "autumn-forest",
+      "name": "Autumn Forest",
+      "regionLabel": "Kumaon Ridge Road",
+      "environment": "Golden forest \u00b7 autumn light",
+      "description": "Copper and gold broadleaf forest in late-afternoon light: leaf-strewn tarmac, wooden fences, long shadows.",
+      "difficulty": 2,
+      "weather": "clear",
+      "season": "autumn",
+      "timeOfDayHours": 16.9,
+      "precipitation": "none",
+      "precipitationIntensity": 0,
+      "accentHex": "#e08a2e",
+      "cardGradient": [
+        "#5c3410",
+        "#221204"
+      ],
+      "route": {
+        "seed": 211,
+        "useAuthoredRoute": false,
+        "baseElevationM": 1880,
+        "totalClimbM": 480,
+        "lengthScale": 1.12,
+        "lateralAmplitudeM": 135,
+        "switchbackCycles": 3.0,
+        "wiggleAmplitudeM": 24,
+        "widthMinM": 3.4,
+        "widthMaxM": 4.4,
+        "surfaceSet": "autumn",
+        "cliffSides": [
+          "right",
+          "none",
+          "right",
+          "right",
+          "none",
+          "left"
+        ],
+        "nodeNames": [
+          "Forest Depot",
+          "Oak Junction",
+          "West Glade Rejoin",
+          "Forest Shelter Village",
+          "Glade Shelf Turnout",
+          "Ridge Top Village"
+        ],
+        "segmentNames": [
+          "Forest Floor Track",
+          "Oak Traverse",
+          "Old Glade Bypass",
+          "Copper Switchbacks",
+          "Ridge Chokepoint",
+          "Ridge Top Causeway"
+        ]
+      },
+      "terrain": {
+        "reliefScale": 0.72,
+        "gorgeDepthM": 210,
+        "massifRisePerM": 0.44,
+        "seedOffset": 55.1,
+        "snowlineAboveBaseM": 1500,
+        "grasslineAboveBaseM": 800,
+        "cliffDropScale": 0.8,
+        "cutWallScale": 0.85
+      },
+      "palette": {
+        "rockTint": [
+          1.08,
+          0.92,
+          0.8
+        ],
+        "grass": [
+          0.38,
+          0.36,
+          0.12
+        ],
+        "dryGrass": [
+          0.58,
+          0.44,
+          0.16
+        ],
+        "scrub": [
+          0.44,
+          0.32,
+          0.12
+        ],
+        "valleyFloor": [
+          0.3,
+          0.3,
+          0.12
+        ],
+        "riverBank": [
+          0.5,
+          0.44,
+          0.34
+        ],
+        "snow": [
+          0.92,
+          0.94,
+          0.98
+        ],
+        "roadGravel": [
+          0.58,
+          0.46,
+          0.32
+        ],
+        "roadTarmac": [
+          0.26,
+          0.24,
+          0.23
+        ],
+        "roadMud": [
+          0.38,
+          0.28,
+          0.18
+        ],
+        "shoulderInner": [
+          0.34,
+          0.26,
+          0.16
+        ],
+        "shoulderOuter": [
+          0.48,
+          0.38,
+          0.24
+        ],
+        "foliageAlbedo": [
+          0.85,
+          0.42,
+          0.12
+        ],
+        "shrubAlbedo": [
+          0.55,
+          0.3,
+          0.1
+        ],
+        "trunkAlbedo": [
+          0.3,
+          0.22,
+          0.16
+        ],
+        "boulderAlbedo": [
+          0.44,
+          0.4,
+          0.36
+        ],
+        "waterAlbedo": [
+          0.6,
+          0.76,
+          0.8
+        ]
+      },
+      "vegetation": {
+        "kind": "autumn-broadleaf",
+        "densityScale": 1.25,
+        "treeScale": 1.1,
+        "shrubScale": 1.1,
+        "treelineAboveBaseM": 950,
+        "foliageTint": [
+          1.9,
+          0.95,
+          0.38
+        ],
+        "shrubTint": [
+          1.7,
+          0.9,
+          0.4
+        ],
+        "tuftTint": [
+          1.45,
+          0.9,
+          0.42
+        ],
+        "deadTreeChance": 0.04
+      },
+      "sky": {
+        "dayZenith": [
+          0.1,
+          0.26,
+          0.52
+        ],
+        "dayHorizon": [
+          0.94,
+          0.72,
+          0.48
+        ],
+        "dayGround": [
+          0.34,
+          0.26,
+          0.18
+        ],
+        "sunTint": [
+          1.0,
+          0.8,
+          0.55
+        ],
+        "ridgeScaleY": 0.9,
+        "fogDensityScale": 0.85
+      },
+      "props": "autumn"
+    },
+    {
+      "schemaVersion": 1,
+      "headlightsOnSpawn": true,
+      "id": "night-ridge",
+      "name": "Night Ridge",
+      "regionLabel": "Pir Panjal Night Road",
+      "environment": "Dark ridge \u00b7 headlights & stars",
+      "description": "The same kind of shelf road after dark: headlight beams, reflective delineators, moonlit ridges and a star field.",
+      "difficulty": 4,
+      "weather": "clear",
+      "season": "summer",
+      "timeOfDayHours": 22.4,
+      "precipitation": "none",
+      "precipitationIntensity": 0,
+      "accentHex": "#7d9fe0",
+      "cardGradient": [
+        "#16233d",
+        "#05080f"
+      ],
+      "route": {
+        "seed": 257,
+        "useAuthoredRoute": false,
+        "baseElevationM": 2620,
+        "totalClimbM": 620,
+        "lengthScale": 1.06,
+        "lateralAmplitudeM": 150,
+        "switchbackCycles": 4.0,
+        "wiggleAmplitudeM": 30,
+        "widthMinM": 3.0,
+        "widthMaxM": 3.8,
+        "surfaceSet": "night",
+        "cliffSides": [
+          "right",
+          "both",
+          "right",
+          "right",
+          "both",
+          "left"
+        ],
+        "nodeNames": [
+          "Night Depot",
+          "Moonrise Junction",
+          "West Dark Rejoin",
+          "Lamp Shelter Village",
+          "Dark Shelf Turnout",
+          "Summit Lamp Village"
+        ],
+        "segmentNames": [
+          "Depot Night Track",
+          "Moonlit Traverse",
+          "Old Dark Bypass",
+          "Headlight Switchbacks",
+          "Dark Chokepoint",
+          "Summit Night Causeway"
+        ]
+      },
+      "terrain": {
+        "reliefScale": 1.0,
+        "gorgeDepthM": 330,
+        "massifRisePerM": 0.58,
+        "seedOffset": 77.3,
+        "snowlineAboveBaseM": 700,
+        "grasslineAboveBaseM": 420,
+        "cliffDropScale": 1.0,
+        "cutWallScale": 1.0
+      },
+      "palette": {
+        "rockTint": [
+          0.85,
+          0.9,
+          1.05
+        ],
+        "grass": [
+          0.095,
+          0.34,
+          0.085
+        ],
+        "dryGrass": [
+          0.43,
+          0.39,
+          0.17
+        ],
+        "scrub": [
+          0.26,
+          0.33,
+          0.15
+        ],
+        "valleyFloor": [
+          0.1,
+          0.25,
+          0.12
+        ],
+        "riverBank": [
+          0.52,
+          0.5,
+          0.44
+        ],
+        "snow": [
+          0.92,
+          0.94,
+          0.98
+        ],
+        "roadGravel": [
+          0.6,
+          0.455,
+          0.3
+        ],
+        "roadTarmac": [
+          0.24,
+          0.24,
+          0.25
+        ],
+        "roadMud": [
+          0.34,
+          0.225,
+          0.14
+        ],
+        "shoulderInner": [
+          0.235,
+          0.215,
+          0.16
+        ],
+        "shoulderOuter": [
+          0.35,
+          0.315,
+          0.255
+        ],
+        "foliageAlbedo": [
+          0.22,
+          0.42,
+          0.3
+        ],
+        "shrubAlbedo": [
+          0.11,
+          0.19,
+          0.08
+        ],
+        "trunkAlbedo": [
+          0.32,
+          0.23,
+          0.16
+        ],
+        "boulderAlbedo": [
+          0.4,
+          0.38,
+          0.35
+        ],
+        "waterAlbedo": [
+          0.72,
+          0.88,
+          0.94
+        ]
+      },
+      "vegetation": {
+        "kind": "sparse-pine",
+        "densityScale": 0.8,
+        "treeScale": 1.05,
+        "shrubScale": 1.0,
+        "treelineAboveBaseM": 480,
+        "foliageTint": [
+          0.8,
+          0.95,
+          1.0
+        ],
+        "shrubTint": [
+          0.85,
+          0.95,
+          1.05
+        ],
+        "tuftTint": [
+          0.9,
+          1.0,
+          1.05
+        ],
+        "deadTreeChance": 0.05
+      },
+      "sky": {
+        "dayZenith": [
+          0.045,
+          0.23,
+          0.6
+        ],
+        "dayHorizon": [
+          0.64,
+          0.77,
+          0.88
+        ],
+        "dayGround": [
+          0.23,
+          0.27,
+          0.3
+        ],
+        "sunTint": [
+          1.0,
+          0.93,
+          0.81
+        ],
+        "ridgeScaleY": 1.05,
+        "fogDensityScale": 0.7
+      },
+      "props": "night"
+    }
+  ]
+}

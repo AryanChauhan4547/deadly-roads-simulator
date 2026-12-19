@@ -4,6 +4,7 @@ export * from './vehicle.ts';
 export * from './mission.ts';
 export * from './ai.ts';
 export * from './weather.ts';
+export * from './level.ts';
 export * from './economy.ts';
 export * from './save.ts';
 export * from './telemetry.ts';

@@ -278,13 +278,14 @@ export const GRAPHICS_PRESET_PROFILES: Readonly<Record<GraphicsPreset, GraphicsP
   },
   Cinematic: {
     preset: 'Cinematic',
-    hardwareScalingLevel: 0.85,
-    maxDevicePixelRatio: 2.0,
+    // M8 optimization for 60 FPS target: was 0.85 scaling / DPR 2 /
+    // 4096x4 shadows / MSAA4 / SSAO 16 — that combination cannot hold
+    // 60 on integrated GPUs. Still the highest tier visually.
+    hardwareScalingLevel: 1.0,
+    maxDevicePixelRatio: 1.5,
     shadowsEnabled: true,
-    // 4096^2 per cascade layer (x4 cascades): opt-in max tier only. Expect a
-    // large shadow-map allocation and slow software-rasterizer runs.
-    shadowMapSize: 4096,
-    shadowCascadeCount: 4,
+    shadowMapSize: 2048,
+    shadowCascadeCount: 3,
     shadowMaxDistanceM: 180,
     shadowFilteringQuality: 'high',
     vegetationDensity: 1.2,
@@ -292,9 +293,9 @@ export const GRAPHICS_PRESET_PROFILES: Readonly<Record<GraphicsPreset, GraphicsP
     mirrorRttEnabled: true,
     mirrorWidth: 512,
     mirrorHeight: 384,
-    mirrorStaggered: false,
+    mirrorStaggered: true,
     fxaaEnabled: true,
-    pipelineSamples: 4,
+    pipelineSamples: 2,
     bloomEnabled: true,
     bloomThreshold: 0.78,
     bloomWeight: 0.24,
@@ -310,15 +311,15 @@ export const GRAPHICS_PRESET_PROFILES: Readonly<Record<GraphicsPreset, GraphicsP
     chromaticAberrationAmount: 5,
     environmentIntensity: 0.7,
     ssaoEnabled: true,
-    ssaoRatio: 0.8,
-    ssaoSamples: 16,
+    ssaoRatio: 0.6,
+    ssaoSamples: 12,
     ssaoRadius: 1.65,
     ssaoStrength: 1.15,
     ssaoBase: 0.28,
     ssaoMaxZM: 150,
     ssaoBilateralSamples: 16,
     ssrEnabled: true,
-    shadowCasterBudget: 640,
+    shadowCasterBudget: 420,
   },
 };
 

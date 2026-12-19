@@ -1,6 +1,7 @@
 import {
   vec3Normalize,
   type CliffSide,
+  type LevelTerrainParams,
   type RoadSample,
   type SurfaceType,
   type Vec3,
@@ -131,6 +132,16 @@ export function ridgeNoise2D(x: number, z: number, octaves = 4): number {
  * passing bays, switchback embankments, and alternate ridge loop directly into
  * the mountain slope with sheer 200-450 m cliff dropoffs and ZERO guardrails.
  */
+export interface MountainHeightFieldOptions {
+  /** Per-level terrain shaping (M8). Defaults reproduce the Himalayan field. */
+  terrain?: LevelTerrainParams;
+}
+
+const DEFAULT_TERRAIN: LevelTerrainParams = {
+  reliefScale: 1, gorgeDepthM: 315, massifRisePerM: 0.58, seedOffset: 17.43,
+  snowlineAboveBaseM: 590, grasslineAboveBaseM: 420, cliffDropScale: 1, cutWallScale: 1,
+};
+
 export class MountainHeightField {
   private readonly cellSize = 24;
   private readonly grid = new Map<string, number[]>();
@@ -140,10 +151,37 @@ export class MountainHeightField {
   private readonly waterCrossings: WaterCrossingSpec[] = [];
   private readonly corridorAnchors: Array<{ z: number; x: number; y: number }> = [];
   private readonly routeStart: Readonly<Vec3> | null;
-  private readonly seedOffset = 17.43;
+  private readonly seedOffset: number;
+  private readonly terrain: LevelTerrainParams;
+  /** Alternate-ridge chasm band, derived from the graph (was Himalayan-hardcoded). */
+  private readonly altBand: { zMin: number; zMax: number; minX: number } | null;
+  private readonly fordBands: Array<{ segmentId: string; sStart: number; sEnd: number; depthM: number }> = [];
 
-  constructor(roadGraph: RoadGraphSampler) {
+  constructor(roadGraph: RoadGraphSampler, options: MountainHeightFieldOptions = {}) {
+    this.terrain = options.terrain ?? DEFAULT_TERRAIN;
+    this.seedOffset = this.terrain.seedOffset;
     const graph = roadGraph.getGraph();
+    const altSeg = graph.segments.find((seg) => seg.isAlternateRoute);
+    if (altSeg) {
+      const zs = altSeg.controlPoints.map((pt) => pt.z);
+      this.altBand = {
+        zMin: Math.min(...zs),
+        zMax: Math.max(...zs),
+        minX: Math.min(...altSeg.controlPoints.map((pt) => pt.x)),
+      };
+    } else {
+      this.altBand = null;
+    }
+    for (const seg of graph.segments) {
+      for (const band of seg.surfaceProfile) {
+        if (band.surface === 'water_crossing') {
+          this.fordBands.push({
+            segmentId: seg.id, sStart: band.sStart, sEnd: band.sEnd,
+            depthM: seg.id === 'seg-main-01' ? 0.45 : 0.49,
+          });
+        }
+      }
+    }
 
     for (const node of graph.nodes) {
       if (node.kind === 'terminal' || node.kind === 'village' || node.kind === 'summit') {
@@ -288,7 +326,7 @@ export class MountainHeightField {
 
   public corridorStateAtZ(z: number): { x: number; y: number } {
     const anchors = this.corridorAnchors;
-    if (anchors.length === 0) return { x: 0, y: 2840 };
+    if (anchors.length === 0) return { x: 0, y: this.routeStart?.y ?? 2840 };
     if (z <= anchors[0].z) {
       const slope = -Math.max(0, anchors[0].z - z) * 0.04;
       return { x: anchors[0].x, y: anchors[0].y + slope };
@@ -327,40 +365,45 @@ export class MountainHeightField {
 
     // East canyon gorge axis runs ~290 m east of corridor centerline
     const eastGorgeX = corX + 295 + Math.sin(z * 0.0019 + 0.8) * 65;
-    const gorgeFloorY = corY - 315 + n1 * 24;
+    const gorgeFloorY = corY - this.terrain.gorgeDepthM + n1 * 24 * this.terrain.reliefScale;
 
     if (x >= eastGorgeX) {
       // Opposite side of the Himalayan valley rises into huge snow-dusted peaks
       const dx = x - eastGorgeX;
-      const climb = Math.pow(dx / 230, 1.32) * 195 + ridges * smoothstep(45, 440, dx) * 320;
+      const climb = (Math.pow(dx / 230, 1.32) * 195 + ridges * smoothstep(45, 440, dx) * 320) * this.terrain.reliefScale;
       return gorgeFloorY + climb + n1 * 34 + detail;
     }
 
-    // West valley around seg-alt-ridge (z in [1170, 2090], x < -140) drops into a deep secondary chasm
-    const inAltBand = smoothstep(1150, 1340, z) * (1 - smoothstep(1900, 2110, z));
-    if (inAltBand > 0.01 && x < -125) {
-      const westChasmX = -320 + Math.sin(z * 0.0035) * 30;
-      const westFloorY = corY - 275 + n1 * 20;
+    // West valley around the alternate ridge loop drops into a deep
+    // secondary chasm. Band extents derive from the level's own graph
+    // (Himalayan: z 1170..2090, alt minX -118 -> thresholds -125/-320).
+    const alt = this.altBand;
+    const inAltBand = alt
+      ? smoothstep(alt.zMin - 20, alt.zMin + 170, z) * (1 - smoothstep(alt.zMax - 190, alt.zMax + 20, z))
+      : 0;
+    if (alt && inAltBand > 0.01 && x < alt.minX - 7) {
+      const westChasmX = alt.minX - 202 + Math.sin(z * 0.0035) * 30;
+      const westFloorY = corY - this.terrain.gorgeDepthM * 0.87 + n1 * 20;
       if (x <= westChasmX) {
         const dx = westChasmX - x;
-        const farClimb = Math.pow(dx / 240, 1.28) * 210 + ridges * smoothstep(40, 380, dx) * 290;
-        return lerp(corY + 260 + ridges * 220, westFloorY + farClimb, inAltBand) + detail;
+        const farClimb = (Math.pow(dx / 240, 1.28) * 210 + ridges * smoothstep(40, 380, dx) * 290) * this.terrain.reliefScale;
+        return lerp(corY + 260 * this.terrain.reliefScale + ridges * 220 * this.terrain.reliefScale, westFloorY + farClimb, inAltBand) + detail;
       }
-      const chasmDropT = smoothstep(-125, westChasmX, x);
+      const chasmDropT = smoothstep(alt.minX - 7, westChasmX, x);
       const altDropY = lerp(corY - 25, westFloorY, chasmDropT);
-      const massifNormalY = corY + 60 + (-125 - x) * 0.55 + ridges * 180;
+      const massifNormalY = corY + 60 + (alt.minX - 7 - x) * this.terrain.massifRisePerM + ridges * 180 * this.terrain.reliefScale;
       return lerp(massifNormalY, altDropY, inAltBand) + n1 * 22 + detail;
     }
 
     // Central rocky mountain ridge separating seg-main-02 and seg-alt-ridge
-    if (inAltBand > 0.01 && x > -80 && x < 145) {
-      const spurProfile = Math.sin(clamp01((x + 80) / 225) * Math.PI);
-      return corY + 45 + spurProfile * (85 + ridges * 75) * inAltBand + n1 * 18 + detail;
+    if (alt && inAltBand > 0.01 && x > alt.minX + 38 && x < alt.minX + 263) {
+      const spurProfile = Math.sin(clamp01((x - (alt.minX + 38)) / 225) * Math.PI);
+      return corY + 45 * this.terrain.reliefScale + spurProfile * (85 + ridges * 75) * this.terrain.reliefScale * inAltBand + n1 * 18 + detail;
     }
 
     // Main west mountain massif rising steeply for x < corX - 100
     const massifDist = Math.max(0, corX - 45 - x);
-    const massifBase = corY + 42 + massifDist * 0.58 + ridges * (85 + smoothstep(0, 360, massifDist) * 290);
+    const massifBase = corY + 42 * this.terrain.reliefScale + massifDist * this.terrain.massifRisePerM + ridges * (85 + smoothstep(0, 360, massifDist) * 290) * this.terrain.reliefScale;
 
     // Smoothly drop from massif across corridor into deep east gorge
     const towardGorge = smoothstep(corX - 55, eastGorgeX, x);
@@ -526,10 +569,10 @@ export class MountainHeightField {
       localShelfY = refA.y + microRock * 1.4;
     } else if (isDropoffSide) {
       // Sheer Himalayan cliff dropoff directly off the road edge (ZERO barriers/ledges)
-      localShelfY = refA.y - 0.35 - Math.pow(beyondEdge, 1.38) * 1.45 + microRock * 2.2 * smoothstep(0, 4, beyondEdge);
+      localShelfY = refA.y - 0.35 - Math.pow(beyondEdge, 1.38) * 1.45 * this.terrain.cliffDropScale + microRock * 2.2 * smoothstep(0, 4, beyondEdge);
     } else {
       // Steep cut Himalayan rock wall rising sharply on inner side
-      localShelfY = refA.y + 0.28 + Math.pow(beyondEdge, 1.18) * 1.12 + microRock * 3.4;
+      localShelfY = refA.y + 0.28 + Math.pow(beyondEdge, 1.18) * 1.12 * this.terrain.cutWallScale + microRock * 3.4;
     }
 
     if (padBlend > 0.001) {
@@ -550,19 +593,11 @@ export class MountainHeightField {
   }
 
   private computeFordBedDip(segmentId: string, sNorm: number): number {
-    if (segmentId === 'seg-main-01') {
-      const sStart = 0.585;
-      const sEnd = 0.65;
-      if (sNorm < sStart || sNorm > sEnd) return 0;
-      const u = (sNorm - sStart) / (sEnd - sStart);
-      return 0.45 * Math.sin(u * Math.PI);
-    }
-    if (segmentId === 'seg-main-05') {
-      const sStart = 0.18;
-      const sEnd = 0.28;
-      if (sNorm < sStart || sNorm > sEnd) return 0;
-      const u = (sNorm - sStart) / (sEnd - sStart);
-      return 0.49 * Math.sin(u * Math.PI);
+    for (const band of this.fordBands) {
+      if (band.segmentId !== segmentId) continue;
+      if (sNorm < band.sStart || sNorm > band.sEnd) continue;
+      const u = (sNorm - band.sStart) / Math.max(1e-6, band.sEnd - band.sStart);
+      return band.depthM * Math.sin(u * Math.PI);
     }
     return 0;
   }

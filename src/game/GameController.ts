@@ -47,6 +47,7 @@ import {
   type FrameGenerationMode,
   type GarageUpgradeId,
   type GraphicsPreset,
+  type LevelSpec,
   type MissionSpec,
   type MobileFpsMode,
   type PerformanceTelemetry,
@@ -82,7 +83,11 @@ import {
   SkyAndDayNightSystem,
   TerrainChunkBuilder,
   WeatherAndDisasterSystem,
-  createHimalayanRoadGraphSampler,
+  buildLevelProps,
+  consumeLevelChange,
+  generateLevelRoadGraph,
+  resolveSelectedLevel,
+  type LevelPropsResult,
 } from '../world/index.ts';
 
 declare global {
@@ -156,6 +161,8 @@ export interface UIStateSnapshot {
   gamepadConnected: boolean;
   gamepadId: string | null;
   minimap: MinimapData;
+  /** Level/environment the world was built for (M8). */
+  activeLevel: LevelSpec;
 }
 
 /** Mesh-name fragments that never earn a shadow-map draw (see GameController.isShadowCasterCandidate). */
@@ -191,6 +198,9 @@ export class GameController {
   private chunkStreamer!: ChunkStreamer;
   private skySystem!: SkyAndDayNightSystem;
   private weatherSystem!: WeatherAndDisasterSystem;
+  /** Selected level (URL > localStorage > default), built once at boot. */
+  private readonly activeLevel: LevelSpec = resolveSelectedLevel();
+  private levelProps: LevelPropsResult | null = null;
   private presetManager!: GraphicsPresetManager;
   private perfGovernor!: PerformanceGovernor;
   // Browser frame generation (M5): scene renders at half rate, alternate
@@ -319,7 +329,7 @@ export class GameController {
       havokPlugin.setTimeStep(FIXED_DT);
       scene.physicsEnabled = false;
 
-      this.onInitProgress?.('Building Himalayan route', 4 / 8);
+      this.onInitProgress?.(`Building ${this.activeLevel.name}`, 4 / 8);
       onStage?.('route');
       // Yield to the browser before the synchronous procedural route build.
       // No timed progress, minimum screen time or artificial completion gate.
@@ -327,13 +337,34 @@ export class GameController {
         await new Promise<void>(done => requestAnimationFrame(() => setTimeout(done, 0)));
         if (this.disposed) return;
       }
-      this.roadGraph = createHimalayanRoadGraphSampler();
-      this.heightField = new MountainHeightField(this.roadGraph);
+      const levelBoot = consumeLevelChange(this.activeLevel);
+      const levelChanged =
+        levelBoot === 'changed' ||
+        (levelBoot === 'first' && this.activeLevel.id !== 'himalayan-pass');
+      this.roadGraph = new RoadGraphSampler(generateLevelRoadGraph(this.activeLevel));
+      this.heightField = new MountainHeightField(this.roadGraph, {
+        terrain: this.activeLevel.terrain,
+      });
 
       const spawnSample = this.roadGraph.sampleSegment(
         this.saveGame.playerPose.segmentId || 'seg-main-01',
         this.saveGame.playerPose.sNorm || 0.01,
       );
+      if (levelChanged) {
+        // Same topology ids, different geometry: remap the saved pose onto
+        // this level's route at the same segment progress, and reset
+        // weather/time to the level's conditions.
+        const yaw = Math.atan2(spawnSample.tangent.x, spawnSample.tangent.z);
+        this.saveGame.playerPose = {
+          ...this.saveGame.playerPose,
+          worldPos: { ...spawnSample.worldPos, y: spawnSample.worldPos.y + 0.6 },
+          rotationQuat: { x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) },
+          immobilized: false,
+        };
+        this.saveGame.weather = this.activeLevel.weather;
+        this.saveGame.worldTimeHours = this.activeLevel.timeOfDayHours;
+        this.saveGame.activeRockfalls = [];
+      }
 
       this.originManager = new FloatingOriginManager({
         initialOriginOffset: {
@@ -348,11 +379,13 @@ export class GameController {
 
       this.onInitProgress?.('Streaming terrain & sky', 5 / 8);
       this.materials = new ProceduralPBRMaterials(scene);
+      this.materials.applyLevelPalette(this.activeLevel.palette);
       this.chunkBuilder = new TerrainChunkBuilder(
         scene,
         this.heightField,
         this.materials,
         this.originManager,
+        this.activeLevel,
       );
       this.presetManager = new GraphicsPresetManager(this.saveGame.selectedPreset, this.eventBus);
       const profile = this.presetManager.getProfile();
@@ -362,6 +395,7 @@ export class GameController {
       });
 
       this.skySystem = new SkyAndDayNightSystem(scene, this.saveGame.selectedPreset);
+      this.skySystem.setLevelEnvironment(this.activeLevel.sky);
       this.weatherSystem = new WeatherAndDisasterSystem({
         scene,
         roadGraph: this.roadGraph,
@@ -371,7 +405,19 @@ export class GameController {
         heightField: this.heightField,
         initialWeather: this.saveGame.weather,
         initialTimeOfDayHours: this.saveGame.worldTimeHours,
+        precipitationKind: this.activeLevel.precipitation,
+        precipitationIntensity: this.activeLevel.precipitationIntensity,
+        fogDensityScale: this.activeLevel.sky.fogDensityScale,
+        cloudBaseM: this.activeLevel.route.baseElevationM - 40,
       });
+      this.levelProps = buildLevelProps(
+        scene,
+        this.activeLevel,
+        this.roadGraph,
+        this.heightField,
+        this.materials,
+        this.originManager,
+      );
       if (this.saveGame.activeRockfalls.length > 0) {
         this.weatherSystem.loadRockfallStates(this.saveGame.activeRockfalls);
       }
@@ -472,9 +518,12 @@ export class GameController {
         }),
       );
 
-      this.chunkStreamer.preloadAround(this.saveGame.playerPose.worldPos);
+      this.chunkStreamer.preloadAround(spawnSample.worldPos);
       this.onInitProgress?.('Preparing your vehicle', 7 / 8);
       await this.spawnPlayerVehicle(this.saveGame.selectedVehicleId, 'saved');
+      // Headlights applied on drive entry (continue/startMission), not
+      // here: a toggle queued in the menu plus one after respawn would
+      // cancel out when both are consumed by the new physics body.
 
       this.fixedLoop.setMobileFpsMode(this.saveGame.mobileFpsMode);
       this.fixedLoop.start(
@@ -1454,6 +1503,7 @@ export class GameController {
       gamepadConnected: this.pollGamepad().connected,
       gamepadId: this.pollGamepad().id,
       minimap: this.buildMinimapData(snap),
+      activeLevel: this.activeLevel,
     });
   }
 
@@ -1556,6 +1606,14 @@ export class GameController {
     await this.audio.unlock();
   }
 
+  /** Night/whiteout levels spawn with headlights on (player can toggle). */
+  private applyLevelHeadlights(): void {
+    if (!this.activeLevel.headlightsOnSpawn) return;
+    if (this.vehiclePhysics && !this.vehiclePhysics.getTelemetry().headlights) {
+      this.triggerDiscreteAction('toggle_headlights');
+    }
+  }
+
   public startMission(missionId: string): void {
     void this.unlockAudio();
     const spec = getVehicleSpecById(this.saveGame.selectedVehicleId);
@@ -1569,7 +1627,7 @@ export class GameController {
     const nextSpec = getVehicleSpecById(this.saveGame.selectedVehicleId);
     this.response.dispose();
     this.missionManager.startMission(mission.id, nextSpec);
-    void this.spawnPlayerVehicle(nextSpec.id, 'start');
+    void this.spawnPlayerVehicle(nextSpec.id, 'start').then(() => this.applyLevelHeadlights());
     this.recoverySystem.resetStatus();
     if (mission.weatherOverride) {
       this.weatherSystem.setWeather(mission.weatherOverride);
@@ -1585,6 +1643,7 @@ export class GameController {
 
   public continueJourney(): void {
     void this.unlockAudio();
+    this.applyLevelHeadlights();
     this.inMenu = false;
     this.paused = false;
     this.emitUiState();
@@ -2004,6 +2063,8 @@ export class GameController {
     this.dustSpray?.dispose();
     this.ambientBirds?.dispose();
     this.livingWorld?.dispose();
+    this.levelProps?.dispose();
+    this.levelProps = null;
     this.weatherSystem?.dispose();
     this.skySystem?.dispose();
     this.chunkStreamer?.dispose();

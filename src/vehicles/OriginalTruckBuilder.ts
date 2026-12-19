@@ -19,6 +19,7 @@ import {
   createDashboardWithNeedles,
   createDetailedWheelAssembly,
   createDriverSeatAssembly,
+  createSeatedDriverCharacter,
   createHeadlightSpotlight,
   createMirrorUnit,
   createProfilePrismMesh,
@@ -632,6 +633,7 @@ export function buildGarudaTruckBundle(
   const seatGroup = new TransformNode(`${prefix}-driver-seat-grp`, scene);
   seatGroup.parent = bodyRoot;
   createDriverSeatAssembly(scene, prefix, seatGroup, mats, allMeshes);
+  createSeatedDriverCharacter(scene, prefix, seatGroup, mats, allMeshes);
   const coSeatGroup = new TransformNode(`${prefix}-codriver-seat-grp`, scene);
   coSeatGroup.parent = bodyRoot;
   createDriverSeatAssembly(scene, `${prefix}-co`, coSeatGroup, mats, allMeshes);

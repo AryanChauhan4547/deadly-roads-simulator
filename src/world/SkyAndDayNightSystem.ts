@@ -17,7 +17,7 @@ import {
   shadowFilteringQualityValue,
   type GraphicsPresetProfile,
 } from '../engine/index.ts';
-import type { GraphicsPreset, WeatherId } from '../schemas/index.ts';
+import type { GraphicsPreset, LevelSkyParams, WeatherId } from '../schemas/index.ts';
 
 function clamp(v: number, min: number, max: number): number {
   return v < min ? min : v > max ? max : v;
@@ -458,6 +458,23 @@ export class SkyAndDayNightSystem {
       presetProfile: GRAPHICS_PRESET_PROFILES[initialPreset],
       dtS: 0,
     });
+  }
+
+  /**
+   * Per-level sky/lighting palette (M8): day zenith/horizon/ground and sun
+   * tint follow the level (desert haze, snow glare, monsoon grey-green…);
+   * distant ridge rings scale vertically (low desert mesas, high snow
+   * peaks). Night/golden/storm families stay shared.
+   */
+  public setLevelEnvironment(sky: LevelSkyParams): void {
+    this.cDayZenith.set(sky.dayZenith[0], sky.dayZenith[1], sky.dayZenith[2]);
+    this.cDayHorizon.set(sky.dayHorizon[0], sky.dayHorizon[1], sky.dayHorizon[2]);
+    this.cDayGround.set(sky.dayGround[0], sky.dayGround[1], sky.dayGround[2]);
+    this.cSunNoon.set(sky.sunTint[0], sky.sunTint[1], sky.sunTint[2]);
+    for (const ridge of this.ridgeMeshes) {
+      ridge.scaling.y = sky.ridgeScaleY;
+    }
+    this.environmentKey = ''; // force IBL regen with the new palette
   }
 
   public getSunLight(): DirectionalLight {
