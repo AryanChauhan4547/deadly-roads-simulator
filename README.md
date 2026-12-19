@@ -5,8 +5,8 @@
 ### Himalayan off-road truck & bus simulator — in your browser
 
 <p>
-<a href="https://aryanchauhan4547.github.io/deadly-roads-simulator/"><img src="https://img.shields.io/badge/%E2%96%B6%20Play%20live-GitHub%20Pages-red?style=for-the-badge" alt="Play live" /></a>
-<a href="https://github.com/AryanChauhan4547/deadly-roads-simulator/releases"><img src="https://img.shields.io/github/v/release/AryanChauhan4547/deadly-roads-simulator?style=for-the-badge&color=orange" alt="Latest release" /></a>
+<a href="https://aryanchauhandev.github.io/deadly-roads-simulator/"><img src="https://img.shields.io/badge/%E2%96%B6%20Play%20live-GitHub%20Pages-red?style=for-the-badge" alt="Play live" /></a>
+<a href="https://github.com/AryanChauhanDev/deadly-roads-simulator/releases"><img src="https://img.shields.io/github/v/release/AryanChauhanDev/deadly-roads-simulator?style=for-the-badge&color=orange" alt="Latest release" /></a>
 <img src="https://img.shields.io/badge/tests-454%20passing-brightgreen?style=for-the-badge" alt="454 tests passing" />
 <img src="https://img.shields.io/badge/Babylon.js-9-CC292B?style=for-the-badge&logo=babylondotjs&logoColor=white" alt="Babylon.js 9" />
 <img src="https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white" alt="TypeScript" />
@@ -16,7 +16,7 @@
 
 </div>
 
-<img src="https://raw.githubusercontent.com/AryanChauhan4547/deadly-roads-simulator/muse/graphics-ui-overhaul/docs/graphics-overhaul/screenshots/m8-level-border-checkpoint.png" alt="Border Checkpoint Pass gameplay" width="100%" />
+<img src="https://raw.githubusercontent.com/AryanChauhanDev/deadly-roads-simulator/muse/graphics-ui-overhaul/docs/graphics-overhaul/screenshots/m8-level-border-checkpoint.png" alt="Border Checkpoint Pass gameplay" width="100%" />
 
 ## Current status (v0.9.4)
 
@@ -38,13 +38,13 @@ DEADLY ROADS is an original, browser-native heavy-vehicle simulator set on narro
 
 | Desert Canyon | Snow Summit |
 |---|---|
-| ![Desert Canyon](https://raw.githubusercontent.com/AryanChauhan4547/deadly-roads-simulator/muse/graphics-ui-overhaul/docs/graphics-overhaul/screenshots/m8-level-desert-canyon.png) | ![Snow Summit](https://raw.githubusercontent.com/AryanChauhan4547/deadly-roads-simulator/muse/graphics-ui-overhaul/docs/graphics-overhaul/screenshots/m8-level-snow-summit.png) |
+| ![Desert Canyon](https://raw.githubusercontent.com/AryanChauhanDev/deadly-roads-simulator/muse/graphics-ui-overhaul/docs/graphics-overhaul/screenshots/m8-level-desert-canyon.png) | ![Snow Summit](https://raw.githubusercontent.com/AryanChauhanDev/deadly-roads-simulator/muse/graphics-ui-overhaul/docs/graphics-overhaul/screenshots/m8-level-snow-summit.png) |
 | **Driver-seat cab view** | **Mobile driving** |
-| ![Driver-seat cab view](https://raw.githubusercontent.com/AryanChauhan4547/deadly-roads-simulator/muse/graphics-ui-overhaul/docs/graphics-overhaul/screenshots/driver-after-truck-cab.png) | ![Mobile driving](https://raw.githubusercontent.com/AryanChauhan4547/deadly-roads-simulator/muse/graphics-ui-overhaul/docs/graphics-overhaul/screenshots/mobile2-drive-landscape.png) |
+| ![Driver-seat cab view](https://raw.githubusercontent.com/AryanChauhanDev/deadly-roads-simulator/muse/graphics-ui-overhaul/docs/graphics-overhaul/screenshots/driver-after-truck-cab.png) | ![Mobile driving](https://raw.githubusercontent.com/AryanChauhanDev/deadly-roads-simulator/muse/graphics-ui-overhaul/docs/graphics-overhaul/screenshots/mobile2-drive-landscape.png) |
 
 ### Play and run
 
-- **Play now:** https://aryanchauhan4547.github.io/deadly-roads-simulator/ (hard-refresh with Cmd+Shift+R if an older cached build appears; the menu shows the version marker).
+- **Play now:** https://aryanchauhandev.github.io/deadly-roads-simulator/ (hard-refresh with Cmd+Shift+R if an older cached build appears; the menu shows the version marker).
 - **Run locally:** `npm ci && npm run build && npm run preview`, then open the local preview URL.
 - **Controls:** WASD/arrows to drive, C for cab view, P for photo mode, F9 for the dev inspector; touch controls appear automatically on mobile.
 
