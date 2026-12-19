@@ -37,6 +37,12 @@ export interface VehicleTelemetry {
   throttle: number;
   brake: number;
   steerAngleRad: number;
+  /** Ackermann front wheel angles [left, right] (rad), real geometry. */
+  steerLeftRad?: number;
+  steerRightRad?: number;
+  /** Actual yaw rate (rad/s) and self-aligning torque proxy (Nm). */
+  yawRateRadS?: number;
+  selfAligningTorqueNm?: number;
   pitchDeg: number;
   rollDeg: number;
   fuelPct: number;

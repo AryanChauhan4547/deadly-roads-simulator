@@ -115,7 +115,9 @@ export class VehicleAnimationController {
       const wheel = this.bundle.wheels[i];
       const wheelSpinRad = wheelAngles[i];
       if (wheel.isSteerable) {
-        wheel.steerPivot.rotation.y = telemetry.steerAngleRad;
+        // Ackermann: inner front wheel steers more than outer (real geometry).
+        const ack = i % 2 === 0 ? telemetry.steerLeftRad : telemetry.steerRightRad;
+        wheel.steerPivot.rotation.y = ack ?? telemetry.steerAngleRad;
       }
 
       // Damaged wheel wobble around steer Y axis

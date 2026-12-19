@@ -23,6 +23,16 @@ import {
   type WeatherState,
 } from '../schemas/index.ts';
 import { ComponentDamageSystem } from './ComponentDamageSystem.ts';
+import {
+  ackermannAngles,
+  axleLoadsWithTransfer,
+  bicycleYawRate,
+  pacejkaLateralForce,
+  selfAligningTorqueNm,
+  steeringProfile,
+  stepSteerAngle,
+  type SteeringProfile,
+} from './SteeringPhysics.ts';
 
 const GRAVITY = 9.81;
 const AIR_DENSITY = 1.225;
@@ -49,10 +59,11 @@ export function computeTargetYawRate(
   wheelbaseM: number,
   steerAngleRad: number,
   effectiveMu: number,
+  profile: SteeringProfile = steeringProfile('truck'),
 ): number {
-  const bicycle = (vForwardMs / Math.max(2.0, wheelbaseM)) * Math.tan(steerAngleRad);
-  const gripCap = (0.6 * Math.max(0.15, effectiveMu) * GRAVITY) / Math.max(3, Math.abs(vForwardMs));
-  return clamp(bicycle, -gripCap, gripCap);
+  // Bicycle model + understeer gradient + friction-circle grip cap
+  // (SteeringPhysics.ts; Milliken/Gillespie formulation).
+  return bicycleYawRate(vForwardMs, wheelbaseM, steerAngleRad, effectiveMu, profile);
 }
 
 export interface IWorldEnvironmentQuery {
@@ -162,6 +173,7 @@ export class HeavyVehiclePhysics {
   private reverseHoldTimerS = 0;
   private rpm: number;
   private steerAngleRad = 0;
+  private lastSelfAligningTorqueNm = 0;
   private lowRange = false;
   private diffLock = false;
   private awdEngaged: boolean;
@@ -674,26 +686,18 @@ export class HeavyVehiclePhysics {
       avgHitNormal.copyFrom(this.tmpUp);
     }
 
-    // 2. Steering angle (speed-sensitive + damage lock reduction + directional pull)
-    const baseMaxSteerRad = this.spec.category === 'bus' ? 0.62 : 0.6;
-    // Strong speed-sensitive lock: full keyboard lock stays usable at
-    // speed (0.60 rad at standstill, ~0.32 at 30 km/h, ~0.20 at 72 km/h)
-    // instead of the old near-constant 27 degrees that would spin the
-    // truck once yaw actually responded.
-    let maxSteerRad =
-      baseMaxSteerRad *
-      (1 / (1 + speedAbs / 10)) *
-      damageMods.steeringLockMultiplier;
+    // 2. Steering angle — principled model (SteeringPhysics.ts):
+    // speed-sensitive lock, input shaping, slew-rate limit, self-aligning
+    // return-to-centre, per-category profile (truck/bus/tractor differ).
+    const steerProfile = steeringProfile(this.spec.category);
+    let lockMult = damageMods.steeringLockMultiplier;
     if (this.diffLock && (roadSample.surface === 'tarmac' || roadSample.surface === 'rock')) {
-      maxSteerRad *= 0.84;
+      lockMult *= 0.84; // locked diffs fight steering on high grip (real)
     }
-
-    const targetSteer = clamp(
-      steerInput * maxSteerRad + damageMods.steeringPullRad,
-      -baseMaxSteerRad,
-      baseMaxSteerRad,
+    this.steerAngleRad = stepSteerAngle(
+      this.steerAngleRad, steerInput, speedAbs, steerProfile, safeDt,
+      lockMult, damageMods.steeringPullRad,
     );
-    this.steerAngleRad += (targetSteer - this.steerAngleRad) * (1 - Math.exp(-9.5 * safeDt));
 
     // 3. Gearbox & Reverse State Machine
     if (this.shiftCooldownS > 0) {
@@ -950,24 +954,28 @@ export class HeavyVehiclePhysics {
         const slipFront = Math.atan2(vLatFront, speedAbs) - this.steerAngleRad * sign(vForward);
         const slipRear = Math.atan2(vLatRear, speedAbs);
 
-        const cornerStiff = this.totalMassKg * 6.4 * (0.45 + 0.55 * effectiveMu);
-        const ellipseScale = Math.sqrt(Math.max(0.18, 1 - longSlip * 0.68));
-        const maxFrontLat = normalLoadForTraction * 0.48 * effectiveMu * ellipseScale;
-        const maxRearLat =
-          normalLoadForTraction *
-          0.52 *
-          effectiveMu *
-          (this.handbrake ? 0.28 : 1.0) *
-          ellipseScale;
-
-        const rawFront = -cornerStiff * Math.atan(slipFront * 1.45);
-        const rawRear = -cornerStiff * Math.atan(slipRear * 1.55);
-        const frontLat = clamp(rawFront, -maxFrontLat, maxFrontLat);
-        const rearLat = clamp(rawRear, -maxRearLat, maxRearLat);
-
-        const fSat = Math.abs(rawFront) > maxFrontLat ? 1 - maxFrontLat / (Math.abs(rawFront) + 1) : 0;
-        const rSat = Math.abs(rawRear) > maxRearLat ? 1 - maxRearLat / (Math.abs(rawRear) + 1) : 0;
-        latSlip = clamp(Math.max(fSat, rSat), 0, 1);
+        // Pacejka-lite axle forces with weight transfer + friction
+        // ellipse (combined slip): longitudinal demand eats lateral grip.
+        const profile = steeringProfile(this.spec.category);
+        const longAccel = totalLongForce / Math.max(1, this.totalMassKg);
+        const latAccel = (vForward * yawRate);
+        const trackM = this.spec.axles[0]?.trackWidthM ?? 2.0;
+        const [frontLoadN, rearLoadN] = axleLoadsWithTransfer(
+          this.totalMassKg, profile, this.spec.wheelbaseM, longAccel, latAccel, trackM,
+        );
+        const ellipseScale = Math.sqrt(Math.max(0.15, 1 - longSlip * longSlip * 0.85));
+        const frontLat = pacejkaLateralForce(
+          slipFront, frontLoadN, effectiveMu * ellipseScale, profile.frontStiffnessPerLoad,
+        );
+        const rearLat = pacejkaLateralForce(
+          slipRear, rearLoadN,
+          effectiveMu * ellipseScale * (this.handbrake ? 0.3 : 1.0),
+          profile.rearStiffnessPerLoad,
+        );
+        this.lastSelfAligningTorqueNm = selfAligningTorqueNm(frontLat, speedAbs);
+        const fPeak = Math.max(1, effectiveMu * frontLoadN);
+        const rPeak = Math.max(1, effectiveMu * rearLoadN);
+        latSlip = clamp(Math.max(Math.abs(frontLat) / fPeak, Math.abs(rearLat) / rPeak), 0, 1);
 
         // Scaled so tyres provide centripetal force for the yaw drive
         // without the old sideways-slide (vRight reached ~4 m/s at 30 km/h
@@ -1007,6 +1015,7 @@ export class HeavyVehiclePhysics {
         this.spec.wheelbaseM,
         this.steerAngleRad,
         effectiveMu,
+        steeringProfile(this.spec.category),
       );
       const currentYawRate = Vector3.Dot(this.tmpAngVel, this.tmpUp);
       const blend = 1 - Math.exp(-(speedAbs < 4 ? 7.0 : 4.5) * safeDt);
@@ -1277,6 +1286,16 @@ export class HeavyVehiclePhysics {
       throttle,
       brake,
       steerAngleRad: this.steerAngleRad,
+      ...(() => {
+        const [l, r] = ackermannAngles(
+          this.steerAngleRad, this.spec.wheelbaseM, this.spec.axles[0]?.trackWidthM ?? 2,
+        );
+        return {
+          steerLeftRad: l, steerRightRad: r,
+          yawRateRadS: Math.round(Vector3.Dot(this.tmpAngVel, this.tmpUp) * 1000) / 1000,
+          selfAligningTorqueNm: Math.round(this.lastSelfAligningTorqueNm),
+        };
+      })(),
       pitchDeg: Math.round(pitchDeg * 10) / 10,
       rollDeg: Math.round(rollDeg * 10) / 10,
       fuelPct: Math.round(this.fuelPct * 100) / 100,

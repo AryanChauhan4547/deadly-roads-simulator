@@ -1,4 +1,4 @@
-# Open Source References — Skills & Repos Registry (201 original + 50 Milestone 8 + 2 blur/smooth)
+# Open Source References — Skills & Repos Registry (201 original + 50 Milestone 8 + 2 blur/smooth + 9 steering physics)
 
 Aryan: "in sabko meri game development me use karo, kuch bhi miss mat karna" — every one of the
 201 original entries appears below with status + evidence. Zero skipped. USED = actually in
@@ -9,7 +9,7 @@ to inflate USED. Original stars/license verified 2026-12-18; Milestone 8 entries
 live-verified 2026-12-19 via GitHub API (`gh api repos/<owner>/<repo>`) unless marked
 site-license. See `docs/graphics-overhaul/M8_RESEARCH.md` for the AAA comparison behind Part 3.
 
-**Counts (sum=253): USED 54 · REFERENCE 94 · ROADMAP 35 · REJECTED 70**
+**Counts (sum=262): USED 54 · REFERENCE 103 · ROADMAP 35 · REJECTED 70**
 (Original 201: USED 50 · REFERENCE 69 · ROADMAP 20 · REJECTED 62.
 Milestone 8 new 50: USED 3 · REFERENCE 23 · ROADMAP 16 · REJECTED 8.
 Blur/smooth 2026-12-19 new 2: REFERENCE 2 — CAS/FSR technique studied, no code copied;
@@ -294,3 +294,18 @@ before use, so all CC0 sources are ROADMAP/REFERENCE, none USED, nothing copied.
 | 251 | [KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0) | ★73 · NOASSERTION | REFERENCE | Stylised character-pack study; repo asserts no license (site claims CC0) — conflict must be resolved before any use, none copied |
 | 252 | [GPUOpen-Effects/FidelityFX-CAS](https://github.com/GPUOpen-Effects/FidelityFX-CAS) | ★234 · MIT | REFERENCE | Contrast-adaptive sharpening after AA/upscale (SnowRunner TAA+CAS lesson); stars/license live-verified 2026-12-19 via gh api. No code copied — Babylon sharpen raised/kept under overload + original frame-gen unsharp |
 | 253 | [GPUOpen-Effects/FidelityFX-FSR](https://github.com/GPUOpen-Effects/FidelityFX-FSR) | ★2,208 · MIT | REFERENCE | Edge-preserving upscale study for dynamic resolution; stars/license live-verified 2026-12-19 via gh api. Not integrated (WebGL2 pass cost); sharpness floor preferred over upscale blur |
+
+## Part 4 — Steering / vehicle physics (2026-12-19, Aryan: real-game steering)
+Technique studied, reimplemented originally in `src/physics/SteeringPhysics.ts`;
+no code copied. Stars/license live-verified 2026-12-19 via gh api.
+| # | Repo | Stars · License | Status | Evidence / reason |
+| --- | --- | --- | --- | --- |
+| 254 | [projectchrono/chrono](https://github.com/projectchrono/chrono) | ★3,231 · BSD-3-Clause | REFERENCE | Pacejka tyre + deformable terrain vehicle module studied for tyre curve/load sensitivity |
+| 255 | [VDrift/vdrift](https://github.com/VDrift/vdrift) | ★426 · GPL-3.0 | REFERENCE | Pacejka tyre sim study only; GPL code never enters game |
+| 256 | [stuntrally/stuntrally](https://github.com/stuntrally/stuntrally) | ★652 · GPL-3.0 | REFERENCE | VDrift-based handling study only |
+| 257 | [SergeyMakeev/ArcadeCarPhysics](https://github.com/SergeyMakeev/ArcadeCarPhysics) | ★463 · MIT | REFERENCE | Arcade raycast-car steering assist patterns |
+| 258 | [adrenak/tork](https://github.com/adrenak/tork) | ★445 · MIT | REFERENCE | Unity vehicle physics patterns |
+| 259 | [linorobot/linorobot](https://github.com/linorobot/linorobot) | ★1,118 · BSD-2-Clause | REFERENCE | Ackermann kinematics geometry |
+| 260 | [MP-AI-20/mechanical-engineering-skills](https://github.com/MP-AI-20/mechanical-engineering-skills) | ★20 · MIT | REFERENCE | tire-mechanics skill: Pacejka, combined slip, pneumatic trail (units cross-checked, not copied verbatim) |
+| 261 | [JyNing04/Pacejka-tire-model](https://github.com/JyNing04/Pacejka-tire-model) | ★18 · Apache-2.0 | REFERENCE | Magic-formula coefficient ranges |
+| 262 | [TLabAltoh/TLabVehiclePhysics](https://github.com/TLabAltoh/TLabVehiclePhysics) | ★15 · MIT | REFERENCE | Pacejka WheelCollider approach |
