@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="https://capsule-render.vercel.app/api?type=waving&color=0:1a0000,50:7f1d1d,100:b45309&height=210&section=header&text=DEADLY%20ROADS&fontSize=56&fontColor=ffffff&animation=fadeIn&fontAlignY=38&desc=World%20Truck%20%26%20Bus%20Simulator&descAlignY=58&descSize=20" alt="DEADLY ROADS banner" width="100%" />
+<img src="assets/banner.png" alt="DEADLY ROADS banner" width="100%" />
 
 ### Himalayan off-road truck & bus simulator — in your browser
 
