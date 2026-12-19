@@ -84,6 +84,12 @@ export interface DriverRigAnchors {
   pedalsPivot: TransformNode;
   cabCameraAnchor: TransformNode;
   cabLookTarget: TransformNode;
+  /** Head/torso meshes hidden in driver-seat view so they never block it. */
+  driverOccluderMeshes: Mesh[];
+  /** Shoulder pivots; arms follow steering input. */
+  driverArmPivots: TransformNode[];
+  /** Dash surround / centre stack / visors root (kept for fleet GLB cabs). */
+  interiorRoot: TransformNode;
 }
 
 export interface WiperUnit {
@@ -149,6 +155,7 @@ export interface VehicleMeshBundle {
   paintTargets: PaintTargets;
   allMeshes: Mesh[];
   setDriveHand(hand: DriveHand): void;
+  setCameraMode(mode: CameraMode): void;
   setCargoLoadRatio(ratio: number): void;
   setPassengerCount(count: number): void;
   dispose(): void;

@@ -19,6 +19,7 @@ import {
   createDashboardWithNeedles,
   createDetailedWheelAssembly,
   createDriverSeatAssembly,
+  createCabInteriorDetail,
   createSeatedDriverCharacter,
   createHeadlightSpotlight,
   createMirrorUnit,
@@ -476,7 +477,7 @@ export function buildGarudaTruckBundle(
     blade.material = mats.rubberMat;
     blade.isPickable = false;
     allMeshes.push(blade);
-    const restAngleRad = -0.78;
+    const restAngleRad = -1.32;
     wiperPivot.rotation.z = restAngleRad;
     wipers.push({ pivot: wiperPivot, bladeMesh: blade, restAngleRad, sweepAngleRad: 1.38 });
   }
@@ -633,7 +634,7 @@ export function buildGarudaTruckBundle(
   const seatGroup = new TransformNode(`${prefix}-driver-seat-grp`, scene);
   seatGroup.parent = bodyRoot;
   createDriverSeatAssembly(scene, prefix, seatGroup, mats, allMeshes);
-  createSeatedDriverCharacter(scene, prefix, seatGroup, mats, allMeshes);
+  const driverCharacter = createSeatedDriverCharacter(scene, prefix, seatGroup, mats, allMeshes);
   const coSeatGroup = new TransformNode(`${prefix}-codriver-seat-grp`, scene);
   coSeatGroup.parent = bodyRoot;
   createDriverSeatAssembly(scene, `${prefix}-co`, coSeatGroup, mats, allMeshes);
@@ -641,11 +642,11 @@ export function buildGarudaTruckBundle(
   const dashClusterPivot = new TransformNode(`${prefix}-dash-cluster-piv`, scene);
   dashClusterPivot.parent = bodyRoot;
   dashClusterPivot.rotation.x = 0.26;
-  dashClusterPivot.scaling.set(0.86, 0.86, 1);
+  dashClusterPivot.scaling.set(0.78, 0.78, 1);
   const gauges = createDashboardWithNeedles(scene, prefix, dashClusterPivot, spec, mats, allMeshes);
   const steeringColumnPivot = new TransformNode(`${prefix}-steer-col-piv`, scene);
   steeringColumnPivot.parent = bodyRoot;
-  steeringColumnPivot.rotation.x = 0.68;
+  steeringColumnPivot.rotation.x = 1.02;
   const steeringWheelPivot = new TransformNode(`${prefix}-steer-wheel-piv`, scene);
   steeringWheelPivot.parent = steeringColumnPivot;
   steeringWheelPivot.position.set(0, 0.06, 0);
@@ -662,6 +663,10 @@ export function buildGarudaTruckBundle(
   }
   pedalBatch.build(pedalsPivot, allMeshes);
 
+
+  const interiorRoot = new TransformNode(`${prefix}-cab-interior-root`, scene);
+  interiorRoot.parent = bodyRoot;
+  createCabInteriorDetail(scene, prefix, interiorRoot, mats, allMeshes);
   const cabCameraAnchor = new TransformNode(`${prefix}-cam-cab`, scene);
   cabCameraAnchor.parent = bodyRoot;
   const cabLookTarget = new TransformNode(`${prefix}-cam-cab-look`, scene);
@@ -671,8 +676,8 @@ export function buildGarudaTruckBundle(
     rhdXOffset,
     baseY: driverBaseY,
     baseZ: driverBaseZ,
-    cabCameraOffset: new Vector3(0, 1.00, -0.32),
-    cabLookOffset: new Vector3(0, -0.48, 12.0),
+    cabCameraOffset: new Vector3(0, 1.12, -0.10),
+    cabLookOffset: new Vector3(0, -0.55, 12.0),
     seatGroup,
     steeringColumnPivot,
     steeringWheelPivot,
@@ -680,12 +685,15 @@ export function buildGarudaTruckBundle(
     pedalsPivot,
     cabCameraAnchor,
     cabLookTarget,
+    driverOccluderMeshes: driverCharacter.occluderMeshes,
+    driverArmPivots: driverCharacter.armPivots,
+    interiorRoot,
   };
 
   const mirrors: MirrorUnit[] = [
-    createMirrorUnit(scene, prefix, 'left', bodyRoot, new Vector3(-1.28, 2.26, 2.15), -0.24, 0.2, 0.4, true, mats, allMeshes),
-    createMirrorUnit(scene, prefix, 'right', bodyRoot, new Vector3(1.28, 2.26, 2.15), 0.24, 0.2, 0.4, true, mats, allMeshes),
-    createMirrorUnit(scene, prefix, 'interior', bodyRoot, new Vector3(0, 2.66, 2.14), 0, 0.26, 0.09, false, mats, allMeshes),
+    createMirrorUnit(scene, prefix, 'left', bodyRoot, new Vector3(-1.24, 2.3, 2.32), -0.24, 0.2, 0.4, true, mats, allMeshes),
+    createMirrorUnit(scene, prefix, 'right', bodyRoot, new Vector3(1.24, 2.3, 2.32), 0.24, 0.2, 0.4, true, mats, allMeshes),
+    createMirrorUnit(scene, prefix, 'interior', bodyRoot, new Vector3(0, 2.62, 2.2), 0, 0.26, 0.09, false, mats, allMeshes),
   ];
   for (const m of mirrors) {
     if (m.id !== 'interior') {
@@ -774,8 +782,9 @@ export function buildGarudaTruckBundle(
     const x = hand === 'LHD' ? driverRig.lhdXOffset : driverRig.rhdXOffset;
     driverRig.seatGroup.position.set(x, driverRig.baseY, driverRig.baseZ);
     coSeatGroup.position.set(-x, driverRig.baseY, driverRig.baseZ);
-    driverRig.steeringColumnPivot.position.set(x, driverRig.baseY + 0.62, driverRig.baseZ + 0.36);
-    driverRig.dashClusterPivot.position.set(x, driverRig.baseY + 0.82, driverRig.baseZ + 0.55);
+    driverRig.steeringColumnPivot.position.set(x, driverRig.baseY + 0.54, driverRig.baseZ + 0.52);
+    driverRig.interiorRoot.position.set(0, driverRig.baseY + 0.64, driverRig.baseZ + 0.70);
+    driverRig.dashClusterPivot.position.set(x, driverRig.baseY + 0.70, driverRig.baseZ + 0.70);
     driverRig.pedalsPivot.position.set(x, driverRig.baseY + 0.04, driverRig.baseZ + 0.56);
     driverRig.cabCameraAnchor.position.set(
       x + driverRig.cabCameraOffset.x,
@@ -846,6 +855,10 @@ export function buildGarudaTruckBundle(
     },
     allMeshes,
     setDriveHand,
+    setCameraMode: (mode) => {
+      const hideDriver = mode === 'cab';
+      for (const mesh of driverCharacter.occluderMeshes) mesh.isVisible = !hideDriver;
+    },
     setCargoLoadRatio,
     setPassengerCount,
     dispose: () => {

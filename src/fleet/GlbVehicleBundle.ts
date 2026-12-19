@@ -140,13 +140,13 @@ export async function buildGlbVehicleBundle(
       const pivot = mirror.mesh.parent as TransformNode | null;
       if (!pivot) continue;
       if (mirror.id === 'interior') {
-        pivot.position.set(0, driver.baseY + 1.52, driver.baseZ + 0.72);
+        pivot.position.set(0, driver.baseY + 1.48, driver.baseZ + 0.78);
       } else {
         const side = mirror.id === 'left' ? -1 : 1;
         pivot.position.set(
           side * (spec.widthM / 2 + 0.2),
-          driver.baseY + 1.08,
-          driver.baseZ + 0.78,
+          driver.baseY + 1.16,
+          driver.baseZ + 0.84,
         );
       }
     }
@@ -208,6 +208,7 @@ export async function buildGlbVehicleBundle(
       donor.driverRig.steeringColumnPivot,
       donor.driverRig.dashClusterPivot,
       donor.driverRig.pedalsPivot,
+      donor.driverRig.interiorRoot,
       ...donor.wheels.map((w) => w.suspensionArmPivot),
       ...donor.mirrors
         .map((m) => m.mesh.parent as TransformNode | null)
@@ -345,6 +346,7 @@ export async function buildGlbVehicleBundle(
       },
       isGlbBundle: true,
       setCameraMode: (mode: CameraMode) => {
+        donor.setCameraMode(mode);
         const interior = mode === 'cab' || mode === 'passenger';
         // GLB bodies are solid shells: from inside, paint/accent panels
         // block the view just like glass (verified in M3 bus cab shot).

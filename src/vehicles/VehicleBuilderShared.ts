@@ -2266,35 +2266,102 @@ export function createDriverSeatAssembly(
   batch.build(parent, allMeshes);
 }
 
-/** M8: visible seated driver character (original procedural). Proportions:
- * cushion top ~0.36, torso to ~0.82, head centre ~0.98 above seat base. */
+/** Visible seated driver (original procedural). Head/torso are separate
+ * occluder meshes: hidden in driver-seat view (camera sits at the eye
+ * point, so a rendered head would fill the screen — the pre-fix bug).
+ * Arms hang from shoulder pivots and follow steering input. */
+export interface DriverCharacterRig {
+  occluderMeshes: Mesh[];
+  armPivots: TransformNode[];
+}
 export function createSeatedDriverCharacter(
   scene: Scene, prefix: string, parent: TransformNode,
   mats: SharedVehicleMaterials, allMeshes: Mesh[],
   shirtHex = '#7a3b1e', capHex = '#274b73',
-): void {
+): DriverCharacterRig {
   const shirt = createPbrMaterial(scene, `${prefix}-driver-shirt`, shirtHex, 0, 0.92);
   const skin = createPbrMaterial(scene, `${prefix}-driver-skin`, '#a06a42', 0, 0.62);
   const hair = createPbrMaterial(scene, `${prefix}-driver-hair`, '#191410', 0, 0.85);
   const cap = createPbrMaterial(scene, `${prefix}-driver-cap`, capHex, 0, 0.9);
   const trouser = createPbrMaterial(scene, `${prefix}-driver-trouser`, '#2e343c', 0, 0.92);
-  const b = new MeshBatch(scene, `${prefix}-driver-character`);
-  b.capsule(shirt, 0.16, 0.32, { pos: [0, 0.58, -0.02], scale: [1.18, 1, 0.8], rot: [0.08,0,0] }, 12);
-  b.torus(cap, 0.13, 0.045, { pos: [0, 0.8, 0.0], rot: [0.3,0,0] }); // scarf/collar
+  // Torso + legs (occluder in cab view)
+  const body = new MeshBatch(scene, `${prefix}-driver-body`);
+  body.capsule(shirt, 0.16, 0.32, { pos: [0, 0.58, -0.02], scale: [1.18, 1, 0.8], rot: [0.08,0,0] }, 12);
+  body.torus(cap, 0.13, 0.045, { pos: [0, 0.8, 0.0], rot: [0.3,0,0] });
   for (const side of [-1,1]) {
-    // upper arm down-forward, forearm to steering wheel, hand
-    b.capsule(shirt, 0.05, 0.26, { pos: [side*0.2, 0.62, 0.1], rot: [0.7,0,side*0.3] }, 8);
-    b.capsule(skin, 0.042, 0.24, { pos: [side*0.17, 0.56, 0.32], rot: [1.15,0,side*0.15] }, 8);
-    b.sphere(skin, 0.055, { pos: [side*0.16, 0.6, 0.46] }, 8);
-    // thigh forward + shin down + shoe
-    b.capsule(trouser, 0.07, 0.3, { pos: [side*0.1, 0.34, 0.2], rot: [Math.PI/2-0.12,0,0] }, 8);
-    b.capsule(trouser, 0.055, 0.28, { pos: [side*0.1, 0.16, 0.38], rot: [0.15,0,0] }, 8);
-    b.box(mats.rubberMat, 0.09, 0.05, 0.22, { pos: [side*0.1, 0.03, 0.46] }, 0.02);
+    body.capsule(trouser, 0.07, 0.3, { pos: [side*0.1, 0.34, 0.2], rot: [Math.PI/2-0.12,0,0] }, 8);
+    body.capsule(trouser, 0.055, 0.28, { pos: [side*0.1, 0.16, 0.38], rot: [0.15,0,0] }, 8);
+    body.box(mats.rubberMat, 0.09, 0.05, 0.22, { pos: [side*0.1, 0.03, 0.46] }, 0.02);
   }
-  b.sphere(skin, 0.115, { pos: [0, 0.98, 0.02], scale: [0.92,1.08,0.98] }, 14);
-  b.sphere(hair, 0.12, { pos: [0, 1.01, -0.015], scale: [0.95,0.9,1.0] }, 14);
-  b.cyl(cap, 0.055, 0.125, { pos: [0, 1.07, 0.01] }, 14); // cap crown
-  b.box(cap, 0.16, 0.02, 0.12, { pos: [0, 1.045, 0.14] }, 0.01); // cap brim
+  const occluderMeshes = body.build(parent, allMeshes);
+  // Head + cap (occluder in cab view)
+  const head = new MeshBatch(scene, `${prefix}-driver-head`);
+  head.sphere(skin, 0.115, { pos: [0, 0.98, 0.02], scale: [0.92,1.08,0.98] }, 14);
+  head.sphere(hair, 0.12, { pos: [0, 1.01, -0.015], scale: [0.95,0.9,1.0] }, 14);
+  head.cyl(cap, 0.055, 0.125, { pos: [0, 1.07, 0.01] }, 14);
+  head.box(cap, 0.16, 0.02, 0.12, { pos: [0, 1.045, 0.14] }, 0.01);
+  occluderMeshes.push(...head.build(parent, allMeshes));
+  // Arms on shoulder pivots, hands at the wheel rim (9-and-3)
+  const armPivots: TransformNode[] = [];
+  for (const side of [-1,1]) {
+    const pivot = new TransformNode(`${prefix}-driver-arm-${side}`, scene);
+    pivot.parent = parent;
+    pivot.position.set(side * 0.2, 0.7, 0.02);
+    const arm = new MeshBatch(scene, `${prefix}-driver-arm-mesh-${side}`);
+    arm.capsule(shirt, 0.05, 0.24, { pos: [side*0.01, -0.09, 0.09], rot: [0.75,0,side*0.18] }, 8);
+    arm.capsule(skin, 0.04, 0.22, { pos: [-side*0.025, -0.13, 0.3], rot: [1.2,0,side*0.1] }, 8);
+    arm.sphere(skin, 0.052, { pos: [-side*0.035, -0.09, 0.44], scale: [0.85,1.15,0.7] }, 8);
+    arm.build(pivot, allMeshes);
+    armPivots.push(pivot);
+  }
+  return { occluderMeshes, armPivots };
+}
+
+/** Dash surround that frames the driver view: full-width dash top, centre
+ * stack (radio/vents/switches), glovebox, grab handle, sun visors and an
+ * overhead console. Parent root sits at dash-cluster height, vehicle
+ * centre; geometry is relative to it. Emissive bits read at night. */
+export function createCabInteriorDetail(
+  scene: Scene, prefix: string, parent: TransformNode,
+  mats: SharedVehicleMaterials, allMeshes: Mesh[],
+): void {
+  const b = new MeshBatch(scene, `${prefix}-cab-interior`);
+  // Full-width dash top + face, sloping toward the windshield
+  b.box(mats.interiorTrimMat, 2.05, 0.09, 0.52, { pos: [0, 0.13, 0.1], rot: [0.1,0,0] }, 0.03);
+  b.box(mats.interiorTrimMat, 2.05, 0.34, 0.1, { pos: [0, -0.06, -0.08] }, 0.03);
+  b.box(mats.panelGapMat, 2.05, 0.025, 0.03, { pos: [0, 0.1, -0.12] }, 0.008);
+  // Centre stack: radio, vents, switch row, climate knobs
+  b.box(mats.panelGapMat, 0.42, 0.4, 0.06, { pos: [0, -0.02, -0.13] }, 0.02);
+  b.box(mats.headlightMat, 0.3, 0.1, 0.02, { pos: [0, 0.08, -0.17] }, 0.008);
+  for (const vx of [-0.13, 0.13]) {
+    for (let s = 0; s < 3; s++) {
+      b.box(mats.darkSteelMat, 0.16, 0.016, 0.02, { pos: [vx, -0.03 - s*0.035, -0.165] }, 0.005);
+    }
+  }
+  const switchMats = [mats.markerMat, mats.brakeMat, mats.leftSignalMat, mats.rightSignalMat, mats.markerMat];
+  switchMats.forEach((m, i) => {
+    b.box(m, 0.045, 0.03, 0.02, { pos: [-0.14 + i*0.07, -0.17, -0.165] }, 0.006);
+  });
+  for (const kx of [-0.11, 0, 0.11]) {
+    b.cyl(mats.chromeMat, 0.03, 0.055, { pos: [kx, -0.26, -0.16], rot: [Math.PI/2,0,0] }, 12);
+  }
+  // Side vents + glovebox + passenger grab handle
+  for (const side of [-1,1]) {
+    for (let s = 0; s < 3; s++) {
+      b.box(mats.darkSteelMat, 0.18, 0.016, 0.02, { pos: [side*0.88, 0.02 - s*0.035, -0.14] }, 0.005);
+    }
+  }
+  b.box(mats.interiorTrimMat, 0.52, 0.26, 0.04, { pos: [-0.62, -0.14, -0.13] }, 0.02);
+  b.box(mats.chromeMat, 0.16, 0.025, 0.025, { pos: [-0.62, -0.04, -0.16] }, 0.008);
+  b.tube(mats.darkSteelMat, [
+    new Vector3(0.42, 0.02, -0.14), new Vector3(0.62, 0.06, -0.18), new Vector3(0.82, 0.02, -0.14),
+  ], 0.018, undefined, 8);
+  // Sun visors + overhead console with dome light (above windshield)
+  for (const side of [-1,1]) {
+    b.box(mats.headlinerMat, 0.68, 0.025, 0.24, { pos: [side*0.52, 0.78, 0.18], rot: [0.45,0,0] }, 0.01);
+  }
+  b.box(mats.interiorTrimMat, 0.5, 0.07, 0.3, { pos: [0, 0.84, -0.02] }, 0.02);
+  b.box(mats.headlightMat, 0.2, 0.02, 0.12, { pos: [0, 0.8, -0.02] }, 0.008);
   b.build(parent, allMeshes);
 }
 

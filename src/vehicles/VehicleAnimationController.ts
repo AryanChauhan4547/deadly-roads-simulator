@@ -105,6 +105,11 @@ export class VehicleAnimationController {
 
     // 2. Steering wheel & front wheel pivots + wheel spin + suspension travel + damage wobble
     this.bundle.driverRig.steeringWheelPivot.rotation.y = telemetry.steerAngleRad * 2.25;
+    // Driver arms follow the wheel from the shoulder pivots.
+    for (const arm of this.bundle.driverRig.driverArmPivots) {
+      arm.rotation.z = -telemetry.steerAngleRad * 1.35;
+      arm.rotation.x = Math.abs(telemetry.steerAngleRad) * 0.12;
+    }
 
     for (let i = 0; i < this.bundle.wheels.length; i++) {
       const wheel = this.bundle.wheels[i];

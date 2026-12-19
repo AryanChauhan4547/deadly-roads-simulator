@@ -18,6 +18,7 @@ import {
   createDashboardWithNeedles,
   createDetailedWheelAssembly,
   createDriverSeatAssembly,
+  createCabInteriorDetail,
   createSeatedDriverCharacter,
   createHeadlightSpotlight,
   createMirrorUnit,
@@ -367,7 +368,7 @@ export function buildHimachalBusBundle(
     blade.material = mats.rubberMat;
     blade.isPickable = false;
     allMeshes.push(blade);
-    const restAngleRad = -0.82;
+    const restAngleRad = -1.34;
     piv.rotation.z = restAngleRad;
     wipers.push({ pivot: piv, bladeMesh: blade, restAngleRad, sweepAngleRad: 1.44 });
   }
@@ -592,15 +593,15 @@ export function buildHimachalBusBundle(
   const seatGroup = new TransformNode(`${prefix}-driver-seat-grp`, scene);
   seatGroup.parent = bodyRoot;
   createDriverSeatAssembly(scene, prefix, seatGroup, mats, allMeshes);
-  createSeatedDriverCharacter(scene, prefix, seatGroup, mats, allMeshes);
+  const driverCharacter = createSeatedDriverCharacter(scene, prefix, seatGroup, mats, allMeshes);
   const dashClusterPivot = new TransformNode(`${prefix}-dash-cluster-piv`, scene);
   dashClusterPivot.parent = bodyRoot;
   dashClusterPivot.rotation.x = 0.26;
-  dashClusterPivot.scaling.set(0.86, 0.86, 1);
+  dashClusterPivot.scaling.set(0.78, 0.78, 1);
   const gauges = createDashboardWithNeedles(scene, prefix, dashClusterPivot, spec, mats, allMeshes);
   const steeringColumnPivot = new TransformNode(`${prefix}-steer-col-piv`, scene);
   steeringColumnPivot.parent = bodyRoot;
-  steeringColumnPivot.rotation.x = 0.58;
+  steeringColumnPivot.rotation.x = 0.98;
   const steeringWheelPivot = new TransformNode(`${prefix}-steer-wheel-piv`, scene);
   steeringWheelPivot.parent = steeringColumnPivot;
   steeringWheelPivot.position.set(0, 0.06, 0);
@@ -617,6 +618,10 @@ export function buildHimachalBusBundle(
   }
   pedalBatch.build(pedalsPivot, allMeshes);
 
+
+  const interiorRoot = new TransformNode(`${prefix}-cab-interior-root`, scene);
+  interiorRoot.parent = bodyRoot;
+  createCabInteriorDetail(scene, prefix, interiorRoot, mats, allMeshes);
   const cabCameraAnchor = new TransformNode(`${prefix}-cam-cab`, scene);
   cabCameraAnchor.parent = bodyRoot;
   const cabLookTarget = new TransformNode(`${prefix}-cam-cab-look`, scene);
@@ -626,8 +631,8 @@ export function buildHimachalBusBundle(
     rhdXOffset,
     baseY: driverBaseY,
     baseZ: driverBaseZ,
-    cabCameraOffset: new Vector3(0, 0.99, -0.31),
-    cabLookOffset: new Vector3(0, -0.68, 14.0),
+    cabCameraOffset: new Vector3(0, 1.12, -0.10),
+    cabLookOffset: new Vector3(0, -0.62, 14.0),
     seatGroup,
     steeringColumnPivot,
     steeringWheelPivot,
@@ -635,12 +640,15 @@ export function buildHimachalBusBundle(
     pedalsPivot,
     cabCameraAnchor,
     cabLookTarget,
+    driverOccluderMeshes: driverCharacter.occluderMeshes,
+    driverArmPivots: driverCharacter.armPivots,
+    interiorRoot,
   };
 
   const mirrors: MirrorUnit[] = [
-    createMirrorUnit(scene, prefix, 'left', bodyRoot, new Vector3(-1.4, 2.24, 4.92), -0.22, 0.2, 0.44, true, mats, allMeshes),
-    createMirrorUnit(scene, prefix, 'right', bodyRoot, new Vector3(1.4, 2.24, 4.92), 0.22, 0.2, 0.44, true, mats, allMeshes),
-    createMirrorUnit(scene, prefix, 'interior', bodyRoot, new Vector3(0, 2.74, 4.78), 0, 0.3, 0.09, false, mats, allMeshes),
+    createMirrorUnit(scene, prefix, 'left', bodyRoot, new Vector3(-1.36, 2.3, 4.98), -0.22, 0.2, 0.44, true, mats, allMeshes),
+    createMirrorUnit(scene, prefix, 'right', bodyRoot, new Vector3(1.36, 2.3, 4.98), 0.22, 0.2, 0.44, true, mats, allMeshes),
+    createMirrorUnit(scene, prefix, 'interior', bodyRoot, new Vector3(0, 2.66, 4.84), 0, 0.3, 0.09, false, mats, allMeshes),
   ];
   for (const m of mirrors) {
     if (m.id !== 'interior') {
@@ -738,8 +746,9 @@ export function buildHimachalBusBundle(
   const setDriveHand = (hand: DriveHand): void => {
     const x = hand === 'LHD' ? driverRig.lhdXOffset : driverRig.rhdXOffset;
     driverRig.seatGroup.position.set(x, driverRig.baseY, driverRig.baseZ);
-    driverRig.steeringColumnPivot.position.set(x, driverRig.baseY + 0.64, driverRig.baseZ + 0.42);
-    driverRig.dashClusterPivot.position.set(x, driverRig.baseY + 0.82, driverRig.baseZ + 0.64);
+    driverRig.steeringColumnPivot.position.set(x, driverRig.baseY + 0.56, driverRig.baseZ + 0.58);
+    driverRig.interiorRoot.position.set(0, driverRig.baseY + 0.64, driverRig.baseZ + 0.78);
+    driverRig.dashClusterPivot.position.set(x, driverRig.baseY + 0.70, driverRig.baseZ + 0.78);
     driverRig.pedalsPivot.position.set(x, driverRig.baseY + 0.04, driverRig.baseZ + 0.58);
     driverRig.cabCameraAnchor.position.set(
       x + driverRig.cabCameraOffset.x,
@@ -817,6 +826,10 @@ export function buildHimachalBusBundle(
     },
     allMeshes,
     setDriveHand,
+    setCameraMode: (mode) => {
+      const hideDriver = mode === 'cab';
+      for (const mesh of driverCharacter.occluderMeshes) mesh.isVisible = !hideDriver;
+    },
     setCargoLoadRatio,
     setPassengerCount,
     dispose: () => {

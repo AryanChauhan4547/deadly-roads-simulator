@@ -764,9 +764,7 @@ export class GameController {
     this.vehicleBundle.setPassengerCount(initialPax);
 
     this.vehicleAnim = new VehicleAnimationController(scene, this.vehicleBundle, spec);
-    if (isGlbBundle(this.vehicleBundle)) {
-      this.vehicleBundle.setCameraMode(this.cameraMode);
-    }
+    this.vehicleBundle.setCameraMode(this.cameraMode);
     this.camSmoothedReady = false;
     this.updateCamera(0.016, true);
     this.emitUiState();
@@ -1237,14 +1235,13 @@ export class GameController {
       desiredLook.copyFrom(lookNode.getAbsolutePosition());
       rigid = true;
       if (this.cameraMode === 'cab') {
-        // Back/up a touch + wider FOV: dash, wheel and pillars frame the
-        // road instead of the anchor's tight windscreen-only crop.
-        desiredPos.addInPlace(forward.scaleToRef(0.12, this.camTmpD)).addInPlace(up.scaleToRef(0.14, this.camTmpD));
+        // Seated eye point (anchor is at the driver's eyes; head/torso
+        // meshes are hidden in cab mode). No back/up offset: that put the
+        // camera behind the rendered head and filled the screen with cap.
         const latAccel = this.camYawRateSmoothed * Math.abs(forwardSpeedMs);
         desiredPos.addInPlace(right.scaleToRef(Math.max(-0.06, Math.min(0.06, -latAccel * 0.008)), this.camTmpD));
         desiredLook.addInPlace(hRight.scaleToRef(turnLookM * 0.7, this.camTmpD));
-        desiredLook.y -= 0.08;
-        targetFov = 1.04 + speedFactor * 0.05;
+        targetFov = 0.99 + speedFactor * 0.04;
         shakeModeAmp = 0.5;
       } else if (this.cameraMode === 'hood') {
         desiredPos.addInPlace(up.scaleToRef(0.04, this.camTmpD));
@@ -1736,9 +1733,7 @@ export class GameController {
     const modes: readonly CameraMode[] = this.vehicleBundle?.category === 'bus'
       ? [...CAMERA_ORDER, 'wheel', 'passenger'] : [...CAMERA_ORDER, 'wheel'];
     this.cameraMode = modes[(modes.indexOf(this.cameraMode) + 1) % modes.length];
-    if (isGlbBundle(this.vehicleBundle)) {
-      this.vehicleBundle.setCameraMode(this.cameraMode);
-    }
+    this.vehicleBundle?.setCameraMode(this.cameraMode);
     this.camSmoothedReady = false;
     this.frameGen.resetHistory();
     this.updateCamera(0.016, true);
