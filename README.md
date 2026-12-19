@@ -1,3 +1,59 @@
+<div align="center">
+
+<img src="https://capsule-render.vercel.app/api?type=waving&color=0:1a0000,50:7f1d1d,100:b45309&height=210&section=header&text=DEADLY%20ROADS&fontSize=56&fontColor=ffffff&animation=fadeIn&fontAlignY=38&desc=World%20Truck%20%26%20Bus%20Simulator&descAlignY=58&descSize=20" alt="DEADLY ROADS banner" width="100%" />
+
+### Himalayan off-road truck & bus simulator — in your browser
+
+<p>
+<a href="https://aryanchauhan4547.github.io/deadly-roads-simulator/"><img src="https://img.shields.io/badge/%E2%96%B6%20Play%20live-GitHub%20Pages-red?style=for-the-badge" alt="Play live" /></a>
+<a href="https://github.com/AryanChauhan4547/deadly-roads-simulator/releases"><img src="https://img.shields.io/github/v/release/AryanChauhan4547/deadly-roads-simulator?style=for-the-badge&color=orange" alt="Latest release" /></a>
+<img src="https://img.shields.io/badge/tests-454%20passing-brightgreen?style=for-the-badge" alt="454 tests passing" />
+<img src="https://img.shields.io/badge/Babylon.js-9-CC292B?style=for-the-badge&logo=babylondotjs&logoColor=white" alt="Babylon.js 9" />
+<img src="https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white" alt="TypeScript" />
+</p>
+
+<img src="https://skillicons.dev/icons?i=ts,react,vite,git,githubactions&theme=dark" alt="TypeScript, React, Vite, Git and GitHub Actions" />
+
+</div>
+
+<img src="https://raw.githubusercontent.com/AryanChauhan4547/deadly-roads-simulator/muse/graphics-ui-overhaul/docs/graphics-overhaul/screenshots/m8-level-border-checkpoint.png" alt="Border Checkpoint Pass gameplay" width="100%" />
+
+## Current status (v0.9.4)
+
+DEADLY ROADS is an original, browser-native heavy-vehicle simulator set on narrow Himalayan cliff roads with **zero guardrails**. The current playable build is live on GitHub Pages and developed on the `muse/graphics-ui-overhaul` branch; the detailed engineering documentation below describes the foundation systems.
+
+### What is in the game today
+
+- **7 distinct levels** — Himalayan Pass, Border Checkpoint, Desert Canyon, Snow Summit, Monsoon Valley, Autumn Forest, and Night Ridge. Routes, road widths, curvature, elevation, vegetation, props, weather, seasons, and time of day differ per level.
+- **150 vehicles** — 50 trucks, 50 buses, and 50 tractors, every model different, with a fleet garage/showroom, search, sorting, specifications, 3D preview, and per-vehicle driving parameters.
+- **Principled steering physics** — Ackermann geometry, a Pacejka-lite tyre model with peak and post-peak grip, understeer gradient, self-aligning return, weight transfer, rollover caps, and surface-dependent grip (tarmac, rock, gravel, water, mud, snow).
+- **AI traffic** — oncoming trucks and buses keep left, negotiate single-lane conflicts, side-pass where geometry allows, yield into passing bays, keep following distance, and respond to collisions by being pushed aside.
+- **Driver-seat cab view** — seated eye point, readable dashboard with real telemetry, centre stack, sun visors, functional mirrors, animated steering wheel and driver arms.
+- **Mobile controls** — on-screen steering wheel, buttons, or slider; multi-touch gas, brake, and steering; adaptive quality tiers, dynamic resolution, and fullscreen-friendly landscape layout.
+- **Performance systems** — 60 FPS frame-rate lock, browser frame generation (camera reprojection), adaptive quality governor, draw-call budgets, asset caching, and session persistence for fast loads.
+- **Damage model** — exterior visual damage only; engine and internal damage are disabled, so impacts never reduce speed or immobilize the vehicle.
+- **454 automated tests** covering levels, fleet, steering, traffic, dashboard telemetry, mobile input, and graphics presets.
+
+### Screenshots
+
+| Desert Canyon | Snow Summit |
+|---|---|
+| ![Desert Canyon](https://raw.githubusercontent.com/AryanChauhan4547/deadly-roads-simulator/muse/graphics-ui-overhaul/docs/graphics-overhaul/screenshots/m8-level-desert-canyon.png) | ![Snow Summit](https://raw.githubusercontent.com/AryanChauhan4547/deadly-roads-simulator/muse/graphics-ui-overhaul/docs/graphics-overhaul/screenshots/m8-level-snow-summit.png) |
+| **Driver-seat cab view** | **Mobile driving** |
+| ![Driver-seat cab view](https://raw.githubusercontent.com/AryanChauhan4547/deadly-roads-simulator/muse/graphics-ui-overhaul/docs/graphics-overhaul/screenshots/driver-after-truck-cab.png) | ![Mobile driving](https://raw.githubusercontent.com/AryanChauhan4547/deadly-roads-simulator/muse/graphics-ui-overhaul/docs/graphics-overhaul/screenshots/mobile2-drive-landscape.png) |
+
+### Play and run
+
+- **Play now:** https://aryanchauhan4547.github.io/deadly-roads-simulator/ (hard-refresh with Cmd+Shift+R if an older cached build appears; the menu shows the version marker).
+- **Run locally:** `npm ci && npm run build && npm run preview`, then open the local preview URL.
+- **Controls:** WASD/arrows to drive, C for cab view, P for photo mode, F9 for the dev inspector; touch controls appear automatically on mobile.
+
+### Honest limits
+
+The game is stylized and procedural, not AAA or SnowRunner-equivalent. Real-device frame rates depend on the player's GPU; headless test numbers are never presented as device performance. See `docs/KNOWN_ISSUES.md` and `docs/ROADMAP.md` on the development branch for the full status.
+
+---
+
 # DEADLY ROADS: WORLD TRUCK & BUS SIMULATOR
 
 > **Web-First 3D Extreme Himalayan Single-Lane Off-Road Truck & Passenger Bus Driving Simulator**  
