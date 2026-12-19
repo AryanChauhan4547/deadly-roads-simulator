@@ -169,7 +169,7 @@ export function maxSafeLateralOffsetM(params: {
     shoulderAllowanceM(params.sideSign, params.cliffSide) -
     params.vehicleWidthM * 0.5 -
     0.1;
-  return Math.max(0, Math.min(1.95, room));
+  return Math.max(0, Math.min(2.6, room));
 }
 
 export interface SidePassPlan {
@@ -765,7 +765,7 @@ export function computeCurveGradientSpeedMs(params:{cruiseMs:number;tangentAngle
 /** India keep-left offset on a single lane (right vector points right of increasing sNorm). */
 export function keepLeftOffsetM(direction:1|-1,roadWidthM:number,vehicleWidthM:number):number{
   const room=Math.max(0,(roadWidthM-vehicleWidthM)/2);
-  return -direction*Math.min(0.32,room*0.8);
+  return -direction*Math.min(1.15,room*0.75);
 }
 
 /**

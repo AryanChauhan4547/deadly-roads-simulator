@@ -51,6 +51,38 @@ export interface PlayerTrafficContext {
   inPassingBay?: boolean;
   lengthM?: number;
   widthM?: number;
+  /** World velocity (m/s) + mass for momentum impact push (Aryan 2026-12-19). */
+  velocityWorld?: Vec3;
+  massKg?: number;
+}
+
+export interface PlayerImpactEvent {
+  agentId: string;
+  /** Closing speed along contact normal, m/s. */
+  impactSpeedMs: number;
+  /** Fraction of player speed to shed (0..0.6). */
+  playerSpeedLossFrac: number;
+  pushedOffCliff: boolean;
+}
+
+/** Pure impact math (unit-tested): push velocity imparted to the AI. */
+export function computeImpactPush(params: {
+  playerMassKg: number;
+  aiMassKg: number;
+  relVelAlongNormalMs: number;
+}): { aiDeltaVMs: number; playerSpeedLossFrac: number } {
+  const closing = Math.max(0, params.relVelAlongNormalMs);
+  const massRatio = params.playerMassKg / Math.max(1, params.playerMassKg + params.aiMassKg);
+  // Inelastic-ish shove: AI gains up to ~1.4x mass-ratio share of closing
+  // speed; player sheds a proportional share. Capped so a tap nudges and
+  // a full-speed hit genuinely shoves the AI back / off the edge.
+  const aiDeltaVMs = Math.min(9, closing * massRatio * 1.4);
+  const playerSpeedLossFrac = Math.min(0.6, closing > 0.5 ? (1 - massRatio) * 0.55 : 0);
+  return { aiDeltaVMs, playerSpeedLossFrac };
+}
+
+export function aiMassKg(role: string): number {
+  return role === 'bus' ? 10500 : role === 'truck' ? 8500 : role === 'tractor' ? 4200 : 1900;
 }
 
 /**
@@ -71,6 +103,7 @@ export interface TrafficAISystemOptions {
   negotiator?: PassingBayNegotiator;
   agentCount?: number;
   initialOriginOffset?: Vec3;
+  onPlayerImpact?: (ev: PlayerImpactEvent) => void;
 }
 
 interface InternalAIAgent extends NegotiableAgentState, RockfallPlanAgent {
@@ -90,6 +123,16 @@ interface InternalAIAgent extends NegotiableAgentState, RockfallPlanAgent {
   stuckS: number;
   farFromPlayerS: number;
   stateAgeS: number;
+  /** Impact push state (road frame): lateral/longitudinal velocity, yaw. */
+  pushLatVelMs: number;
+  pushLongVelMs: number;
+  pushYawRad: number;
+  pushYawVelRadS: number;
+  impactCooldownS: number;
+  falling: boolean;
+  fallVelYMs: number;
+  fallOffsetYM: number;
+  fallAgeS: number;
   lastEmittedState: string;
   lastClosestSample: RoadSample;
 }
@@ -103,6 +146,7 @@ export class TrafficAISystem implements IAICollisionProbe {
   private readonly config: AIConfigSpec;
   private readonly meshFactory: AIMeshFactory | null;
   private readonly negotiator: PassingBayNegotiator;
+  private readonly onPlayerImpact?: (ev: PlayerImpactEvent) => void;
   private readonly rockfallPlanner: RockfallReactionPlanner;
   private readonly agents: InternalAIAgent[] = [];
   private readonly segmentById = new Map<string, RoadSegment>();
@@ -128,6 +172,7 @@ export class TrafficAISystem implements IAICollisionProbe {
     this.roadGraph = options.roadGraph;
     this.eventBus = options.eventBus;
     this.config = options.config ?? DEFAULT_AI_CONFIG;
+    this.onPlayerImpact = options.onPlayerImpact;
     this.originOffset = options.initialOriginOffset
       ? { ...options.initialOriginOffset }
       : { x: 0, y: 0, z: 0 };
@@ -215,6 +260,50 @@ export class TrafficAISystem implements IAICollisionProbe {
       const sample = this.roadGraph.sampleSegment(agent.segmentId, agent.sNorm);
       agent.lastClosestSample = sample;
       agent.worldPos = { ...sample.worldPos };
+
+      // --- Player impact push / cliff fall (Aryan 2026-12-19) ---
+      agent.impactCooldownS = Math.max(0, agent.impactCooldownS - safeDt);
+      if (agent.falling) {
+        agent.fallAgeS += safeDt;
+        agent.fallVelYMs -= 9.81 * safeDt;
+        agent.fallOffsetYM += agent.fallVelYMs * safeDt;
+        agent.lateralOffsetM += agent.pushLatVelMs * safeDt;
+        agent.pushYawRad += agent.pushYawVelRadS * safeDt;
+        agent.speedMs = 0;
+        this.syncVisualAndPhysics(agent, false);
+        this.animateVehicleMesh(agent, safeDt, isDarkOrLowVis);
+        if (agent.fallOffsetYM < -28 || agent.fallAgeS > 4.5) {
+          agent.falling = false; agent.fallOffsetYM = 0; agent.fallVelYMs = 0;
+          agent.pushLatVelMs = 0; agent.pushLongVelMs = 0; agent.pushYawRad = 0;
+          this.recycleNearPlayer(agent, player, true);
+          this.recycleCooldownS = 14;
+        }
+        continue;
+      }
+      this.applyPlayerImpact(agent, sample, player, playerLateralOffsetM);
+      if (Math.abs(agent.pushLatVelMs) > 0.02 || Math.abs(agent.pushLongVelMs) > 0.02) {
+        agent.lateralOffsetM += agent.pushLatVelMs * safeDt;
+        agent.pushYawRad += agent.pushYawVelRadS * safeDt;
+        const fric = Math.exp(-2.2 * safeDt);
+        agent.pushLatVelMs *= fric; agent.pushLongVelMs *= fric; agent.pushYawVelRadS *= fric;
+        agent.pushYawRad *= Math.exp(-0.7 * safeDt);
+        // Pushed beyond the cliff lip -> fall off the side.
+        const cliffSign = sample.cliffSide === 'right' ? 1 : sample.cliffSide === 'left' ? -1 : 0;
+        const lipM = sample.widthM * 0.5 + 0.3;
+        if (cliffSign !== 0 && Math.sign(agent.lateralOffsetM) === cliffSign &&
+            Math.abs(agent.lateralOffsetM) > lipM) {
+          agent.falling = true; agent.fallAgeS = 0; agent.fallVelYMs = 0;
+          agent.pushYawVelRadS += cliffSign * 0.9;
+          continue;
+        }
+        // Wall side: stop at the wall, never clip into the mountain.
+        const wallLimit = sample.widthM * 0.5 + 0.55;
+        if (Math.abs(agent.lateralOffsetM) > wallLimit &&
+            !(cliffSign !== 0 && Math.sign(agent.lateralOffsetM) === cliffSign)) {
+          agent.lateralOffsetM = Math.sign(agent.lateralOffsetM) * wallLimit;
+          agent.pushLatVelMs = 0;
+        }
+      }
       const baseCruiseMs =
         (agent.template.maxCruiseKmh / 3.6) * weatherSpeedMult * agent.cruiseFactor;
       agent.maxCruiseMs = this.curveGradientCap(agent, seg, sample, baseCruiseMs);
@@ -406,7 +495,7 @@ export class TrafficAISystem implements IAICollisionProbe {
       agent.steerAngleRad = Math.max(-0.42, Math.min(0.42, latDiff * 0.32));
 
       // Advance along spline (positive = travel direction, negative = smooth spline reversing)
-      const deltaMeters = agent.speedMs * safeDt;
+      const deltaMeters = (agent.speedMs + agent.pushLongVelMs) * safeDt;
       this.advanceAgentAlongRoute(agent, deltaMeters);
 
       // Update world pose, mesh, lights, and Havok ANIMATED body
@@ -624,6 +713,8 @@ export class TrafficAISystem implements IAICollisionProbe {
         lastEmittedState: 'cruising',
         cruiseFactor: 0.88 + ((i * 37) % 5) * 0.03,
         stuckS: 0,
+        pushLatVelMs: 0, pushLongVelMs: 0, pushYawRad: 0, pushYawVelRadS: 0,
+        impactCooldownS: 0, falling: false, fallVelYMs: 0, fallOffsetYM: 0, fallAgeS: 0,
         farFromPlayerS: 0,
         stateAgeS: 0,
         lastClosestSample: sample,
@@ -1015,8 +1106,73 @@ export class TrafficAISystem implements IAICollisionProbe {
     return best;
   }
 
+
+  /**
+   * Player-AI impact: OBB overlap in road frame -> momentum push.
+   * AI is shoved back/sideways with yaw; if the shove carries it past
+   * the cliff lip the update loop drops it off the side and recycles.
+   */
+  private applyPlayerImpact(
+    agent: InternalAIAgent,
+    sample: RoadSample,
+    player: PlayerTrafficContext,
+    playerLateralOffsetM: number,
+  ): void {
+    if (agent.impactCooldownS > 0 || agent.falling) return;
+    if (agent.segmentId !== player.segmentId) return;
+    const seg = this.segmentById.get(agent.segmentId);
+    if (!seg) return;
+    const longGapM = (agent.sNorm - player.sNorm) * seg.lengthM; // + = AI ahead in +s
+    const latGapM = agent.lateralOffsetM - playerLateralOffsetM;
+    const halfLen = ((player.lengthM ?? 8) + agent.lengthM) * 0.5;
+    const halfWid = ((player.widthM ?? 2.5) + agent.widthM) * 0.5;
+    if (Math.abs(longGapM) > halfLen || Math.abs(latGapM) > halfWid) return;
+
+    // Contact normal in road frame (dominant penetration axis).
+    const penLong = halfLen - Math.abs(longGapM);
+    const penLat = halfWid - Math.abs(latGapM);
+    const playerVel = player.velocityWorld ?? { x: 0, y: 0, z: 0 };
+    const playerLongVel = vec3Dot(playerVel, sample.tangent);
+    const playerLatVel = vec3Dot(playerVel, sample.right);
+    const aiLongVel = agent.speedMs * agent.direction + agent.pushLongVelMs * agent.direction;
+    let normalLong = 0, normalLat = 0, closing = 0;
+    if (penLong < penLat) {
+      normalLong = Math.sign(longGapM) || 1;
+      closing = (playerLongVel - aiLongVel) * normalLong;
+    } else {
+      normalLat = Math.sign(latGapM) || 1;
+      closing = (playerLatVel - agent.pushLatVelMs) * normalLat;
+    }
+    if (closing < 0.4) {
+      // Gentle contact: separate so vehicles never clip through each other.
+      agent.lateralOffsetM += (Math.sign(latGapM) || 1) * Math.min(0.05, penLat * 0.5);
+      return;
+    }
+    const { aiDeltaVMs, playerSpeedLossFrac } = computeImpactPush({
+      playerMassKg: player.massKg ?? 11000,
+      aiMassKg: aiMassKg(agent.template.role),
+      relVelAlongNormalMs: closing,
+    });
+    agent.pushLongVelMs += (normalLong * aiDeltaVMs) / agent.direction;
+    agent.pushLatVelMs += normalLat * aiDeltaVMs;
+    // Off-centre hit -> yaw skid.
+    agent.pushYawVelRadS += Math.max(-1.2, Math.min(1.2, latGapM * closing * 0.06)) *
+      (normalLong !== 0 ? 1 : -0.6);
+    agent.speedMs *= 0.35;
+    agent.impactCooldownS = 0.9;
+    const cliffSign = sample.cliffSide === 'right' ? 1 : sample.cliffSide === 'left' ? -1 : 0;
+    this.onPlayerImpact?.({
+      agentId: agent.id,
+      impactSpeedMs: closing,
+      playerSpeedLossFrac,
+      pushedOffCliff:
+        cliffSign !== 0 && Math.sign(agent.pushLatVelMs) === cliffSign &&
+        Math.abs(agent.lateralOffsetM) + Math.abs(agent.pushLatVelMs) * 0.8 > sample.widthM * 0.5,
+    });
+  }
+
   /** Respawn a far/stuck agent out of sight near the player's route so encounters keep happening. */
-  private recycleNearPlayer(agent: InternalAIAgent, player: PlayerTrafficContext): boolean {
+  private recycleNearPlayer(agent: InternalAIAgent, player: PlayerTrafficContext, force = false): boolean {
     const pSeg = this.segmentById.get(player.segmentId);
     if (!pSeg) return false;
     const playerDir = player.direction ?? 1;
@@ -1031,10 +1187,13 @@ export class TrafficAISystem implements IAICollisionProbe {
     // an existing cluster and never within sight of the player.
     const offsetM = 340 + (idx % 5) * 110;
     const signed = oncoming ? offsetM * playerDir : -offsetM * playerDir;
-    const sNorm = player.sNorm + signed / pSeg.lengthM;
-    if (sNorm < 0.04 || sNorm > 0.96) return false;
+    let sNorm = player.sNorm + signed / pSeg.lengthM;
+    if (sNorm < 0.04 || sNorm > 0.96) {
+      if (!force) return false;
+      sNorm = player.sNorm < 0.5 ? 0.92 : 0.08; // wreck cleanup: far end of segment
+    }
     const candidatePos = this.roadGraph.sampleSegment(player.segmentId, sNorm).worldPos;
-    if (vec3Distance(candidatePos, player.worldPos) < 260) return false;
+    if (!force && vec3Distance(candidatePos, player.worldPos) < 260) return false;
     for (const other of this.agents) {
       if (other.id === agent.id) continue;
       if (
@@ -1059,6 +1218,8 @@ export class TrafficAISystem implements IAICollisionProbe {
     agent.targetBayId = null; agent.targetBaySNorm = null; agent.targetBaySegmentId = null;
     agent.reversing = false; agent.braking = false; agent.hazardLights = false;
     agent.speedMs = (agent.template.maxCruiseKmh / 3.6) * 0.7;
+    agent.pushLatVelMs = 0; agent.pushLongVelMs = 0; agent.pushYawRad = 0;
+    agent.pushYawVelRadS = 0; agent.falling = false; agent.fallOffsetYM = 0;
     const sample = this.roadGraph.sampleSegment(agent.segmentId, agent.sNorm);
     agent.lastClosestSample = sample;
     agent.lateralOffsetM = keepLeftOffsetM(dir, sample.widthM, agent.widthM);
@@ -1087,7 +1248,7 @@ export class TrafficAISystem implements IAICollisionProbe {
   private syncVisualAndPhysics(agent: InternalAIAgent, teleport: boolean): void {
     const sample = agent.lastClosestSample;
     const worldX = sample.worldPos.x + sample.right.x * agent.lateralOffsetM;
-    const worldY = sample.worldPos.y + sample.right.y * agent.lateralOffsetM;
+    const worldY = sample.worldPos.y + sample.right.y * agent.lateralOffsetM + agent.fallOffsetYM;
     const worldZ = sample.worldPos.z + sample.right.z * agent.lateralOffsetM;
 
     agent.worldPos = { x: worldX, y: worldY, z: worldZ };
@@ -1111,6 +1272,13 @@ export class TrafficAISystem implements IAICollisionProbe {
 
     Matrix.FromXYZAxesToRef(this.tmpRight, this.tmpUp, this.tmpForward, this.tmpBasis);
     Quaternion.FromRotationMatrixToRef(this.tmpBasis, this.tmpQuat);
+    if (agent.pushYawRad !== 0 || agent.falling) {
+      const yawQ = Quaternion.RotationAxis(this.tmpUp, agent.pushYawRad);
+      const rollQ = agent.falling
+        ? Quaternion.RotationAxis(this.tmpForward, Math.min(1.9, agent.fallAgeS * 0.85))
+        : Quaternion.Identity();
+      this.tmpQuat.copyFrom(yawQ.multiply(rollQ).multiply(this.tmpQuat));
+    }
     agent.rotationQuat.copyFrom(this.tmpQuat);
 
     const local = worldToLocal(agent.worldPos, this.originOffset);

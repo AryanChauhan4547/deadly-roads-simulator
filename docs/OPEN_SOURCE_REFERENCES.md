@@ -9,7 +9,7 @@ to inflate USED. Original stars/license verified 2026-12-18; Milestone 8 entries
 live-verified 2026-12-19 via GitHub API (`gh api repos/<owner>/<repo>`) unless marked
 site-license. See `docs/graphics-overhaul/M8_RESEARCH.md` for the AAA comparison behind Part 3.
 
-**Counts (sum=251): USED 53 · REFERENCE 92 · ROADMAP 36 · REJECTED 70**
+**Counts (sum=251): USED 54 · REFERENCE 92 · ROADMAP 35 · REJECTED 70**
 (Original 201: USED 50 · REFERENCE 69 · ROADMAP 20 · REJECTED 62.
 Milestone 8 new 50: USED 3 · REFERENCE 23 · ROADMAP 16 · REJECTED 8.)
 
@@ -285,7 +285,7 @@ before use, so all CC0 sources are ROADMAP/REFERENCE, none USED, nothing copied.
 | 244 | [BabylonJS/Extensions](https://github.com/BabylonJS/Extensions) | ★191 · none | REJECTED | No license asserted; unmaintained-extension risk outweighs any single utility |
 | 245 | [BabylonJS/Assets](https://github.com/BabylonJS/Assets) | ★165 · CC-BY-4.0 | REFERENCE | Attribution-required sample assets; none copied (original-assets rule), useful only as format examples |
 | 246 | [BabylonJS/havok](https://github.com/BabylonJS/havok) | ★39 · none | USED | Already in repo: dependency `@babylonjs/havok ^1.3.14` (package.json), WASM copied by postinstall. CAUTION: GitHub API asserts no license for this repo — verify npm package terms before any redistribution/packaging change |
-| 247 | Poly Haven (polyhaven.com, site license) | n/a · CC0 | ROADMAP | CC0 HDRIs/PBR textures/models, no attribution required (site statement). Site source code is AGPL and is NOT used. Import gated on Aryan decision vs original-assets rule; self-host, never hotlink |
+| 247 | Poly Haven (polyhaven.com, site license) | n/a · CC0 | USED | 2026-12-19 Aryan approved real models/textures: rock_face, gravelly_sand, tree_bark_03 diffuse+normal (1k, downscaled 512px, ~430 KB) self-hosted in public/textures/cc0/, terrain splat rock/gravel + boulder + trunk materials. No attribution required; credited here. Site code AGPL not used |
 | 248 | ambientCG (ambientcg.com, site license) | n/a · CC0 1.0 | ROADMAP | CC0 PBR ground/rock/asphalt/decals/HDRIs, commercial use, no credit required. Same original-assets gate as 247 |
 | 249 | Kenney (kenney.nl, site license) | n/a · CC0 | ROADMAP | CC0 game kits (UI, audio, low-poly props); stylised look may clash with realism target — best fit is UI/interface sounds. Same gate as 247; logo excluded |
 | 250 | Quaternius (quaternius.com, per-pack license) | n/a · CC0 (per pack) | REFERENCE | Low-poly character/vehicle packs studied for character proportions/animation; verify each pack's license page before any use, none copied |

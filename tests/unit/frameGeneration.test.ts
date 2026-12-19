@@ -95,13 +95,13 @@ describe('frame generation Auto', () => {
 
   it('engages after sustained sub-50 rendered FPS, not on a brief dip', () => {
     const c = new FrameGenerationController('auto');
-    // 1 s at 40 FPS: not yet sustained.
-    drive(c, 40, 25);
+    // 0.5 s at 40 FPS: brief dip, not yet sustained (engage sustain 0.8 s).
+    drive(c, 20, 25);
     expect(c.getTelemetry().active).toBe(false);
     // Continue at 40 FPS rendered; once engaged, presented cadence is
     // 60 FPS with alternate generated frames.
     let generated = 0;
-    let nowMs = 1000;
+    let nowMs = 500;
     for (let i = 0; i < 600 && generated === 0; i++) {
       nowMs += 25;
       if (c.nextFrame({ eligible: true, presentedIntervalMs: 25, nowMs }) === 'generated') {
@@ -120,7 +120,7 @@ describe('frame generation Auto', () => {
     // Now the machine recovers: presented frames arrive at 60 FPS.
     // Auto probes natively after its interval and must switch off.
     let nowMs = 5000;
-    for (let i = 0; i < 60 * 20; i++) {
+    for (let i = 0; i < 60 * 70; i++) { // probe interval now 60 s (no periodic dip)
       nowMs += 1000 / 60;
       c.nextFrame({ eligible: true, presentedIntervalMs: 1000 / 60, nowMs });
     }
@@ -138,7 +138,7 @@ describe('frame generation Auto', () => {
     // native probe frames arrive at 40 FPS again, so Auto must stay on.
     let nowMs = 5000;
     let generatedAfterProbeWindow = 0;
-    for (let i = 0; i < 60 * 20; i++) {
+    for (let i = 0; i < 60 * 70; i++) { // probe interval now 60 s (no periodic dip)
       nowMs += 1000 / 60;
       // Emulate: generating -> 16.7 ms presented; probing/native -> 25 ms.
       const interval = c.isActive() ? 1000 / 60 : 25;

@@ -285,17 +285,17 @@ export const GRAPHICS_PRESET_PROFILES: Readonly<Record<GraphicsPreset, GraphicsP
     maxDevicePixelRatio: 1.5,
     shadowsEnabled: true,
     shadowMapSize: 2048,
-    shadowCascadeCount: 3,
-    shadowMaxDistanceM: 180,
-    shadowFilteringQuality: 'high',
+    shadowCascadeCount: 2,
+    shadowMaxDistanceM: 125,
+    shadowFilteringQuality: 'medium',
     vegetationDensity: 1.2,
     particleMultiplier: 1.25,
     mirrorRttEnabled: true,
-    mirrorWidth: 512,
-    mirrorHeight: 384,
+    mirrorWidth: 384,
+    mirrorHeight: 288,
     mirrorStaggered: true,
     fxaaEnabled: true,
-    pipelineSamples: 2,
+    pipelineSamples: 1,
     bloomEnabled: true,
     bloomThreshold: 0.78,
     bloomWeight: 0.24,
@@ -307,19 +307,19 @@ export const GRAPHICS_PRESET_PROFILES: Readonly<Record<GraphicsPreset, GraphicsP
     sharpenEdgeAmount: 0.28,
     vignetteEnabled: true,
     vignetteWeight: 0.55,
-    chromaticAberrationEnabled: true,
+    chromaticAberrationEnabled: false,
     chromaticAberrationAmount: 5,
     environmentIntensity: 0.7,
     ssaoEnabled: true,
-    ssaoRatio: 0.6,
-    ssaoSamples: 12,
+    ssaoRatio: 0.5,
+    ssaoSamples: 8,
     ssaoRadius: 1.65,
     ssaoStrength: 1.15,
     ssaoBase: 0.28,
-    ssaoMaxZM: 150,
-    ssaoBilateralSamples: 16,
+    ssaoMaxZM: 90,
+    ssaoBilateralSamples: 8,
     ssrEnabled: true,
-    shadowCasterBudget: 420,
+    shadowCasterBudget: 200,
   },
 };
 
@@ -689,19 +689,19 @@ export class GraphicsPresetManager {
     // Scene colour here is linear (Default pipeline tonemaps/gamma later).
     ssr.inputTextureColorIsInGammaSpace = false;
     ssr.generateOutputInGammaSpace = false;
-    ssr.step = 2;
-    ssr.maxSteps = 220;
-    ssr.maxDistance = 110;
+    ssr.step = 4;
+    ssr.maxSteps = 72;
+    ssr.maxDistance = 60;
     ssr.strength = 0.8;
     ssr.thickness = 0.45;
-    ssr.reflectivityThreshold = 0.03;
+    ssr.reflectivityThreshold = 0.09;
     ssr.roughnessFactor = 0.12;
     ssr.selfCollisionNumSkip = 2;
     ssr.enableSmoothReflections = true;
     ssr.useFresnel = true;
     // Half-res reflection + blur: wet-road sheen does not need full res.
-    ssr.ssrDownsample = 1;
-    ssr.blurDownsample = 1;
+    ssr.ssrDownsample = 2;
+    ssr.blurDownsample = 2;
     ssr.blurDispersionStrength = 0.025;
     ssr.samples = Math.min(2, profile.pipelineSamples);
   }

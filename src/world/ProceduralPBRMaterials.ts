@@ -319,10 +319,10 @@ function heightToNormalMap(height: Float32Array, img: ImageData, size: number, s
 }
 
 interface TexturePair {
-  /** Albedo RGB, roughness in alpha. */
-  albedo: DynamicTexture;
+  /** Albedo RGB, roughness in alpha (procedural) or factor (CC0 jpg). */
+  albedo: Texture;
   /** Tangent-space normal map. */
-  bump: DynamicTexture;
+  bump: Texture;
 }
 
 export type SurfaceMaterialKey =
@@ -586,8 +586,8 @@ const SURFACE_SETS: Record<SurfaceMaterialKey, SurfaceSetSpec> = {
 };
 
 interface SplatLayer {
-  albedo: DynamicTexture;
-  bump: DynamicTexture;
+  albedo: Texture;
+  bump: Texture;
   /** Layer UV = gravel UV * ratio (ratio of the sets' uvScales). */
   uvRatio: number;
   offsetU: number;
@@ -938,6 +938,14 @@ export class ProceduralPBRMaterials {
     for (const kind of Object.keys(SURFACE_SETS) as SurfaceMaterialKey[]) {
       sets[kind] = this.createSurfaceTexturePair(scene, kind, bank);
     }
+    // CC0 photographic PBR (Poly Haven, CC0 — see docs/OPEN_SOURCE_REFERENCES.md):
+    // real rock/gravel/bark detail replaces procedural painters where the
+    // Minecraft/blocky look was worst. Downscaled to 512px, ~430 KB total.
+    const cc0Rock = this.createCc0TexturePair(scene, 'rock_face', SURFACE_SETS.schistRock.uvScale);
+    const cc0Gravel = this.createCc0TexturePair(scene, 'gravelly_sand', SURFACE_SETS.gravel.uvScale);
+    const cc0Bark = this.createCc0TexturePair(scene, 'tree_bark_03', 2.2);
+    sets.schistRock = cc0Rock;
+    sets.gravel = cc0Gravel;
     const waterTextures = this.createWaterCrossingTextures(scene, bank);
     this.waterAlbedo = waterTextures.albedo;
     this.waterBump = waterTextures.bump;
@@ -1053,9 +1061,10 @@ export class ProceduralPBRMaterials {
     // applied in TerrainChunkBuilder, and a soft sheen lobe fakes the
     // bright rim real conifer foliage shows against the sun.
     this.pineTrunkMaterial = new PBRMaterial('mat-pine-trunk', scene);
-    this.pineTrunkMaterial.albedoColor = new Color3(0.32, 0.23, 0.16);
-    this.pineTrunkMaterial.bumpTexture = sets.scree.bump;
-    this.pineTrunkMaterial.metallicTexture = sets.scree.albedo;
+    this.pineTrunkMaterial.albedoTexture = cc0Bark.albedo;
+    this.pineTrunkMaterial.albedoColor = new Color3(0.72, 0.62, 0.52);
+    this.pineTrunkMaterial.bumpTexture = cc0Bark.bump;
+    this.pineTrunkMaterial.metallicTexture = cc0Bark.albedo;
     this.pineTrunkMaterial.useRoughnessFromMetallicTextureAlpha = true;
     this.pineTrunkMaterial.useRoughnessFromMetallicTextureGreen = false;
     this.pineTrunkMaterial.useMetallnessFromMetallicTextureBlue = false;
@@ -1262,6 +1271,21 @@ export class ProceduralPBRMaterials {
     mat.environmentIntensity = 0.85;
     this.materials.push(mat);
     return mat;
+  }
+
+  private createCc0TexturePair(scene: Scene, name: string, uvScale: number): TexturePair {
+    const base = `${import.meta.env.BASE_URL}textures/cc0/`;
+    const albedo = new Texture(`${base}${name}_diff_1k.jpg`, scene);
+    const bump = new Texture(`${base}${name}_nor_gl_1k.jpg`, scene);
+    for (const tex of [albedo, bump]) {
+      tex.wrapU = Texture.WRAP_ADDRESSMODE;
+      tex.wrapV = Texture.WRAP_ADDRESSMODE;
+      tex.uScale = uvScale;
+      tex.vScale = uvScale;
+      tex.anisotropicFilteringLevel = 8;
+      this.textures.push(tex);
+    }
+    return { albedo, bump };
   }
 
   private createSurfaceTexturePair(

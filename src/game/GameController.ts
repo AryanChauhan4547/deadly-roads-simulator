@@ -307,7 +307,7 @@ export class GameController {
 
       this.onInitProgress?.('Creating renderer', 2 / 8);
       this.engineManager = await BabylonEngineManager.create(this.canvas, {
-        antialias: true,
+        antialias: false, // FXAA+sharpen in pipeline; canvas MSAA only AA'd the blit quad
       });
       if (this.disposed) {
         this.engineManager.dispose();
@@ -357,7 +357,7 @@ export class GameController {
         const yaw = Math.atan2(spawnSample.tangent.x, spawnSample.tangent.z);
         this.saveGame.playerPose = {
           ...this.saveGame.playerPose,
-          worldPos: { ...spawnSample.worldPos, y: spawnSample.worldPos.y + 0.6 },
+          worldPos: { ...spawnSample.worldPos, y: spawnSample.worldPos.y + 0.02 },
           rotationQuat: { x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) },
           immobilized: false,
         };
@@ -478,6 +478,12 @@ export class GameController {
         roadGraph: this.roadGraph,
         eventBus: this.eventBus,
         initialOriginOffset: this.originManager.getOriginOffset(),
+        onPlayerImpact: (ev) => {
+          this.vehiclePhysics?.applyImpactSpeedLoss(ev.playerSpeedLossFrac);
+          this.camImpactShake = Math.min(1, Math.max(this.camImpactShake, ev.impactSpeedMs / 9));
+          this.lastCollisionImpulse = Math.max(this.lastCollisionImpulse, ev.impactSpeedMs * 320);
+          if (ev.impactSpeedMs > 1.2) this.audio.triggerImpact(Math.min(1, ev.impactSpeedMs / 11));
+        },
       });
 
       this.response = new RescueDispatch(this.roadGraph, this.originManager, scene, this.saveGame.rescueCall);
@@ -690,11 +696,29 @@ export class GameController {
     );
 
     if (poseMode === 'saved') {
-      this.vehiclePhysics.placeAtWorldPose(
-        this.saveGame.playerPose.worldPos,
-        this.saveGame.playerPose.rotationQuat,
-        this.originManager.getOriginOffset(),
-      );
+      // Ground-snap guard: a saved pose can be stale (other level's
+      // elevation, saved mid-fall/off-cliff, route regenerated). If it
+      // is not near the road surface, remap onto the road instead of
+      // dropping the vehicle from the sky / under the terrain.
+      const pose = this.saveGame.playerPose;
+      const roadSample = this.roadGraph.sampleSegment(pose.segmentId, pose.sNorm);
+      const dy = pose.worldPos.y - roadSample.worldPos.y;
+      const lateral =
+        (pose.worldPos.x - roadSample.worldPos.x) * roadSample.right.x +
+        (pose.worldPos.z - roadSample.worldPos.z) * roadSample.right.z;
+      if (Math.abs(dy) > 0.4 || Math.abs(lateral) > roadSample.widthM) {
+        this.vehiclePhysics.placeAlongRoadSample(
+          roadSample,
+          this.originManager.getOriginOffset(),
+          Math.max(-1, Math.min(1, lateral)),
+        );
+      } else {
+        this.vehiclePhysics.placeAtWorldPose(
+          pose.worldPos,
+          pose.rotationQuat,
+          this.originManager.getOriginOffset(),
+        );
+      }
       this.vehiclePhysics.setImmobilized(
         RECOVERY_DIALOG_ENABLED && this.saveGame.playerPose.immobilized,
       );
@@ -838,6 +862,9 @@ export class GameController {
         lateralOffsetM: playerLateralM,
         inPassingBay: roadSample.isPassingBay && Math.abs(playerLateralM) >= 1.4,
         lengthM: this.vehiclePhysics.spec.lengthM,
+        widthM: this.vehiclePhysics.spec.widthM,
+        velocityWorld: this.vehiclePhysics.getLinearVelocity(),
+        massKg: this.vehiclePhysics.spec.curbWeightKg + this.vehiclePhysics.spec.maxPayloadKg * 0.4,
       },
       vehicleTelemetry: telemetry,
       weather: updatedWeather,
@@ -1020,7 +1047,7 @@ export class GameController {
           frameMs,
           physicsMs,
           this.chunkStreamer.activeChunkCount,
-          Math.max(frameMs, nowMs - this.frameGenLastRealAtMs),
+          -1, // generated frame: governor must judge only true rendered intervals
         );
         return;
       }

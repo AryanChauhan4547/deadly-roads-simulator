@@ -189,8 +189,8 @@ export function validateLevelSpec(level: LevelSpec): string[] {
   if (!VEG_KINDS.includes(level.vegetation.kind)) at(`unknown vegetation ${level.vegetation.kind}`);
 
   const r = level.route;
-  if (r.widthMinM < 2.8 || r.widthMaxM > 4.5 || r.widthMinM > r.widthMaxM) {
-    at(`width [${r.widthMinM}, ${r.widthMaxM}] violates single-lane [2.8, 4.5]`);
+  if (r.widthMinM < 4.2 || r.widthMaxM > 6.0 || r.widthMinM > r.widthMaxM) {
+    at(`width [${r.widthMinM}, ${r.widthMaxM}] violates widened single-lane [4.2, 6.0]`);
   }
   if (r.lengthScale < 0.9 || r.lengthScale > 1.35) at(`lengthScale ${r.lengthScale} outside 0.9..1.35`);
   if (r.lateralAmplitudeM < 0 || r.lateralAmplitudeM > 320) at('lateralAmplitudeM outside 0..320');

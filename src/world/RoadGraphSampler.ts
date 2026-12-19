@@ -622,7 +622,7 @@ export class RoadGraphSampler implements IRoadGraphQuery {
   private evalWidthProfile(seg: RoadSegment, sNorm: number): number {
     const profile = seg.widthProfile;
     if (profile.length === 0) {
-      return clamp((seg.widthMinM + seg.widthMaxM) * 0.5, 2.8, 4.5);
+      return clamp((seg.widthMinM + seg.widthMaxM) * 0.5, 4.2, 6.0);
     }
     if (profile.length === 1) {
       return clamp(profile[0], seg.widthMinM, seg.widthMaxM);

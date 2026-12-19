@@ -31,8 +31,8 @@ export interface DynamicResolutionState {
   targetFrameMs: number;
 }
 
-const DYNAMIC_RESOLUTION_WARMUP_FRAMES = 45;
-const DYNAMIC_RESOLUTION_DOWNSCALE_COOLDOWN_S = 1.0;
+const DYNAMIC_RESOLUTION_WARMUP_FRAMES = 10;
+const DYNAMIC_RESOLUTION_DOWNSCALE_COOLDOWN_S = 0.35;
 const DYNAMIC_RESOLUTION_UPSCALE_COOLDOWN_S = 2.5;
 
 export class PerformanceGovernor {
@@ -62,7 +62,7 @@ export class PerformanceGovernor {
   private dynamicResolutionEnabled = false;
   private dynamicBaselineScaling = 1;
   private dynamicMaxScaling = 2;
-  private dynamicMaxScalingRatio = 1.75;
+  private dynamicMaxScalingRatio = 2.1;
   private dynamicMaxScalingCap = 2.0;
   private dynamicLastAppliedScaling = 1;
   private dynamicTargetFrameMs = 1000 / 60;
@@ -113,7 +113,7 @@ export class PerformanceGovernor {
     this.sumFrameMs += frameMs - expired;
     this.nextFrameIndex = (this.nextFrameIndex + 1) % this.maxSamples;
 
-    if (this.dynamicResolutionEnabled) {
+    if (this.dynamicResolutionEnabled && renderedFrameMs !== -1) {
       const loadMs =
         renderedFrameMs !== undefined && Number.isFinite(renderedFrameMs) && renderedFrameMs > 0
           ? renderedFrameMs
@@ -175,7 +175,7 @@ export class PerformanceGovernor {
       this.dynamicMaxScalingRatio = max / baseline;
       this.dynamicMaxScalingCap = max;
     } else {
-      this.dynamicMaxScalingRatio = 1.75;
+      this.dynamicMaxScalingRatio = 2.1;
       this.dynamicMaxScalingCap = 2.0;
     }
     this.dynamicMaxScaling = Math.max(
@@ -260,14 +260,14 @@ export class PerformanceGovernor {
     if (this.dynamicCooldownS > 0) return;
 
     const current = this.engine.getHardwareScalingLevel();
-    const downscaleThreshold = this.dynamicTargetFrameMs * 1.18;
+    const downscaleThreshold = this.dynamicTargetFrameMs * 1.05;
     const upscaleThreshold = this.dynamicTargetFrameMs * 1.03;
 
     if (this.dynamicEmaFrameMs > downscaleThreshold && current < this.dynamicMaxScaling) {
       // Severe overload (e.g. software rasterizer, thermal throttle): step
       // harder so resolution reaches a playable level in ~2 adjustments
       // instead of crawling there at 15% per cooldown.
-      const step = this.dynamicEmaFrameMs > this.dynamicTargetFrameMs * 1.6 ? 1.3 : 1.15;
+      const step = this.dynamicEmaFrameMs > this.dynamicTargetFrameMs * 1.6 ? 1.35 : this.dynamicEmaFrameMs > this.dynamicTargetFrameMs * 1.25 ? 1.22 : 1.12;
       const next = Math.min(this.dynamicMaxScaling, current * step);
       this.dynamicLastAppliedScaling = next;
       this.engine.setHardwareScalingLevel(next);

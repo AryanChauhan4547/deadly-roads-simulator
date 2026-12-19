@@ -66,8 +66,8 @@ describe.each(LEVELS.map((l) => [l.id, l] as const))('level %s route + terrain',
 
   it('keeps single-lane widths and sane gradients', () => {
     for (const seg of graph.segments) {
-      expect(seg.widthMinM).toBeGreaterThanOrEqual(2.8);
-      expect(seg.widthMaxM).toBeLessThanOrEqual(4.5);
+      expect(seg.widthMinM).toBeGreaterThanOrEqual(4.2);
+      expect(seg.widthMaxM).toBeLessThanOrEqual(6.0);
       const from = graph.nodes.find((n) => n.id === seg.fromNodeId)!;
       const to = graph.nodes.find((n) => n.id === seg.toNodeId)!;
       const grade = Math.abs(to.position.y - from.position.y) / seg.lengthM;

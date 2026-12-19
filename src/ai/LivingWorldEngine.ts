@@ -22,7 +22,7 @@ import { PassingBayNegotiator } from './PassingBayNegotiator.ts';
 import { PedestrianAndWildlifeAI } from './PedestrianAndWildlifeAI.ts';
 import { RockfallReactionPlanner } from './RockfallReactionPlanner.ts';
 import { ScriptedDispatcherSystem } from './ScriptedDispatcherSystem.ts';
-import { TrafficAISystem, type PlayerTrafficContext } from './TrafficAISystem.ts';
+import { TrafficAISystem, type PlayerImpactEvent, type PlayerTrafficContext } from './TrafficAISystem.ts';
 
 export interface LivingWorldEngineOptions {
   scene: Scene | null;
@@ -32,6 +32,7 @@ export interface LivingWorldEngineOptions {
   rockfallZones?: readonly RockfallZoneSpec[];
   trafficCount?: number;
   initialOriginOffset?: Vec3;
+  onPlayerImpact?: (ev: PlayerImpactEvent) => void;
 }
 
 export interface LivingWorldUpdateContext {
@@ -44,6 +45,9 @@ export interface LivingWorldUpdateContext {
     lateralOffsetM?: number;
     inPassingBay?: boolean;
     lengthM?: number;
+    widthM?: number;
+    velocityWorld?: Vec3;
+    massKg?: number;
   };
   vehicleTelemetry: Pick<
     VehicleTelemetry,
@@ -97,6 +101,7 @@ export class LivingWorldEngine implements IAICollisionProbe {
       negotiator: this.negotiator,
       agentCount: options.trafficCount,
       initialOriginOffset: options.initialOriginOffset,
+      onPlayerImpact: options.onPlayerImpact,
     });
     this.pedestrianAndWildlife = new PedestrianAndWildlifeAI(
       options.scene,
@@ -127,6 +132,9 @@ export class LivingWorldEngine implements IAICollisionProbe {
       lateralOffsetM: ctx.playerPose.lateralOffsetM,
       inPassingBay: ctx.playerPose.inPassingBay,
       lengthM: ctx.playerPose.lengthM,
+      widthM: ctx.playerPose.widthM,
+      velocityWorld: ctx.playerPose.velocityWorld,
+      massKg: ctx.playerPose.massKg,
     };
 
     const hazards = [

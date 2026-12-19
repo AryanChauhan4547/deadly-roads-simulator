@@ -15,7 +15,7 @@
 
 2. **Zero Guardrails & Authentic Cliff Exposure**
    - Extreme mountain routes (`himalayan_route.json`, `MountainHeightField.ts`, `TerrainChunkBuilder.ts`) MUST maintain **zero guardrails, zero artificial invisible safety walls, and zero auto-reset teleportation**.
-   - Single-lane track widths are enforced in `validateRoadGraphSpec()` (`src/schemas/roadGraph.ts`): `widthMinM >= 2.8`, `widthMaxM <= 4.5`, with widened passing bays (`bayWidthM` in `[6.8, 7.8]`).
+   - Single-lane track widths are enforced in `validateRoadGraphSpec()` (`src/schemas/roadGraph.ts`): `widthMinM >= 4.2`, `widthMaxM <= 6.0` (widened 2026-12-19 per Aryan: single-lane but bus/truck side-pass possible), with widened passing bays (`bayWidthM` in `[6.8, 8.4]`).
    - Going off the cliff lip (`cliffSide`: `'left' | 'right' | 'both' | 'none'`) must trigger real gravity/slope physics and `RecoverySystem` immobilization (`overturned` or `off_road_cliff`), requiring explicit paid `winchToNearestRoad()` or `towToGarage()` recovery.
 
 3. **Deterministic Physics Stepping (`FixedTimestepLoop`)**

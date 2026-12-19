@@ -23,14 +23,14 @@ describe('RoadGraphSampler & MountainHeightField (Himalayan Corridor)', () => {
     expect(graph.nodes[graph.nodes.length - 1].id).toBe('node-summit-village');
   });
 
-  it('keeps single-lane road width strictly within 2.8–4.5 m outside passing bays', () => {
+  it('keeps single-lane road width strictly within 4.2–6.0 m (widened single-lane, bus side-pass) outside passing bays', () => {
     const graph = sampler.getGraph();
     for (const seg of graph.segments) {
-      expect(seg.widthMinM).toBeGreaterThanOrEqual(2.8);
-      expect(seg.widthMaxM).toBeLessThanOrEqual(4.5);
+      expect(seg.widthMinM).toBeGreaterThanOrEqual(4.2);
+      expect(seg.widthMaxM).toBeLessThanOrEqual(6.0);
       for (const w of seg.widthProfile) {
-        expect(w).toBeGreaterThanOrEqual(2.8);
-        expect(w).toBeLessThanOrEqual(4.5);
+        expect(w).toBeGreaterThanOrEqual(4.2);
+        expect(w).toBeLessThanOrEqual(6.0);
       }
 
       const actualLen = sampler.getSegmentActualLengthM(seg.id);
@@ -41,8 +41,8 @@ describe('RoadGraphSampler & MountainHeightField (Himalayan Corridor)', () => {
         );
         if (!insideBayEnvelope) {
           expect(sample.isPassingBay).toBe(false);
-          expect(sample.widthM).toBeGreaterThanOrEqual(2.8);
-          expect(sample.widthM).toBeLessThanOrEqual(4.5);
+          expect(sample.widthM).toBeGreaterThanOrEqual(4.2);
+          expect(sample.widthM).toBeLessThanOrEqual(6.0);
         }
       }
     }

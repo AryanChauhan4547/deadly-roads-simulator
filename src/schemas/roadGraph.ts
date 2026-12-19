@@ -96,23 +96,23 @@ export function validateRoadGraphSpec(graph: RoadGraphSpec): string[] {
     if (seg.controlPoints.length < 4) {
       errors.push(`Segment ${seg.id} needs >= 4 controlPoints`);
     }
-    if (seg.widthMinM < 2.8 || seg.widthMaxM > 4.5 || seg.widthMinM > seg.widthMaxM) {
+    if (seg.widthMinM < 4.2 || seg.widthMaxM > 6.0 || seg.widthMinM > seg.widthMaxM) {
       errors.push(
-        `Segment ${seg.id} width bounds [${seg.widthMinM}, ${seg.widthMaxM}] violate [2.8, 4.5]`,
+        `Segment ${seg.id} width bounds [${seg.widthMinM}, ${seg.widthMaxM}] violate [4.2, 6.0]`,
       );
     }
     for (let i = 0; i < seg.widthProfile.length; i++) {
       const w = seg.widthProfile[i];
-      if (w < 2.8 || w > 4.5) {
-        errors.push(`Segment ${seg.id} widthProfile[${i}]=${w} outside [2.8, 4.5]`);
+      if (w < 4.2 || w > 6.0) {
+        errors.push(`Segment ${seg.id} widthProfile[${i}]=${w} outside [4.2, 6.0]`);
       }
     }
     for (const bay of seg.passingBays) {
       if (bay.segmentId !== seg.id) {
         errors.push(`PassingBay ${bay.id} segmentId mismatch (${bay.segmentId} vs ${seg.id})`);
       }
-      if (bay.bayWidthM < 6.8 || bay.bayWidthM > 7.8) {
-        errors.push(`PassingBay ${bay.id} bayWidthM=${bay.bayWidthM} outside [6.8, 7.8]`);
+      if (bay.bayWidthM < 6.8 || bay.bayWidthM > 8.4) {
+        errors.push(`PassingBay ${bay.id} bayWidthM=${bay.bayWidthM} outside [6.8, 8.4]`);
       }
       if (bay.sNorm <= 0 || bay.sNorm >= 1) {
         errors.push(`PassingBay ${bay.id} sNorm=${bay.sNorm} must be inside (0, 1)`);

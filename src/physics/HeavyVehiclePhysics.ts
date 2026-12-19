@@ -421,9 +421,9 @@ export class HeavyVehiclePhysics {
 
   public placeAlongRoadSample(sample: RoadSample, originOffset: Vec3, lateralOffsetM = 0): void {
     const worldPos: Vec3 = {
-      x: sample.worldPos.x + sample.right.x * lateralOffsetM + sample.normal.x * 0.08,
-      y: sample.worldPos.y + sample.right.y * lateralOffsetM + sample.normal.y * 0.08,
-      z: sample.worldPos.z + sample.right.z * lateralOffsetM + sample.normal.z * 0.08,
+      x: sample.worldPos.x + sample.right.x * lateralOffsetM + sample.normal.x * 0.02,
+      y: sample.worldPos.y + sample.right.y * lateralOffsetM + sample.normal.y * 0.02,
+      z: sample.worldPos.z + sample.right.z * lateralOffsetM + sample.normal.z * 0.02,
     };
 
     const fwd = new Vector3(sample.tangent.x, sample.tangent.y, sample.tangent.z).normalize();
@@ -469,6 +469,18 @@ export class HeavyVehiclePhysics {
   public getRotationQuat(): { x: number; y: number; z: number; w: number } {
     const q = this.chassisNode?.rotationQuaternion ?? this.fallbackRot;
     return { x: q.x, y: q.y, z: q.z, w: q.w };
+  }
+
+  /** Impact speed shed (player hit AI): scale velocity, no damage penalty. */
+  public applyImpactSpeedLoss(frac: number): void {
+    const keep = Math.max(0.35, 1 - Math.min(0.65, Math.max(0, frac)));
+    if (this.physicsBody) {
+      this.physicsBody.getLinearVelocityToRef(this.tmpLinVel);
+      this.tmpLinVel.scaleInPlace(keep);
+      this.physicsBody.setLinearVelocity(this.tmpLinVel);
+    } else {
+      this.fallbackLinVel.scaleInPlace(keep);
+    }
   }
 
   public getLinearVelocity(): Vec3 {
@@ -573,7 +585,13 @@ export class HeavyVehiclePhysics {
             hitNormal.copyFrom(this.raycastResult.hitNormalWorld);
             hitPoint.copyFrom(this.raycastResult.hitPointWorld);
           }
-        } else {
+        }
+        if (!hit) {
+          // Terrain heightfield fallback ALSO when Havok misses: chunk
+          // colliders stream in around the player, so at spawn / mission
+          // start / level switch the LOD0 collider may not exist yet and
+          // the vehicle fell from the sky through the road (Aryan bug
+          // 2026-12-19). The analytic heightfield is always available.
           // Analytical height query fallback for unit testing without Havok WASM
           const wheelWorld = localToWorld(
             { x: worldMount.x, y: worldMount.y, z: worldMount.z },

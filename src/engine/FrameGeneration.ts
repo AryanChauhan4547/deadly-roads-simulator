@@ -52,9 +52,9 @@ export const FRAME_GEN_AUTO_ENGAGE_FPS = 50;
 /** Auto disengages at/above this sustained native FPS (probe-measured). */
 export const FRAME_GEN_AUTO_DISENGAGE_FPS = 57;
 /** Sustained time below the engage threshold before Auto turns on. */
-export const FRAME_GEN_AUTO_ENGAGE_SUSTAIN_S = 2.0;
+export const FRAME_GEN_AUTO_ENGAGE_SUSTAIN_S = 0.8;
 /** How often Auto re-probes native performance while active. */
-export const FRAME_GEN_AUTO_PROBE_INTERVAL_S = 12;
+export const FRAME_GEN_AUTO_PROBE_INTERVAL_S = 60;
 /** Native-render probe window used to detect recovered 60 FPS. */
 export const FRAME_GEN_AUTO_PROBE_DURATION_S = 1.2;
 /** A presented interval longer than this is a stall: never generate. */

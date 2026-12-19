@@ -206,7 +206,7 @@ export function generateLevelRoadGraph(level: LevelSpec): RoadGraphSpec {
     for (let i = 0; i < 10; i++) {
       const pinch = Math.sin((i / 9) * Math.PI); // narrower mid-segment
       const w = lerp(r.widthMaxM, r.widthMinM, 0.35 + 0.55 * pinch) + (rng() - 0.5) * 0.18;
-      widthProfile.push(Math.round(Math.min(4.5, Math.max(2.8, w)) * 10) / 10);
+      widthProfile.push(Math.round(Math.min(6.0, Math.max(4.2, w)) * 10) / 10);
     }
     const baySNorms = isAlternateRoute || index === 4 ? [0.42 + rng() * 0.1] : [0.3 + rng() * 0.08, 0.7 + rng() * 0.08];
     return {
@@ -227,7 +227,7 @@ export function generateLevelRoadGraph(level: LevelSpec): RoadGraphSpec {
         segmentId: id,
         sNorm: Math.round(sNorm * 100) / 100,
         side: 'wall' as const,
-        bayWidthM: Math.round((7.0 + rng() * 0.6) * 10) / 10,
+        bayWidthM: Math.round((7.6 + rng() * 0.7) * 10) / 10,
         lengthM: 30 + Math.round(rng() * 8),
       })),
       blindCornerZones: [
