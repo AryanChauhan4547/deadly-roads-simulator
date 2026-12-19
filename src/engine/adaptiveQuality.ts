@@ -15,6 +15,14 @@ export function clampAdaptiveLevel(level: number): AdaptiveQualityLevel {
  * Discrete GPUs keep High. The adaptive governor can still rescue any
  * persisted preset (incl. Cinematic) within seconds.
  */
+export function isMobileDevice(env:{userAgent:string;maxTouchPoints?:number;screenWidth?:number}):boolean{
+  const ua=(env.userAgent??'').toLowerCase();
+  if(/iphone|ipod|android.*mobile|windows phone/.test(ua)) return true;
+  // iPadOS reports Macintosh UA; touch points + small screen give it away.
+  if(/ipad/.test(ua)) return true;
+  if(/macintosh/.test(ua)&&(env.maxTouchPoints??0)>1) return true;
+  return (env.maxTouchPoints??0)>0 && (env.screenWidth??9999)<=900 && /android|mobile/.test(ua);
+}
 export function detectInitialPreset(env: {
   userAgent: string;
   renderer?: string | null;
@@ -22,6 +30,9 @@ export function detectInitialPreset(env: {
   deviceMemoryGb?: number;
 }): GraphicsPreset {
   const ua = env.userAgent ?? '';
+  // Phones (iPhone 17 class): Safari WebGL + thermal limits — start at Low
+  // (still shadows+ACES+sharpen) so 60 FPS is reachable; user can raise it.
+  if (isMobileDevice({ userAgent: ua })) return 'Low';
   const renderer = (env.renderer ?? '').toLowerCase();
   const discrete = /nvidia|geforce|radeon rx|radeon pro|arc a\d/.test(renderer);
   if (discrete) return 'High';

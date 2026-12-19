@@ -184,8 +184,8 @@ export const App: React.FC = () => {
         style={{
           position: 'fixed',
           inset: 0,
-          width: '100vw',
-          height: '100vh',
+          width: '100dvw',
+          height: '100dvh',
           display: 'block',
           outline: 'none',
         }}

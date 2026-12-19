@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { loadTouchLayout, saveTouchLayout, type TouchSteerMode } from './MobileTouchControls.tsx';
 import { GRAPHICS_PRESETS } from '../schemas/index.ts';
 import type {
   AccessibilitySettings,
@@ -86,6 +87,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onToggleReducedMotion,
 }) => {
   const [confirmReset, setConfirmReset] = useState(false);
+  const [touchLayout, setTouchLayout] = useState(loadTouchLayout);
+  const gamepadName = typeof navigator !== 'undefined' && navigator.getGamepads ? (Array.from(navigator.getGamepads()).find(g=>g?.connected)?.id ?? null) : null;
   const [saveFeedback, setSaveFeedback] = useState<string | null>(null);
 
   if (!isOpen) return null;
@@ -497,6 +500,32 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               >
                 {forceTouchControls ? 'FORCED ON' : 'AUTO'}
               </button>
+            </div>
+            <div className="dr-toggle-row">
+              <div><div style={{fontWeight:600,fontSize:'0.85em'}}>Touch Steering</div>
+              <div style={{fontSize:'0.74em',color:'var(--dr-text-muted)'}}>Buttons, slider ya steering wheel</div></div>
+              <div style={{display:'flex',gap:6}}>
+                {(['buttons','slider','wheel'] as TouchSteerMode[]).map(m=>(
+                  <button key={m} type="button" data-testid={`settings-touch-steer-${m}`}
+                    className={`dr-btn dr-btn-sm ${touchLayout.steerMode===m?'dr-btn-primary':''}`}
+                    onClick={()=>{const n={...touchLayout,steerMode:m};setTouchLayout(n);saveTouchLayout(n);}}>{m.toUpperCase()}</button>))}
+              </div>
+            </div>
+            <div className="dr-toggle-row">
+              <div><div style={{fontWeight:600,fontSize:'0.85em'}}>Left-Handed Controls</div>
+              <div style={{fontSize:'0.74em',color:'var(--dr-text-muted)'}}>Pedals left, steering right</div></div>
+              <button type="button" data-testid="settings-touch-lefthand"
+                className={`dr-btn dr-btn-sm ${touchLayout.leftHanded?'dr-btn-primary':''}`}
+                onClick={()=>{const n={...touchLayout,leftHanded:!touchLayout.leftHanded};setTouchLayout(n);saveTouchLayout(n);}}>{touchLayout.leftHanded?'ON':'OFF'}</button>
+            </div>
+            <div className="dr-toggle-row">
+              <div><div style={{fontWeight:600,fontSize:'0.85em'}}>Controller / Gamepad</div>
+              <div style={{fontSize:'0.74em',color:'var(--dr-text-muted)'}}>{gamepadName ? `Connected: ${gamepadName}` : 'Bluetooth controller connect karo — left stick steer, RT gas, LT brake'}</div></div>
+              <span data-testid="settings-gamepad-status">{gamepadName?'ON':'OFF'}</span>
+            </div>
+            <div className="dr-toggle-row">
+              <div><div style={{fontWeight:600,fontSize:'0.85em'}}>iPhone Fullscreen</div>
+              <div style={{fontSize:'0.74em',color:'var(--dr-text-muted)'}}>Safari Share → Add to Home Screen, phir wahan se kholo = true fullscreen. Game me ⛶ FULL button bhi hai.</div></div>
             </div>
           </section>
 

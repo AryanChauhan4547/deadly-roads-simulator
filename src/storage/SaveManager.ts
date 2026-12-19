@@ -4,7 +4,7 @@ import {
   type SaveGameV1,
 } from '../schemas/index.ts';
 import { IndexedDbStore } from './IndexedDbStore.ts';
-import { detectInitialPreset, probeRendererName } from '../engine/adaptiveQuality.ts';
+import { detectInitialPreset, isMobileDevice, probeRendererName } from '../engine/adaptiveQuality.ts';
 
 export const PRIMARY_SAVE_KEY = 'primary-save';
 
@@ -21,6 +21,17 @@ export class SaveManager {
     const raw = await this.store.get<unknown>(this.saveKey);
     const migrated = validateAndMigrateSaveGame(raw);
     if (migrated) {
+      // One-time mobile rescue: saves created before mobile detection may
+      // persist High/Ultra/Cinematic on a phone = very low FPS. Downgrade
+      // once to Low; later manual preset choices are respected.
+      try {
+        if (typeof navigator !== 'undefined' && isMobileDevice({ userAgent: navigator.userAgent, maxTouchPoints: navigator.maxTouchPoints })
+          && ['High','Ultra','Cinematic'].includes(migrated.selectedPreset)
+          && window.localStorage.getItem('dr-mobile-preset-v1') !== '1') {
+          migrated.selectedPreset = 'Low';
+          window.localStorage.setItem('dr-mobile-preset-v1','1');
+        }
+      } catch { /* storage unavailable */ }
       return migrated;
     }
     const fresh = createDefaultSaveGame();
