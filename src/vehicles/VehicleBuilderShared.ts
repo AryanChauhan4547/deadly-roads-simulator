@@ -155,7 +155,7 @@ function makeCanvasTexture(
   tex.wrapV = Texture.WRAP_ADDRESSMODE;
   tex.uScale = repeat;
   tex.vScale = repeat;
-  tex.anisotropicFilteringLevel = 4;
+  tex.anisotropicFilteringLevel = 8;
   return tex;
 }
 
@@ -2471,7 +2471,7 @@ export function createTextPlate(
   const ctx = tex.getContext() as unknown as CanvasRenderingContext2D | null;
   if (ctx) draw(ctx, texW, texH);
   tex.update(true);
-  tex.anisotropicFilteringLevel = 4;
+  tex.anisotropicFilteringLevel = 8;
 
   const mat = new StandardMaterial(`${prefix}-${id}-mat`, scene);
   mat.diffuseTexture = tex;

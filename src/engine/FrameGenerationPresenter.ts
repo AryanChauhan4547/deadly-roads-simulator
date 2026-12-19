@@ -35,6 +35,7 @@ uniform vec2 tanHalfFov;
 uniform float nominalDepthM;
 uniform float warpStrength;
 uniform float maxUvShift;
+uniform vec2 texelSize;
 
 void main(void) {
   vec4 base = texture2D(textureSampler, vUV);
@@ -67,7 +68,19 @@ void main(void) {
   }
   vec2 edge = min(warpedUv, 1.0 - warpedUv);
   float edgeFade = smoothstep(0.0, 0.02, min(edge.x, edge.y));
-  vec4 warped = texture2D(textureSampler, clamp(warpedUv, 0.001, 0.999));
+  vec2 wuv = clamp(warpedUv, 0.001, 0.999);
+  vec4 warped = texture2D(textureSampler, wuv);
+  // CAS-style unsharp on the generated frame only: bilinear reprojection
+  // softens every other presented frame (perceived as blur in motion).
+  // 4 neighbour taps at render texel size, contrast-clamped to avoid halos.
+  vec3 blur = (
+    texture2D(textureSampler, wuv + vec2(texelSize.x, 0.0)).rgb +
+    texture2D(textureSampler, wuv - vec2(texelSize.x, 0.0)).rgb +
+    texture2D(textureSampler, wuv + vec2(0.0, texelSize.y)).rgb +
+    texture2D(textureSampler, wuv - vec2(0.0, texelSize.y)).rgb
+  ) * 0.25;
+  vec3 detail = warped.rgb - blur;
+  warped.rgb += detail * 0.45 * clamp(1.0 - abs(detail) * 2.0, 0.25, 1.0);
   gl_FragColor = mix(base, warped, warpStrength * edgeFade);
 }
 `;
@@ -110,6 +123,7 @@ export class FrameGenerationPresenter {
         'nominalDepthM',
         'warpStrength',
         'maxUvShift',
+        'texelSize',
       ],
       samplerNames: ['textureSampler'],
     });
@@ -117,6 +131,7 @@ export class FrameGenerationPresenter {
       if (!this.target) return;
       const effect = this.effectWrapper.effect;
       effect.setTexture('textureSampler', this.target);
+      effect.setFloat2('texelSize', 1 / Math.max(1, this.targetWidth), 1 / Math.max(1, this.targetHeight));
       const warp = this.pendingWarp;
       if (warp) {
         effect.setFloat3('camPosCurrent', ...warp.camPosCurrent);

@@ -1,4 +1,4 @@
-# Open Source References — Skills & Repos Registry (201 original + 50 Milestone 8)
+# Open Source References — Skills & Repos Registry (201 original + 50 Milestone 8 + 2 blur/smooth)
 
 Aryan: "in sabko meri game development me use karo, kuch bhi miss mat karna" — every one of the
 201 original entries appears below with status + evidence. Zero skipped. USED = actually in
@@ -9,9 +9,11 @@ to inflate USED. Original stars/license verified 2026-12-18; Milestone 8 entries
 live-verified 2026-12-19 via GitHub API (`gh api repos/<owner>/<repo>`) unless marked
 site-license. See `docs/graphics-overhaul/M8_RESEARCH.md` for the AAA comparison behind Part 3.
 
-**Counts (sum=251): USED 54 · REFERENCE 92 · ROADMAP 35 · REJECTED 70**
+**Counts (sum=253): USED 54 · REFERENCE 94 · ROADMAP 35 · REJECTED 70**
 (Original 201: USED 50 · REFERENCE 69 · ROADMAP 20 · REJECTED 62.
-Milestone 8 new 50: USED 3 · REFERENCE 23 · ROADMAP 16 · REJECTED 8.)
+Milestone 8 new 50: USED 3 · REFERENCE 23 · ROADMAP 16 · REJECTED 8.
+Blur/smooth 2026-12-19 new 2: REFERENCE 2 — CAS/FSR technique studied, no code copied;
+sharpen/unsharp reimplemented originally in Babylon pipeline + frame-gen shader.)
 
 ## Part 1 — 100 Skills
 | # | Tier | Skill | Source | Status | Evidence / reason |
@@ -290,3 +292,5 @@ before use, so all CC0 sources are ROADMAP/REFERENCE, none USED, nothing copied.
 | 249 | Kenney (kenney.nl, site license) | n/a · CC0 | ROADMAP | CC0 game kits (UI, audio, low-poly props); stylised look may clash with realism target — best fit is UI/interface sounds. Same gate as 247; logo excluded |
 | 250 | Quaternius (quaternius.com, per-pack license) | n/a · CC0 (per pack) | REFERENCE | Low-poly character/vehicle packs studied for character proportions/animation; verify each pack's license page before any use, none copied |
 | 251 | [KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0) | ★73 · NOASSERTION | REFERENCE | Stylised character-pack study; repo asserts no license (site claims CC0) — conflict must be resolved before any use, none copied |
+| 252 | [GPUOpen-Effects/FidelityFX-CAS](https://github.com/GPUOpen-Effects/FidelityFX-CAS) | ★234 · MIT | REFERENCE | Contrast-adaptive sharpening after AA/upscale (SnowRunner TAA+CAS lesson); stars/license live-verified 2026-12-19 via gh api. No code copied — Babylon sharpen raised/kept under overload + original frame-gen unsharp |
+| 253 | [GPUOpen-Effects/FidelityFX-FSR](https://github.com/GPUOpen-Effects/FidelityFX-FSR) | ★2,208 · MIT | REFERENCE | Edge-preserving upscale study for dynamic resolution; stars/license live-verified 2026-12-19 via gh api. Not integrated (WebGL2 pass cost); sharpness floor preferred over upscale blur |

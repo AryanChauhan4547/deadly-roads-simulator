@@ -261,6 +261,10 @@ export class GameController {
   private readonly camTmpB = new Vector3();
   private readonly camTmpC = new Vector3();
   private readonly camTmpD = new Vector3();
+  private readonly camTmpE = new Vector3();
+  private readonly camTmpF = new Vector3();
+  private readonly camDesiredPos = new Vector3();
+  private readonly camDesiredLook = new Vector3();
   // Shadow-caster registry + static-mesh freezing (see
   // updateShadowAndStaticRegistry). Player casters are registered at spawn;
   // world/AI/prop casters are distance-gated and budget-capped per preset.
@@ -541,6 +545,16 @@ export class GameController {
       // here: a toggle queued in the menu plus one after respawn would
       // cancel out when both are consumed by the new physics body.
 
+      // Shader prewarm: compile materials/post during the boot screen so
+      // first-drive frames don't hitch on program compilation. Bounded so
+      // a stuck texture can never hang boot.
+      try {
+        await Promise.race([
+          scene.whenReadyAsync(),
+          new Promise<void>((done) => setTimeout(done, 6000)),
+        ]);
+      } catch { /* prewarm is best-effort; rendering compiles lazily */ }
+      if (this.disposed) return;
       this.fixedLoop.setMobileFpsMode(this.saveGame.mobileFpsMode);
       this.fixedLoop.start(
         (dt) => this.stepSimulation(dt),
@@ -1120,10 +1134,10 @@ export class GameController {
     const up = this.camTmpC.set(0, 1, 0);
     Vector3.TransformNormalToRef(up, root.getWorldMatrix(), up);
     up.normalize();
-    const hForward = new Vector3(forward.x, 0, forward.z);
+    const hForward = this.camTmpE.set(forward.x, 0, forward.z);
     if (hForward.lengthSquared() < 0.04) hForward.set(0, 0, 1);
     hForward.normalize();
-    const hRight = new Vector3(hForward.z, 0, -hForward.x);
+    const hRight = this.camTmpF.set(hForward.z, 0, -hForward.x);
 
     const vel = this.vehiclePhysics?.getLinearVelocity() ?? { x: 0, y: 0, z: 0 };
     const forwardSpeedMs = vel.x * forward.x + vel.y * forward.y + vel.z * forward.z;
@@ -1145,8 +1159,8 @@ export class GameController {
     const turnLookM = Math.max(-2.4, Math.min(2.4, this.camYawRateSmoothed * (2.2 + speedKmh * 0.045)));
 
     const specLengthM = this.vehiclePhysics?.spec.lengthM ?? (bundle.category === 'bus' ? 10.2 : 7.9);
-    const desiredPos = new Vector3();
-    const desiredLook = new Vector3();
+    const desiredPos = this.camDesiredPos;
+    const desiredLook = this.camDesiredLook;
     let targetFov = 0.92;
     let posRate = 5;
     let lookRate = 7;
@@ -1209,8 +1223,10 @@ export class GameController {
       desiredLook.y = rootPos.y + 1.3 + forward.y * 3.5;
       targetFov = 0.9 + speedFactor * 0.15;
       // Spring lag: position trails (cinematic weight), look leads.
-      posRate = 4.6 + speedFactor * 1.4;
-      lookRate = 7 + speedFactor * 2;
+      // Tightened (was 4.6/7): loose chase read as swimmy/blurry in turns;
+      // ETS2/Forza chase stays planted, look-ahead carries the motion.
+      posRate = 6.4 + speedFactor * 1.6;
+      lookRate = 9 + speedFactor * 2;
       shakeModeAmp = 1;
     } else {
       const anchorNode = bundle.cameraAnchors[this.cameraMode];

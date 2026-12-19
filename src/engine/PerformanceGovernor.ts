@@ -32,8 +32,23 @@ export interface DynamicResolutionState {
 }
 
 const DYNAMIC_RESOLUTION_WARMUP_FRAMES = 3;
-const DYNAMIC_RESOLUTION_DOWNSCALE_COOLDOWN_S = 0.12;
-const DYNAMIC_RESOLUTION_UPSCALE_COOLDOWN_S = 4;
+const DYNAMIC_RESOLUTION_DOWNSCALE_COOLDOWN_S = 0.5;
+const DYNAMIC_RESOLUTION_UPSCALE_COOLDOWN_S = 1.5;
+/**
+ * Sharpness floor (2026-12-19 blur fix): the old governor could crush
+ * Medium on a Retina Mac to hardwareScaling 2.5 = 0.4 effective pixels per
+ * CSS pixel (5x upscale to native) — the "very blurry" report. Resolution
+ * is now the LAST lever: max scaling is baseline*1.35, and never past an
+ * absolute effective-ratio floor of 0.8 for presets that start at >=1.0
+ * effective (scaling <= 1.25), or 0.6 for Low (scaling <= 1.67).
+ */
+export function sharpnessFloorMaxScaling(baseline: number): number {
+  const b = Number.isFinite(baseline) && baseline > 0 ? baseline : 1;
+  const absoluteCap = b <= 1 ? 1.25 : 1.67;
+  return Math.max(b, Math.min(b * 1.35, absoluteCap));
+}
+/** Sustained overload before resolution may step (post ladder goes first). */
+const LADDER_FIRST_DELAY_S = 2.4;
 
 export class PerformanceGovernor {
   private readonly engine: AbstractEngine;
@@ -62,8 +77,8 @@ export class PerformanceGovernor {
   private dynamicResolutionEnabled = false;
   private dynamicBaselineScaling = 1;
   private dynamicMaxScaling = 2;
-  private dynamicMaxScalingRatio = 2.1;
-  private dynamicMaxScalingCap = 2.5;
+  private dynamicMaxScalingRatio = 1.25;
+  private dynamicMaxScalingCap = 1.25;
   private dynamicLastAppliedScaling = 1;
   private dynamicTargetFrameMs = 1000 / 60;
   // Presented-frame pacing target (the FPS lock). Separate from the
@@ -80,6 +95,7 @@ export class PerformanceGovernor {
   public onSustainedHeadroom: (() => void) | null = null;
   private overloadCooldownS = 0;
   private headroomS = 0;
+  private overloadSustainedS = 0;
 
   constructor(engine: AbstractEngine, scene: Scene, backend: RendererBackend) {
     this.engine = engine;
@@ -181,8 +197,9 @@ export class PerformanceGovernor {
       this.dynamicMaxScalingRatio = max / baseline;
       this.dynamicMaxScalingCap = max;
     } else {
-      this.dynamicMaxScalingRatio = 2.1;
-      this.dynamicMaxScalingCap = 2.5;
+      const cap = sharpnessFloorMaxScaling(baseline);
+      this.dynamicMaxScalingRatio = cap / baseline;
+      this.dynamicMaxScalingCap = cap;
     }
     this.dynamicMaxScaling = Math.max(
       baseline,
@@ -260,13 +277,15 @@ export class PerformanceGovernor {
     this.dynamicCooldownS = Math.max(0, this.dynamicCooldownS - frameMs / 1000);
 
     this.overloadCooldownS = Math.max(0, this.overloadCooldownS - frameMs / 1000);
-    if (this.dynamicEmaFrameMs > this.dynamicTargetFrameMs * 1.3) {
+    if (this.dynamicEmaFrameMs > this.dynamicTargetFrameMs * 1.15) {
       this.headroomS = 0;
+      this.overloadSustainedS += frameMs / 1000;
       if (this.overloadCooldownS <= 0 && this.onSustainedOverload) {
         this.onSustainedOverload();
-        this.overloadCooldownS = 1.2;
+        this.overloadCooldownS = 0.8;
       }
     } else if (this.dynamicEmaFrameMs < this.dynamicTargetFrameMs * 1.02) {
+      this.overloadSustainedS = 0;
       this.headroomS += frameMs / 1000;
       if (this.headroomS > 10 && this.onSustainedHeadroom) {
         this.onSustainedHeadroom();
@@ -274,6 +293,7 @@ export class PerformanceGovernor {
       }
     } else {
       this.headroomS = 0;
+      this.overloadSustainedS = Math.max(0, this.overloadSustainedS - frameMs / 1000);
     }
 
     if (this.dynamicWarmupFrames > 0) {
@@ -286,11 +306,17 @@ export class PerformanceGovernor {
     const downscaleThreshold = this.dynamicTargetFrameMs * 1.05;
     const upscaleThreshold = this.dynamicTargetFrameMs * 1.03;
 
-    if (this.dynamicEmaFrameMs > downscaleThreshold && current < this.dynamicMaxScaling) {
-      // Severe overload (e.g. software rasterizer, thermal throttle): step
-      // harder so resolution reaches a playable level in ~2 adjustments
-      // instead of crawling there at 15% per cooldown.
-      const step = this.dynamicEmaFrameMs > this.dynamicTargetFrameMs * 1.6 ? 1.5 : this.dynamicEmaFrameMs > this.dynamicTargetFrameMs * 1.25 ? 1.32 : 1.18;
+    const severe = this.dynamicEmaFrameMs > this.dynamicTargetFrameMs * 2.2;
+    if (
+      this.dynamicEmaFrameMs > downscaleThreshold &&
+      current < this.dynamicMaxScaling &&
+      (severe || this.overloadSustainedS >= LADDER_FIRST_DELAY_S)
+    ) {
+      // Ladder-first: post/shadow/mirror steps (0.8 s apart) get ~2.4 s to
+      // rescue frame time before a single resolution step; severe overload
+      // (>2.2x budget) may step immediately, but only gently and never
+      // past the sharpness floor above.
+      const step = severe ? 1.15 : this.dynamicEmaFrameMs > this.dynamicTargetFrameMs * 1.25 ? 1.1 : 1.06;
       const next = Math.min(this.dynamicMaxScaling, current * step);
       this.dynamicLastAppliedScaling = next;
       this.engine.setHardwareScalingLevel(next);
@@ -299,7 +325,7 @@ export class PerformanceGovernor {
       this.dynamicEmaFrameMs < upscaleThreshold &&
       current > this.dynamicBaselineScaling
     ) {
-      const next = Math.max(this.dynamicBaselineScaling, current / 1.1);
+      const next = Math.max(this.dynamicBaselineScaling, current / 1.12);
       this.dynamicLastAppliedScaling = next;
       this.engine.setHardwareScalingLevel(next);
       this.dynamicCooldownS = DYNAMIC_RESOLUTION_UPSCALE_COOLDOWN_S;

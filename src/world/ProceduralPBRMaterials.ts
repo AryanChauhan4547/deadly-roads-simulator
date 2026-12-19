@@ -1282,7 +1282,7 @@ export class ProceduralPBRMaterials {
       tex.wrapV = Texture.WRAP_ADDRESSMODE;
       tex.uScale = uvScale;
       tex.vScale = uvScale;
-      tex.anisotropicFilteringLevel = 8;
+      tex.anisotropicFilteringLevel = 16;
       this.textures.push(tex);
     }
     return { albedo, bump };

@@ -400,6 +400,7 @@ function makeTexture(
   const url = parsed.imageUrls.get(source);
   if (!url) return null;
   const texture = new Texture(url, scene, false, false);
+  texture.anisotropicFilteringLevel = 8;
   texture.name = name;
   // KHR_texture_transform (fleet GLBs store int16-normalized UVs and
   // recover metre-scale UVs through this scale).

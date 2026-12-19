@@ -105,7 +105,7 @@ export interface GraphicsPresetProfile {
 export const GRAPHICS_PRESET_PROFILES: Readonly<Record<GraphicsPreset, GraphicsPresetProfile>> = {
   Low: {
     preset: 'Low',
-    hardwareScalingLevel: 1.5,
+    hardwareScalingLevel: 1.333,
     maxDevicePixelRatio: 1.0,
     // M6: Low keeps a real (single-cascade, 512px, short-range) shadow so
     // the vehicle stays grounded; one small depth pass over <=70 casters
@@ -132,8 +132,8 @@ export const GRAPHICS_PRESET_PROFILES: Readonly<Record<GraphicsPreset, GraphicsP
     exposure: 1.06,
     contrast: 1.04,
     saturation: 7,
-    sharpenEnabled: false,
-    sharpenEdgeAmount: 0,
+    sharpenEnabled: true,
+    sharpenEdgeAmount: 0.42,
     vignetteEnabled: false,
     vignetteWeight: 0,
     chromaticAberrationEnabled: false,
@@ -152,7 +152,7 @@ export const GRAPHICS_PRESET_PROFILES: Readonly<Record<GraphicsPreset, GraphicsP
   },
   Medium: {
     preset: 'Medium',
-    hardwareScalingLevel: 1.25,
+    hardwareScalingLevel: 1.0,
     maxDevicePixelRatio: 1.0,
     shadowsEnabled: true,
     shadowMapSize: 1024,
@@ -176,7 +176,7 @@ export const GRAPHICS_PRESET_PROFILES: Readonly<Record<GraphicsPreset, GraphicsP
     contrast: 1.05,
     saturation: 8,
     sharpenEnabled: true,
-    sharpenEdgeAmount: 0.18,
+    sharpenEdgeAmount: 0.5,
     vignetteEnabled: true,
     vignetteWeight: 0.28,
     chromaticAberrationEnabled: false,
@@ -208,8 +208,8 @@ export const GRAPHICS_PRESET_PROFILES: Readonly<Record<GraphicsPreset, GraphicsP
     mirrorWidth: 256,
     mirrorHeight: 192,
     mirrorStaggered: true,
-    fxaaEnabled: true,
-    pipelineSamples: 1,
+    fxaaEnabled: false,
+    pipelineSamples: 2,
     bloomEnabled: true,
     bloomThreshold: 0.88,
     bloomWeight: 0.16,
@@ -218,7 +218,7 @@ export const GRAPHICS_PRESET_PROFILES: Readonly<Record<GraphicsPreset, GraphicsP
     contrast: 1.06,
     saturation: 9,
     sharpenEnabled: true,
-    sharpenEdgeAmount: 0.22,
+    sharpenEdgeAmount: 0.38,
     vignetteEnabled: true,
     vignetteWeight: 0.32,
     chromaticAberrationEnabled: false,
@@ -250,8 +250,8 @@ export const GRAPHICS_PRESET_PROFILES: Readonly<Record<GraphicsPreset, GraphicsP
     mirrorWidth: 512,
     mirrorHeight: 384,
     mirrorStaggered: false,
-    fxaaEnabled: true,
-    pipelineSamples: 2,
+    fxaaEnabled: false,
+    pipelineSamples: 4,
     bloomEnabled: true,
     bloomThreshold: 0.85,
     bloomWeight: 0.2,
@@ -260,7 +260,7 @@ export const GRAPHICS_PRESET_PROFILES: Readonly<Record<GraphicsPreset, GraphicsP
     contrast: 1.07,
     saturation: 10,
     sharpenEnabled: true,
-    sharpenEdgeAmount: 0.25,
+    sharpenEdgeAmount: 0.32,
     vignetteEnabled: true,
     vignetteWeight: 0.42,
     chromaticAberrationEnabled: false,
@@ -295,8 +295,8 @@ export const GRAPHICS_PRESET_PROFILES: Readonly<Record<GraphicsPreset, GraphicsP
     mirrorWidth: 384,
     mirrorHeight: 288,
     mirrorStaggered: true,
-    fxaaEnabled: true,
-    pipelineSamples: 1,
+    fxaaEnabled: false,
+    pipelineSamples: 2,
     bloomEnabled: true,
     bloomThreshold: 0.78,
     bloomWeight: 0.24,
@@ -305,7 +305,7 @@ export const GRAPHICS_PRESET_PROFILES: Readonly<Record<GraphicsPreset, GraphicsP
     contrast: 1.08,
     saturation: 11,
     sharpenEnabled: true,
-    sharpenEdgeAmount: 0.28,
+    sharpenEdgeAmount: 0.4,
     vignetteEnabled: true,
     vignetteWeight: 0.55,
     chromaticAberrationEnabled: false,
@@ -420,9 +420,11 @@ export class GraphicsPresetManager {
 
   /**
    * Emergency post/shadow ladder driven by PerformanceGovernor overload:
-   * 1 SSR off, 2 +SSAO off (kills prepass geometry pass), 3 +bloom/sharpen
-   * off & shadow casters halved, 4 +mirrors off & minimal casters.
-   * Resolution scaling runs in parallel; together they rescue a persisted
+   * 1 SSR off, 2 +SSAO off (kills prepass geometry pass), 3 +bloom off,
+   * mirrors shrunk & shadow casters halved (sharpen kept/raised), 4 +mirrors
+   * off & minimal casters. Governor delays resolution steps until this
+   * ladder has had time to work (ladder-first, sharpness floor). Together
+   * they rescue a persisted
    * laggy preset (e.g. Cinematic on integrated GPU) within seconds.
    */
   public setAdaptiveLevel(level: number): AdaptiveQualityLevel {
@@ -443,7 +445,14 @@ export class GraphicsPresetManager {
     if (level >= 1) p.ssrEnabled = false;
     if (level >= 2) { p.ssaoEnabled = false; p.ssaoStrength = 0; }
     if (level >= 3) {
-      p.bloomEnabled = false; p.sharpenEnabled = false;
+      // Sharpen is NEVER laddered off: it is the cheapest blur countermeasure
+      // (CAS lesson from SnowRunner/ETS2) and costs one convolution tap set.
+      p.bloomEnabled = false;
+      p.sharpenEnabled = true;
+      p.sharpenEdgeAmount = Math.max(p.sharpenEdgeAmount, 0.55);
+      p.mirrorWidth = Math.min(p.mirrorWidth, 192);
+      p.mirrorHeight = Math.min(p.mirrorHeight, 144);
+      p.mirrorStaggered = true;
       p.shadowCasterBudget = Math.min(p.shadowCasterBudget, 70);
       p.shadowMaxDistanceM = Math.min(p.shadowMaxDistanceM, 70);
       p.particleMultiplier *= 0.6;

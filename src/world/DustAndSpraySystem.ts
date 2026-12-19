@@ -168,7 +168,7 @@ export class DustAndSpraySystem {
     // --- Emission -------------------------------------------------------
     // Dust needs speed; spray also throws at crawl when wheels churn.
     const drive = clamp01((speed - 1.2) / 10) + slip * 0.55;
-    const rate = this.quality * drive * (wet > 0.45 ? 150 : 110);
+    const rate = this.quality * drive * (wet > 0.45 ? 175 : 150);
     this.emitAccumulator += rate * safeDt;
     let toEmit = Math.floor(this.emitAccumulator);
     this.emitAccumulator -= toEmit;
@@ -201,7 +201,7 @@ export class DustAndSpraySystem {
       this.lifes[i] = wet > 0.45 ? 0.55 + this.rand() * 0.6 : 1.15 + this.rand() * 1.5;
       this.startSizes[i] = wet > 0.45 ? 0.22 + this.rand() * 0.3 : 0.45 + this.rand() * 0.55;
       this.endSizes[i] = wet > 0.45 ? 0.8 + this.rand() * 0.7 : 2.0 + this.rand() * 1.7;
-      this.peakAlphas[i] = (wet > 0.45 ? 0.34 : 0.2) * (0.6 + drive * 0.6);
+      this.peakAlphas[i] = (wet > 0.45 ? 0.38 : 0.27) * (0.6 + drive * 0.6);
       this.gravities[i] = wet > 0.45 ? -6.4 : -0.55; // dust hangs, spray falls
 
       const c = i * 4;
